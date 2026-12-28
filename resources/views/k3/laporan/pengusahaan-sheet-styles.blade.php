@@ -45,7 +45,8 @@
     .k3p-table .k3p-i.k3p-group { background-color: #f7f7f7; }
     .k3p-table td.k3p-red { background-color: #fbe0e0; }
     .k3p-table th.k3p-red { background-color: #f4a9a9; }
-    .k3p-table td.k3p-rencana { background-color: #1e293b; color: #fff; }
+    /* Rencana light blue, realisasi light green, black tick on both (user, 2026-12-28: no dark cells). */
+    .k3p-table td.k3p-rencana { background-color: #bfdbfe; }
     .k3p-table td.k3p-realisasi { background-color: #86efac; }
     .k3p-table td.k3p-progres { background-color: #fde68a; }
     .k3p-table .k3p-bad { color: #b91c1c; }

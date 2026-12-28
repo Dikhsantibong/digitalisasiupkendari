@@ -162,6 +162,32 @@ const hydrate = (rows: ServerRow[]): Row[] =>
         realisasi_input: r.realisasi_input ?? [],
     }));
 
+/**
+ * Put one day's value in a row: `days_manual` is what gets saved, `days` is what
+ * the sheet shows (manual plus the realisasi read from the Monitoring FLM input,
+ * which cannot be taken off here).
+ */
+const withDay = (row: Row, day: number, value: string): Row => {
+    if (row.realisasi_input.includes(day)) {
+        return row;
+    }
+
+    const manual = { ...row.days_manual };
+
+    if (value.trim() === '') {
+        delete manual[String(day)];
+    } else {
+        manual[String(day)] = value;
+    }
+
+    const merged = { ...manual };
+    row.realisasi_input.forEach((d) => {
+        merged[String(d)] = merged[String(d)] || '1';
+    });
+
+    return { ...row, days_manual: manual, days: merged };
+};
+
 export default function OperasiFlmPage({
     unit,
     filters,
@@ -278,21 +304,7 @@ export default function OperasiFlmPage({
 
     const setDay = (key: number, day: number, value: string) => {
         setRows((p) =>
-            p.map((r) => {
-                if (r._key !== key) {
-                    return r;
-                }
-
-                const d = { ...r.days };
-
-                if (value.trim() === '') {
-                    delete d[String(day)];
-                } else {
-                    d[String(day)] = value;
-                }
-
-                return { ...r, days: d };
-            }),
+            p.map((r) => (r._key === key ? withDay(r, day, value) : r)),
         );
         setDirty(true);
     };
@@ -305,26 +317,16 @@ export default function OperasiFlmPage({
         setRows((p) => {
             let changed = false;
             const next = p.map((r) => {
-                if (r._key !== rowKey) {
-                    return r;
-                }
-
-                const existing = r.days[String(day)] ?? '';
-
-                if (existing === shiftBrush) {
+                if (
+                    r._key !== rowKey ||
+                    (r.days[String(day)] ?? '') === shiftBrush
+                ) {
                     return r;
                 }
 
                 changed = true;
-                const d = { ...r.days };
 
-                if (shiftBrush === '') {
-                    delete d[String(day)];
-                } else {
-                    d[String(day)] = shiftBrush;
-                }
-
-                return { ...r, days: d };
+                return withDay(r, day, shiftBrush);
             });
 
             if (changed) {
@@ -341,26 +343,11 @@ export default function OperasiFlmPage({
         }
 
         setRows((p) =>
-            p.map((r) => {
-                if (r._key !== key || r.realisasi_input.includes(day)) {
-                    return r;
-                }
-
-                const manual = { ...r.days_manual };
-
-                if (manual[String(day)]) {
-                    delete manual[String(day)];
-                } else {
-                    manual[String(day)] = '1';
-                }
-
-                const merged = { ...manual };
-                r.realisasi_input.forEach((d) => {
-                    merged[String(d)] = merged[String(d)] || '1';
-                });
-
-                return { ...r, days_manual: manual, days: merged };
-            }),
+            p.map((r) =>
+                r._key === key
+                    ? withDay(r, day, r.days_manual[String(day)] ? '' : '1')
+                    : r,
+            ),
         );
         setDirty(true);
     };
@@ -658,10 +645,10 @@ export default function OperasiFlmPage({
                             onChange={(e) =>
                                 setDay(r._key, day, e.target.value)
                             }
-                            className="h-6 w-9 bg-transparent text-center text-[10px] focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
+                            className="h-7 w-10 [appearance:textfield] bg-transparent text-center text-xs font-medium tabular-nums focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none print:w-9 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
                     ) : (
-                        <span className="text-[10px]">{val}</span>
+                        <span className="text-xs">{val}</span>
                     )}
                 </td>
             );

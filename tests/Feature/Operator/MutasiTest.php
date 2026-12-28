@@ -21,6 +21,7 @@ use App\Services\Operator\MutasiAbnormalFindings;
 use App\Services\Operator\MutasiFlmFindings;
 use App\Support\JadwalPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -563,6 +564,8 @@ class MutasiTest extends TestCase
 
     public function test_patrol_check_flm_and_abnormal_sync_strictly_by_shift_and_time_including_midnight_rollover(): void
     {
+        Storage::fake('public');
+        $photo = fn (): UploadedFile => UploadedFile::fake()->image('eviden.jpg');
         $unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Poasia']);
         $leader = $this->leader($unit, 'A');
         $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit);
@@ -575,9 +578,9 @@ class MutasiTest extends TestCase
             'month' => 9,
             'year' => 2026,
             'rows' => [
-                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '10:00', 'masalah' => 'FLM manual pagi', 'kondisi_awal' => ['bersihkan'], 'kondisi_akhir' => 'Bersih', 'status' => 'close'],
-                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '18:15', 'masalah' => 'FLM manual sore', 'kondisi_awal' => ['kencangkan'], 'kondisi_akhir' => 'Kencang', 'status' => 'open'],
-                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '23:30', 'masalah' => 'FLM manual malam', 'kondisi_awal' => ['lumasi'], 'kondisi_akhir' => 'Normal', 'status' => 'open'],
+                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '10:00', 'masalah' => 'FLM manual pagi', 'kondisi_awal' => ['bersihkan'], 'kondisi_akhir' => 'Bersih', 'status' => 'close', 'foto_awal_file' => $photo(), 'foto_akhir_file' => $photo()],
+                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '18:15', 'masalah' => 'FLM manual sore', 'kondisi_awal' => ['kencangkan'], 'kondisi_akhir' => 'Kencang', 'status' => 'open', 'foto_awal_file' => $photo()],
+                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '23:30', 'masalah' => 'FLM manual malam', 'kondisi_awal' => ['lumasi'], 'kondisi_akhir' => 'Normal', 'status' => 'open', 'foto_awal_file' => $photo()],
             ],
         ])->assertSessionHasNoErrors();
 
@@ -601,7 +604,7 @@ class MutasiTest extends TestCase
         //    - Pagi (09:30): item 1 -> FLM, item 2 -> CM
         //    - Sore (17:30): item 1 -> FLM
         //    - Malam rollover (2026-09-10 02:30 belongs to 2026-09-09 shift malam): item 1 -> CM
-        $storeChecklist = function (string $date, string $jam, array $tnSpecs) use ($pl, $unit, $machine): void {
+        $storeChecklist = function (string $date, string $jam, array $tnSpecs) use ($pl, $unit, $machine, $photo): void {
             $items = [
                 [
                     'no' => 1,
@@ -612,6 +615,7 @@ class MutasiTest extends TestCase
                     'status' => $tnSpecs[1]['status'],
                     'catatan' => $tnSpecs[1]['catatan'] ?? '',
                     'tindak_lanjut' => $tnSpecs[1]['tindak_lanjut'] ?? '',
+                    'eviden_file' => $tnSpecs[1]['status'] === 'TN' ? $photo() : null,
                 ],
                 [
                     'no' => 2,
@@ -622,6 +626,7 @@ class MutasiTest extends TestCase
                     'status' => $tnSpecs[2]['status'],
                     'catatan' => $tnSpecs[2]['catatan'] ?? '',
                     'tindak_lanjut' => $tnSpecs[2]['tindak_lanjut'] ?? '',
+                    'eviden_file' => $tnSpecs[2]['status'] === 'TN' ? $photo() : null,
                 ],
             ];
 
@@ -672,6 +677,7 @@ class MutasiTest extends TestCase
                     ],
                 ],
             ]],
+            'finding_files' => [['9' => $photo()]],
         ])->assertSessionHasNoErrors();
 
         // 4. Manual Kondisi Abnormal & Gangguan:
@@ -683,29 +689,29 @@ class MutasiTest extends TestCase
         $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
             'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'gangguan',
             'jam_mulai' => '10:00', 'jam_selesai' => '11:00', 'machine_id' => $cummins->id, 'peralatan' => 'Alternator',
-            'uraian_kondisi' => 'Gangguan murni pagi',
+            'uraian_kondisi' => 'Gangguan murni pagi', 'eviden_file' => $photo(),
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
             'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'gangguan',
             'jam_mulai' => '15:30', 'jam_selesai' => '17:30', 'machine_id' => $machine->id, 'peralatan' => 'Turbo',
-            'uraian_kondisi' => 'Gangguan lintas pagi-sore',
+            'uraian_kondisi' => 'Gangguan lintas pagi-sore', 'eviden_file' => $photo(),
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
             'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'gangguan',
             'jam_mulai' => '23:00', 'jam_selesai' => '01:00', 'machine_id' => $machine->id, 'peralatan' => 'Governor',
-            'uraian_kondisi' => 'Gangguan malam',
+            'uraian_kondisi' => 'Gangguan malam', 'eviden_file' => $photo(),
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
             'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'abnormal',
-            'jam_kejadian' => '09:15', 'uraian_kondisi' => 'Abnormal manual pagi',
+            'jam_kejadian' => '09:15', 'uraian_kondisi' => 'Abnormal manual pagi', 'eviden_file' => $photo(),
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
             'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'abnormal',
-            'shift' => 'sore', 'uraian_kondisi' => 'Abnormal shift sore',
+            'shift' => 'sore', 'uraian_kondisi' => 'Abnormal shift sore', 'eviden_file' => $photo(),
         ])->assertSessionHasNoErrors();
 
         $propsOf = fn (string $shift): array => $this->actingAs($leader)

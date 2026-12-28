@@ -50,6 +50,8 @@ import {
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { confirmDelete, promptText } from '@/lib/confirm-dialog';
+import { showValidationErrors } from '@/lib/form-errors';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import harFormulir from '@/routes/har/formulir';
@@ -620,7 +622,14 @@ function DetailsForm({
             },
             {
                 onSuccess: () => onSaved?.(),
-                onError: (errs) => setErrors(errs),
+                onError: (errs) => {
+                    setErrors(errs);
+
+                    // Not a field of this form: the photos have their own tab.
+                    if (errs.eviden) {
+                        showValidationErrors({ eviden: errs.eviden });
+                    }
+                },
                 onFinish: () => setSaving(false),
             },
         );
@@ -827,7 +836,10 @@ function MeetingWorkspace({
         router.post(
             dailyMeetingRoutes.absensi(meeting.id).url,
             { dibuka: !meeting.absensi_dibuka },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onError: (errs) => showValidationErrors(errs),
+            },
         );
 
     const removeMeeting = async () => {
@@ -1335,6 +1347,7 @@ function EvidenPanel({
                 forceFormData: true,
                 preserveScroll: true,
                 onSuccess: () => setUploads([]),
+                onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
@@ -1343,11 +1356,14 @@ function EvidenPanel({
     return (
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
             <div>
-                <h3 className="text-base font-semibold text-foreground">
+                <h3
+                    className={`text-base font-semibold text-foreground ${REQUIRED_MARK}`}
+                >
                     Foto Eviden
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                    Dicetak sebagai lembar ke-2 PDF (maks. {maxEviden} foto).
+                    Wajib diunggah sebelum absensi ditutup. Dicetak sebagai
+                    lembar ke-2 PDF (maks. {maxEviden} foto).
                 </p>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -8,6 +8,7 @@ use App\Http\Controllers\Concerns\HandlesPdmInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
+use App\Models\PdmFormDocument;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Pdm\PdmFormDocuments;
@@ -16,6 +17,7 @@ use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdmForms\PdmForm;
 use App\Support\PdmForms\PdmForms;
+use App\Support\RequiredEvidence;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,6 +109,23 @@ class FormInputController extends Controller
         foreach ((array) $request->file('uploads', []) as $field => $files) {
             $uploads[$field] = array_values(array_filter((array) $files));
         }
+
+        // The foto of the form is required (user, 2026-12-28).
+        $saved = PdmFormDocument::query()->where([
+            'unit_id' => $unit->id, 'form' => $definition->key(), 'year' => $year, 'month' => $month, 'subject' => $this->subject($machine),
+        ])->first();
+        $evidence = new RequiredEvidence;
+        foreach ($definition->fields() as $field) {
+            if (($field['type'] ?? 'text') === 'images') {
+                $evidence->photo(
+                    "uploads.{$field['key']}",
+                    '',
+                    array_filter((array) ($validated['header'][$field['key']] ?? [])) !== [] || ($uploads[$field['key']] ?? []) !== [],
+                    $saved !== null && empty($saved->header[$field['key']] ?? []),
+                );
+            }
+        }
+        $evidence->validate();
 
         $this->documents->save(
             $definition, $unit, $month, $year, $this->subject($machine),

@@ -12,6 +12,7 @@ use App\Models\K3PengusahaanPatrolSecurityItem;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -205,6 +206,27 @@ class PengusahaanPatrolSecurityController extends Controller
         $daysInMonth = Carbon::createFromDate((int) $validated['year'], (int) $validated['month'], 1)->daysInMonth;
         $removedEvidence = [];
         $otherIds = $this->otherUlUnitIds($induk);
+
+        // The month's patroli needs a foto eviden (user, 2026-12-28).
+        $scans = fn (string $kode, mixed $days): array => array_map(
+            fn (int|string $day): string => "{$kode}:{$day}",
+            array_keys(array_filter(is_array($days) ? $days : [], fn ($count): bool => (int) $count > 0)),
+        );
+        $filled = collect($validated['items'])->flatMap(fn (array $item): array => $scans($item['lokasi_kode'], $item['scans'] ?? []))->all();
+        if ($filled !== []) {
+            $records = K3PengusahaanPatrolSecurity::query()->with('items')->whereIn('unit_id', $ulUnitIds)
+                ->where('year', $validated['year'])->where('month', $validated['month'])->get();
+            $savedPhotos = $records->pluck('evidence')->flatten()->filter()->all();
+            $hasUploads = array_filter((array) $request->file('evidence_files', [])) !== [];
+            $kept = $request->has('keep_evidence') || $hasUploads
+                ? array_filter((array) ($validated['keep_evidence'] ?? []), fn (mixed $path): bool => is_string($path)
+                    && collect($ulUnitIds)->contains(fn (int $id): bool => str_starts_with($path, "k3/patrol/{$id}/")) && Storage::disk('public')->exists($path))
+                : $savedPhotos;
+            $before = $records->flatMap->items->flatMap(fn (K3PengusahaanPatrolSecurityItem $item): array => $scans((string) $item->lokasi_kode, $item->scans))->all();
+            (new RequiredEvidence)
+                ->photo('evidence_files', 'foto patroli bulan ini', $kept !== [] || $hasUploads, $savedPhotos === [] && RequiredEvidence::nothingNew($filled, $before))
+                ->validate();
+        }
 
         DB::transaction(function () use ($validated, $induk, $ulUnitIds, $otherIds, $ulLabel, $user, $request, $daysInMonth, &$removedEvidence): void {
             $oldEvidence = K3PengusahaanPatrolSecurity::query()

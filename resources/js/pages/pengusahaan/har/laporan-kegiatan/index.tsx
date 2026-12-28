@@ -49,6 +49,8 @@ import {
     confirmDiscard,
     confirmReset,
 } from '@/lib/confirm-dialog';
+import { showValidationErrors } from '@/lib/form-errors';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import harPengusahaan from '@/routes/har/pengusahaan';
@@ -272,6 +274,7 @@ const machineOptions = (machines: string[], current: string): string[] => {
 
 const cloneEntry = (entry: Entry, resetMeta = false): Entry => ({
     ...entry,
+    id: resetMeta ? undefined : entry.id,
     key: resetMeta ? nextKey++ : entry.key,
     activity_date: resetMeta ? '' : entry.activity_date,
     no_wo_spki: resetMeta ? '' : entry.no_wo_spki,
@@ -400,6 +403,7 @@ export default function LaporanKegiatanPage({
                           e,
                           {
                               ...e,
+                              id: undefined,
                               key: nextKey++,
                               activity_date: '',
                               groups: e.groups.map((g) => ({ ...g })),
@@ -492,6 +496,7 @@ export default function LaporanKegiatanPage({
                         ] ?? [];
                     const withPhotos = nextList.map((e, i) => ({
                         ...e,
+                        id: saved[i]?.id ?? e.id,
                         photos: saved[i]?.photos ?? e.photos,
                         newPhotos: [],
                     }));
@@ -499,6 +504,7 @@ export default function LaporanKegiatanPage({
                     setDirty((prev) => ({ ...prev, [cat]: false }));
                     onSaved?.();
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: onDone,
             },
         );
@@ -1187,11 +1193,9 @@ export default function LaporanKegiatanPage({
                             hint={
                                 draft.photos.length + draft.newPhotos.length > 0
                                     ? `${draft.photos.length + draft.newPhotos.length} foto`
-                                    : 'Opsional'
+                                    : 'Wajib'
                             }
-                            defaultOpen={
-                                draft.photos.length + draft.newPhotos.length > 0
-                            }
+                            defaultOpen
                         >
                             <KegiatanPhotos
                                 photos={draft.photos}
@@ -1499,7 +1503,11 @@ export default function LaporanKegiatanPage({
                                     </th>
                                     <th
                                         rowSpan={2}
-                                        className={cn(head, 'no-print w-32')}
+                                        className={cn(
+                                            head,
+                                            'no-print w-32',
+                                            REQUIRED_MARK,
+                                        )}
                                     >
                                         EVIDEN FOTO
                                     </th>

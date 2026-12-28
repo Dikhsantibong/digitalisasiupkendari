@@ -8,7 +8,10 @@ use App\Models\Machine;
 use App\Models\PdmDocumentRecord;
 use App\Models\PdmSampleMonitoring;
 use App\Models\Unit;
+use App\Services\Pdm\PdmDocumentBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -22,6 +25,7 @@ class LaporanPdmTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -35,7 +39,9 @@ class LaporanPdmTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('pdm/laporan/index')
                 ->where('filters', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026])
-                ->has('options.units', 1),
+                ->has('options.units', 1)
+                // No "Isi Laporan" panel, like the other Laporan pages (user, 2026-12-28).
+                ->missing('contents'),
             );
     }
 
@@ -133,31 +139,29 @@ class LaporanPdmTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_the_laporan_page_lists_the_report_contents_with_their_saved_state(): void
+    /** The "Isi Laporan" panel is gone (user, 2026-12-28); the forms keep their order in the document itself. */
+    public function test_the_laporan_page_has_no_contents_panel_and_a_filled_form_still_reaches_the_document(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
         $this->actingAs($user)->post(route('pdm.input.forms.store', ['form' => 'checklist-patrol-check']), [
             'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
             'rows' => ['turbin' => [['item' => 'Bearing Turbo Charger', 'status' => 'OK']]],
-        ]);
+            'uploads' => ['eviden' => [UploadedFile::fake()->image('patrol.jpg')]],
+        ])->assertSessionHasNoErrors();
 
         $this->actingAs($user)
             ->get(route('pdm.laporan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('contents', function ($contents): bool {
-                    $keys = collect($contents)->pluck('key')->all();
-                    $saved = collect($contents)->pluck('saved', 'key');
-                    $realisasi = array_search('realisasi-prediktif', $keys, true);
+            ->assertInertia(fn ($page) => $page->component('pdm/laporan/index')->missing('contents'));
 
-                    // Same order as the Input PdM menu: both patrol check forms follow Realisasi Prediktif.
-                    return array_slice($keys, $realisasi, 3) === ['realisasi-prediktif', 'patrol-check-pdm', 'checklist-patrol-check']
-                        && $saved['checklist-patrol-check'] === true
-                        && $saved['patrol-check-pdm'] === false
-                        && collect($contents)->every(fn (array $item): bool => ! array_key_exists('view', $item));
-                }),
-            );
+        $parts = collect(app(PdmDocumentBuilder::class)->build($unit, 8, 2026)['parts']);
+        $keys = $parts->pluck('key')->all();
+        $saved = $parts->pluck('saved', 'key');
+        $this->assertTrue($saved['checklist-patrol-check']);
+        $this->assertFalse($saved['patrol-check-pdm']);
+        // Same order as the Input PdM menu: both patrol check forms follow Realisasi Prediktif.
+        $this->assertSame(['realisasi-prediktif', 'patrol-check-pdm', 'checklist-patrol-check'], array_slice($keys, (int) array_search('realisasi-prediktif', $keys, true), 3));
     }
 
     public function test_the_patrol_check_forms_reach_the_document(): void
@@ -167,10 +171,12 @@ class LaporanPdmTest extends TestCase
         $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
         $this->actingAs($user)->post(route('pdm.input.forms.store', ['form' => 'patrol-check-pdm']), $period + [
             'rows' => ['checklist' => [['area' => 'Generator', 'item' => 'Getaran bearing uji', 'tidak' => '1', 'temuan' => 'Getaran DE tinggi']]],
-        ]);
+            'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('patrol.jpg')]],
+        ])->assertSessionHasNoErrors();
         $this->actingAs($user)->post(route('pdm.input.forms.store', ['form' => 'checklist-patrol-check']), $period + [
             'rows' => ['pendingin' => [['item' => 'Oil Cooler uji', 'status' => 'NOK', 'tindakan' => 'Ganti gasket cooler']]],
-        ]);
+            'uploads' => ['eviden' => [UploadedFile::fake()->image('patrol.jpg')]],
+        ])->assertSessionHasNoErrors();
 
         $props = [];
         $this->actingAs($user)

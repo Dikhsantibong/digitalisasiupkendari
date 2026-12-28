@@ -42,6 +42,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
 import inputLembar from '@/routes/har/input/lembar';
@@ -449,7 +450,9 @@ export function HarLembarPage({
                     className="h-8 bg-background text-[12.5px]"
                 />
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
+                    <span
+                        className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${REQUIRED_MARK}`}
+                    >
                         Eviden Foto
                     </span>
                     <EvidencePhotoField
@@ -470,6 +473,7 @@ export function HarLembarPage({
                         }
                         disabled={!can_write}
                         size="sm"
+                        required
                     />
                 </div>
             </div>
@@ -609,8 +613,8 @@ export function HarLembarPage({
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-foreground">
-                        Eviden Foto Patrol Check (maks. {MAX_EVIDENCE_PHOTOS}{' '}
-                        foto)
+                        Eviden Foto Patrol Check (wajib, maks.{' '}
+                        {MAX_EVIDENCE_PHOTOS} foto)
                     </span>
                     <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                         {preparingPhotos && (

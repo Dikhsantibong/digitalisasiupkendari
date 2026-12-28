@@ -93,7 +93,11 @@ class FormulirTest extends TestCase
 
         $column = UpKendariFormulir::FORMS[$formulir]['columns'][0]['key'];
         $row = UpKendariFormulir::measuredRows($formulir)[0];
-        $this->save($formulir, ['values' => [$row => [$column => '77,5', 'tidak_ada' => 'x'], 'asing' => ['x' => 'y']], 'analisa' => 'Kondisi masih baik'])->assertSessionHasNoErrors()->assertRedirect();
+        $filled = ['values' => [$row => [$column => '77,5', 'tidak_ada' => 'x'], 'asing' => ['x' => 'y']], 'analisa' => 'Kondisi masih baik'];
+        // The Dokumentasi Ukur is required (user, 2026-12-28).
+        $this->save($formulir, $filled)->assertSessionHasErrors(['new_photos' => 'Foto dokumentasi ukur wajib diunggah.']);
+        $this->assertSame(0, UpKendariFormulirRecord::query()->count());
+        $this->save($formulir, $filled + ['new_photos' => [UploadedFile::fake()->image('ukur.jpg')]])->assertSessionHasNoErrors()->assertRedirect();
 
         $record = UpKendariFormulirRecord::query()->sole();
         $this->assertSame([$this->up->id, $this->site->id, '2026-12-21'], [$record->unit_id, $record->site_unit_id, $record->measured_at->toDateString()]);
@@ -133,6 +137,12 @@ class FormulirTest extends TestCase
 
         $this->save('kebisingan', ['photos' => $photos, 'new_photos' => array_fill(0, 5, UploadedFile::fake()->image('d.jpg'))], $record)->assertSessionHasErrors('new_photos');
         $this->save('kebisingan', ['new_photos' => [UploadedFile::fake()->create('virus.pdf', 10)]], $record)->assertSessionHasErrors('new_photos.0');
+        // The last photo cannot be taken off; a formulir saved without one before the rule stays savable.
+        $this->save('kebisingan', ['photos' => []], $record)->assertSessionHasErrors('new_photos');
+        $this->assertSame($photos, $record->fresh()->photos);
+        $record->fresh()->update(['photos' => null]);
+        $this->save('kebisingan', ['photos' => []], $record)->assertSessionHasNoErrors();
+        $record->fresh()->update(['photos' => $photos]);
 
         $this->actingAs($this->user)->delete(route('up-kendari.formulir.sheet.destroy', ['kebisingan', $record->id]))->assertRedirect(route('up-kendari.formulir.sheet.index', ['formulir' => 'kebisingan', 'year' => 2026]));
         $this->assertSame(0, UpKendariFormulirRecord::query()->count());

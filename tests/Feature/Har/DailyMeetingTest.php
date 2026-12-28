@@ -118,7 +118,7 @@ class DailyMeetingTest extends TestCase
         $this->assertStringContainsString('Senin / 31 Agustus 2026', $html);
         $this->assertStringContainsString('Mudin', $html);
         $this->assertStringContainsString('HERWIN SYAHPUTRA', strtoupper($html));
-        $this->assertStringContainsString('Koordinator HAR', $html);
+        $this->assertStringContainsString('Officer HAR', $html);
         $this->assertStringContainsString('EVIDEN FOTO MEETING PEMELIHARAAN PEMBANGKIT', $html);
         $this->assertStringContainsString('data:image/', $html);
         // 15 attendance rows at least.

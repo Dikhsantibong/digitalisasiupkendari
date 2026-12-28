@@ -33,6 +33,7 @@ class PatrolCheckMesinTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -119,7 +120,14 @@ class PatrolCheckMesinTest extends TestCase
             'catatan' => 'Hari ke-3 ditemukan rembesan oli pada lube line.',
         ];
 
-        $response = $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload);
+        // The Tidak Normal day needs its foto eviden (user, 2026-12-28).
+        $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload)
+            ->assertSessionHasErrors(['items.0.findings.3.eviden' => 'Foto eviden wajib diunggah: Lube Oil Line Pipe tanggal 3.']);
+        $this->assertDatabaseCount('operasi_patrol_check_mesins', 0);
+
+        $response = $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload + [
+            'finding_files' => [0 => [3 => UploadedFile::fake()->image('eviden.jpg')]],
+        ]);
 
         $response->assertRedirect();
         $response->assertSessionHasNoErrors();
@@ -138,6 +146,20 @@ class PatrolCheckMesinTest extends TestCase
         $this->assertEquals('D', $record->shift_pagi['1'] ?? null);
         $this->assertEquals('N', $record->items[0]['checks']['1'] ?? null);
         $this->assertEquals('T', $record->items[0]['checks']['3'] ?? null);
+        Storage::disk('public')->assertExists($record->items[0]['findings']['3']['eviden']);
+
+        // The saved photo is kept by its path and cannot be taken off; without it the day must be Normal.
+        $payload['items'][0]['findings']['3']['eviden'] = $record->items[0]['findings']['3']['eviden'];
+        $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload)->assertSessionHasNoErrors();
+        $payload['items'][0]['findings']['3']['eviden'] = null;
+        $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload)->assertSessionHasErrors('items.0.findings.3.eviden');
+        Storage::disk('public')->assertExists($record->items[0]['findings']['3']['eviden']);
+
+        // A month saved without a photo before the rule stays savable.
+        $items = $record->items;
+        unset($items[0]['findings']['3']['eviden']);
+        $record->update(['items' => $items]);
+        $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload)->assertSessionHasNoErrors();
     }
 
     public function test_can_download_pdf_patrol_check_mesin(): void

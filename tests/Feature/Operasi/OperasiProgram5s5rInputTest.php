@@ -28,6 +28,7 @@ class OperasiProgram5s5rInputTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -77,6 +78,9 @@ class OperasiProgram5s5rInputTest extends TestCase
                 $this->row(1, 'Pagi', 'ringkas', ['kondisi_awal' => 'Baik', 'membersihkan' => true, 'merapikan' => true, 'progres' => '76-100', 'kondisi_akhir' => 'Baik', 'jumlah' => 2]),
                 $this->row(1, 'Pagi', 'rapi'),
                 $this->row(2, 'Sore', 'resik', ['keterangan' => 'Area genset dibersihkan shift sore']),
+            ], 'evidence' => [
+                '1_Pagi' => [UploadedFile::fake()->image('pagi.jpg')],
+                '2_Sore' => [UploadedFile::fake()->image('sore.jpg')],
             ]])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
@@ -106,6 +110,29 @@ class OperasiProgram5s5rInputTest extends TestCase
             ->post(route('operasi.input.program-5s5r.store'), $period + ['rows' => [$this->row(2, 'Sore', 'resik')]])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, OperasiProgram5s5rItem::query()->where('unit_id', $unit->id)->count());
+    }
+
+    /** User (2026-12-28): a filled hari & shift needs its foto; one saved before the rule stays savable. */
+    public function test_a_filled_shift_needs_its_foto_eviden(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $store = fn (array $data) => $this->actingAs($user)->post(route('operasi.input.program-5s5r.store'), $period + $data);
+        $row = $this->row(1, 'Pagi', 'ringkas', ['keterangan' => 'Meja dirapikan']);
+
+        $store(['rows' => [$row]])->assertSessionHasErrors(['evidence.1_Pagi' => 'Foto eviden wajib diunggah: tanggal 1 shift Pagi.']);
+        $this->assertSame(0, OperasiProgram5s5rItem::query()->count());
+
+        // The saved photo cannot be taken off while the shift is filled.
+        $store(['rows' => [$row], 'evidence' => ['1_Pagi' => [UploadedFile::fake()->image('a.jpg')]]])->assertSessionHasNoErrors();
+        $store(['rows' => [$row], 'synced_slots' => ['1_Pagi']])->assertSessionHasErrors('evidence.1_Pagi');
+        $this->assertSame(1, OperasiProgram5s5rEvidence::query()->count());
+
+        // Saved without a photo before the rule: savable as it is, a program added to it needs the photo.
+        OperasiProgram5s5rEvidence::query()->delete();
+        $store(['rows' => [['keterangan' => 'Diperbarui'] + $row]])->assertSessionHasNoErrors();
+        $store(['rows' => [$row, $this->row(1, 'Pagi', 'rapi', ['keterangan' => 'Baru'])]])->assertSessionHasErrors('evidence.1_Pagi');
     }
 
     public function test_evidence_photos_are_kept_replaced_and_capped_per_shift_per_day(): void

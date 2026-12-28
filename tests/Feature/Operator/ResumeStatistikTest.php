@@ -25,7 +25,9 @@ use App\Services\Operator\OperatorResume;
 use App\Services\Operator\ResumeCompliance;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -73,12 +75,14 @@ class ResumeStatistikTest extends TestCase
         $this->presence($this->operatorA, '2026-08-04', '16:20', null, late: 20);
 
         // Work saved under the operator's account.
+        Storage::fake('public');
         $this->travelTo('2026-08-03 10:15:00');
         $this->actingAs($this->userA)->post(route('operasi.input.flm-monitoring.store'), $this->period + ['rows' => [
-            ['mesin' => 'Pompa BBM', 'tanggal' => '2026-08-03', 'masalah' => 'Bocor', 'status' => 'open'],
+            ['mesin' => 'Pompa BBM', 'tanggal' => '2026-08-03', 'masalah' => 'Bocor', 'status' => 'open', 'foto_awal_file' => UploadedFile::fake()->image('awal.jpg')],
         ]])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($this->userA)->post(route('operasi.input.kondisi-abnormal.store'), [
             'unit_id' => $this->unit->id, 'tanggal' => '2026-08-03', 'jenis' => 'abnormal', 'durasi' => 1, 'uraian_kondisi' => 'Exhaust tinggi',
+            'eviden_file' => UploadedFile::fake()->image('exhaust.jpg'),
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->travelTo('2026-08-20 09:00:00');
 

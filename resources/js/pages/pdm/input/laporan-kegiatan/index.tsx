@@ -49,6 +49,8 @@ import {
     confirmDiscard,
     confirmReset,
 } from '@/lib/confirm-dialog';
+import { showValidationErrors } from '@/lib/form-errors';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import pdmInput from '@/routes/pdm/input';
@@ -92,6 +94,8 @@ type Group = {
 
 type Entry = {
     key: number;
+    /** The saved entry this row came from. */
+    id?: number;
     activity_date: string;
     groups: Group[];
     /** Eviden foto already saved, and the files chosen since (user, 2026-12-11). */
@@ -268,6 +272,7 @@ const machineOptions = (machines: string[], current: string): string[] => {
 
 const cloneEntry = (entry: Entry, resetMeta = false): Entry => ({
     ...entry,
+    id: resetMeta ? undefined : entry.id,
     key: resetMeta ? nextKey++ : entry.key,
     activity_date: resetMeta ? '' : entry.activity_date,
     no_wo_spki: resetMeta ? '' : entry.no_wo_spki,
@@ -395,6 +400,7 @@ export default function PdmLaporanKegiatanPage({
                           e,
                           {
                               ...e,
+                              id: undefined,
                               key: nextKey++,
                               activity_date: '',
                               groups: e.groups.map((g) => ({ ...g })),
@@ -455,6 +461,7 @@ export default function PdmLaporanKegiatanPage({
                 year: filters.year,
                 category: cat,
                 entries: nextList.map((e) => ({
+                    id: e.id ?? null,
                     activity_date: e.activity_date || null,
                     groups: e.groups.map((g) => ({
                         mesin: g.mesin,
@@ -486,6 +493,7 @@ export default function PdmLaporanKegiatanPage({
                         ] ?? [];
                     const withPhotos = nextList.map((e, i) => ({
                         ...e,
+                        id: saved[i]?.id ?? e.id,
                         photos: saved[i]?.photos ?? e.photos,
                         newPhotos: [],
                     }));
@@ -493,6 +501,7 @@ export default function PdmLaporanKegiatanPage({
                     setDirty((prev) => ({ ...prev, [cat]: false }));
                     onSaved?.();
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: onDone,
             },
         );
@@ -1183,11 +1192,9 @@ export default function PdmLaporanKegiatanPage({
                             hint={
                                 draft.photos.length + draft.newPhotos.length > 0
                                     ? `${draft.photos.length + draft.newPhotos.length} foto`
-                                    : 'Opsional'
+                                    : 'Wajib'
                             }
-                            defaultOpen={
-                                draft.photos.length + draft.newPhotos.length > 0
-                            }
+                            defaultOpen
                         >
                             <KegiatanPhotos
                                 photos={draft.photos}
@@ -1470,7 +1477,11 @@ export default function PdmLaporanKegiatanPage({
                                     </th>
                                     <th
                                         rowSpan={2}
-                                        className={cn(head, 'no-print w-32')}
+                                        className={cn(
+                                            head,
+                                            'no-print w-32',
+                                            REQUIRED_MARK,
+                                        )}
                                     >
                                         EVIDEN FOTO
                                     </th>

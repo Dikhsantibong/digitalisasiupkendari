@@ -56,8 +56,16 @@ class FormulirRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->isEmpty() && count($this->keptPhotos()) + count($this->file('new_photos') ?? []) > self::MAX_PHOTOS) {
+                $photos = count($this->keptPhotos()) + count($this->file('new_photos') ?? []);
+                if ($validator->errors()->isEmpty() && $photos > self::MAX_PHOTOS) {
                     $validator->errors()->add('new_photos', 'Dokumentasi ukur paling banyak '.self::MAX_PHOTOS.' foto.');
+                }
+
+                // At least one photo (user, 2026-12-28); a formulir saved without one before stays savable.
+                $record = $this->route('record');
+                $savedWithout = $record instanceof UpKendariFormulirRecord && ($record->photos ?? []) === [];
+                if ($validator->errors()->isEmpty() && $photos === 0 && ! $savedWithout) {
+                    $validator->errors()->add('new_photos', 'Foto dokumentasi ukur wajib diunggah.');
                 }
             },
         ];

@@ -10,6 +10,7 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Support\HarLembar\HarLembars;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -25,6 +26,7 @@ class PatrolCheckTemplateTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('public');
 
         $this->seedAccessControl();
     }
@@ -37,6 +39,19 @@ class PatrolCheckTemplateTest extends TestCase
     private function poasia(): HarPatrolCheckTemplate
     {
         return HarPatrolCheckTemplate::query()->where('code', 'pltd-poasia')->firstOrFail();
+    }
+
+    /**
+     * The required foto patrol of the month and, for a Tidak Normal cell, its foto temuan.
+     *
+     * @return array<string, mixed>
+     */
+    private function photos(?int $row = null, string $column = ''): array
+    {
+        return [
+            'evidence_files' => [UploadedFile::fake()->image('patrol.jpg')],
+            ...($row === null ? [] : ['finding_files' => [$row => [$column => UploadedFile::fake()->image('temuan.jpg')]]]),
+        ];
     }
 
     public function test_the_migration_seeds_the_default_and_the_poasia_eighteen_item_template(): void
@@ -121,6 +136,7 @@ class PatrolCheckTemplateTest extends TestCase
                     ['section' => 'pemeriksaan', 'fields' => ['peralatan' => 'Memeriksa warna gas buang mesin'], 'cells' => ['main' => ['d1' => 'N', 'd2' => 'T']]],
                     ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d1' => 'N']]],
                 ],
+                ...$this->photos(0, 'd2'),
             ])
             ->assertSessionHasNoErrors();
 
@@ -147,7 +163,7 @@ class PatrolCheckTemplateTest extends TestCase
         $this->actingAs($user)
             ->post($this->lembarUrl('store'), $period + ['rows' => [
                 ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d3' => 'N']]],
-            ]])
+            ], ...$this->photos()])
             ->assertSessionHasNoErrors();
 
         $machine->update(['har_patrol_check_template_id' => $this->poasia()->id]);
@@ -163,7 +179,7 @@ class PatrolCheckTemplateTest extends TestCase
         $this->actingAs($user)
             ->post($this->lembarUrl('store'), $period + ['rows' => [
                 ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d3' => 'N', 'd4' => 'T']]],
-            ]])
+            ], ...$this->photos(0, 'd4')])
             ->assertSessionHasNoErrors();
         $this->assertSame(['d3' => 'N', 'd4' => 'T'], HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->cells['main']);
 
@@ -286,6 +302,7 @@ class PatrolCheckTemplateTest extends TestCase
             'year' => 2026,
             'machine_id' => $mak2->id,
             'rows' => $legacyRows,
+            ...$this->photos(1, 'd11'),
         ])->assertSessionHasNoErrors();
 
         // Simulate the earlier migration having assigned pltd-wua-wua to MAK #2 after Dec 10 was already saved.
@@ -297,6 +314,7 @@ class PatrolCheckTemplateTest extends TestCase
             'year' => 2026,
             'machine_id' => $otherMachine->id,
             'rows' => $legacyRows,
+            ...$this->photos(1, 'd11'),
         ])->assertSessionHasNoErrors();
 
         $migration = require database_path('migrations/2026_12_15_003000_align_pltd_wua_wua_patrol_check_to_wua_wua_template.php');

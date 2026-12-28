@@ -43,6 +43,7 @@ import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
 import { downloadOperasi5s5rWorkbook } from '@/lib/operasi-5s5r-excel';
 import type { Operasi5s5rExportSlot } from '@/lib/operasi-5s5r-excel';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
 import program5s5rRoutes from '@/routes/operasi/input/program-5s5r';
@@ -885,7 +886,9 @@ export default function OperasiProgram5s5rInput({
 
                         {activeSlot && (
                             <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
-                                <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                <p
+                                    className={`text-[12px] font-semibold tracking-wide text-muted-foreground uppercase ${REQUIRED_MARK}`}
+                                >
                                     Foto eviden {activeSlot.date_label} · Shift{' '}
                                     {activeSlot.shift}
                                 </p>
@@ -1370,7 +1373,10 @@ export default function OperasiProgram5s5rInput({
                                     <th className={`${th} w-44`} rowSpan={2}>
                                         Keterangan
                                     </th>
-                                    <th className={`${th} w-48`} rowSpan={2}>
+                                    <th
+                                        className={`${th} w-48 ${REQUIRED_MARK}`}
+                                        rowSpan={2}
+                                    >
                                         Eviden Shift
                                     </th>
                                     {can_write && (

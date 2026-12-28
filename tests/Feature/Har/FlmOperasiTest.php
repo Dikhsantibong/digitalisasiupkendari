@@ -9,6 +9,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Notifications\FlmReminders;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
@@ -29,6 +30,7 @@ class FlmOperasiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('public');
         $this->seedAccessControl();
         $this->withoutDefer();
         $this->unit = Unit::factory()->create(['is_active' => true]);
@@ -47,6 +49,11 @@ class FlmOperasiTest extends TestCase
      */
     private function saveFlm(User $user, array $rows): void
     {
+        // The foto awal is required on a new finding (user, 2026-12-28).
+        $saved = OperasiFlmMonitoring::query()->whereNotNull('uid')->pluck('foto_awal', 'uid');
+        $rows = array_map(fn (array $row): array => $row + (isset($row['uid'])
+            ? ['foto_awal' => $saved[$row['uid']] ?? null]
+            : ['foto_awal_file' => UploadedFile::fake()->image('awal.jpg')]), $rows);
         $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), [
             'unit_id' => $this->unit->id, 'month' => 11, 'year' => 2026, 'rows' => $rows,
         ])->assertSessionHasNoErrors();

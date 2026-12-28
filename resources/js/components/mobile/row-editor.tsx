@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { confirmDelete } from '@/lib/confirm-dialog';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 
 export type RowField<R> = {
@@ -47,6 +48,8 @@ export type RowField<R> = {
     display?: (row: R, index: number) => ReactNode;
     /** Hides the field for this row. */
     hidden?: (row: R) => boolean;
+    /** Marks the label with a red asterisk, always or for this row. */
+    required?: boolean | ((row: R) => boolean);
     /** For `custom`: renders the field's own input (e.g. a photo upload); `set` stores the row value. */
     render?: (
         row: R,
@@ -292,7 +295,14 @@ export function MobileRowFields<R>({
                             )}
                         >
                             {field.type !== 'check' && (
-                                <span className="truncate text-[11.5px] leading-tight font-medium text-muted-foreground">
+                                <span
+                                    className={cn(
+                                        'truncate text-[11.5px] leading-tight font-medium text-muted-foreground',
+                                        (typeof field.required === 'function'
+                                            ? field.required(row)
+                                            : field.required) && REQUIRED_MARK,
+                                    )}
+                                >
                                     {field.label}
                                 </span>
                             )}

@@ -20,6 +20,7 @@ import { PageHeader } from '@/components/page-header';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
@@ -223,7 +224,8 @@ export default function PermitToWorkInput({
                     const match = key?.match(/^rows\.(\d+)\./);
 
                     toast.error(
-                        match
+                        // The foto eviden message already names its baris.
+                        match && !key.endsWith('.eviden')
                             ? `Baris #${Number(match[1]) + 1}: ${message}`
                             : (message ?? 'Gagal menyimpan Permit to Work.'),
                     );
@@ -311,6 +313,7 @@ export default function PermitToWorkInput({
                             key: 'eviden',
                             label: 'Eviden Foto',
                             type: 'custom',
+                            required: true,
                             render: (row) => {
                                 const rowIndex = rows.findIndex(
                                     (item) => item.no_urut === row.no_urut,
@@ -333,6 +336,7 @@ export default function PermitToWorkInput({
                                         }}
                                         disabled={!can_write}
                                         size="md"
+                                        required={filled(row)}
                                     />
                                 );
                             },
@@ -554,7 +558,7 @@ export default function PermitToWorkInput({
                                         <th rowSpan={2} className={cn(xlTh, 'min-w-[300px] text-left')}>URAIAN</th>
                                         <th rowSpan={2} className={cn(xlTh, 'w-36')}>TANGGAL</th>
                                         <th colSpan={2} className={xlTh}>STATUS</th>
-                                        <th rowSpan={2} className={cn(xlTh, 'w-24')}>EVIDEN FOTO</th>
+                                        <th rowSpan={2} className={cn(xlTh, 'w-24', REQUIRED_MARK)}>EVIDEN FOTO</th>
                                         {can_write && <th rowSpan={2} className={cn(xlTh, 'w-12')} />}
                                     </tr>
                                     <tr>
@@ -627,6 +631,7 @@ export default function PermitToWorkInput({
                                                                 onRemove={() => handleRemovePhoto(index)}
                                                                 disabled={!can_write}
                                                                 size="sm"
+                                                                required={filled(row)}
                                                             />
                                                         )}
                                                     </div>

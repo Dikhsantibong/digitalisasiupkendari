@@ -35,6 +35,7 @@ class KondisiAbnormalInputTest extends TestCase
         parent::setUp();
 
         $this->withoutDefer();
+        Storage::fake('public');
         $this->seedAccessControl();
         $this->unit = Unit::factory()->create(['is_active' => true]);
         $this->period = ['unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026];
@@ -194,8 +195,8 @@ class KondisiAbnormalInputTest extends TestCase
         $this->sync($operator, [
             'rows' => [
                 ['id' => $kept->id, 'tanggal' => '2026-08-03', 'jenis' => 'abnormal', 'durasi' => 2, 'uraian_kondisi' => 'Trip diperbaiki', 'tl_pendek_flm' => true, 'dampak_pembangkit' => 'Derating'],
-                ['tanggal' => '2026-08-12', 'jenis' => 'gangguan', 'durasi' => 1.5, 'uraian_kondisi' => 'Mesin #2 trip', 'tl_pendek_sr' => true],
-                ['tanggal' => '2026-08-12', 'jenis' => 'gangguan', 'durasi' => '', 'uraian_kondisi' => 'Mesin #2 trip lagi'],
+                ['tanggal' => '2026-08-12', 'jenis' => 'gangguan', 'durasi' => 1.5, 'uraian_kondisi' => 'Mesin #2 trip', 'tl_pendek_sr' => true, 'eviden_file' => UploadedFile::fake()->image('trip.jpg')],
+                ['tanggal' => '2026-08-12', 'jenis' => 'gangguan', 'durasi' => '', 'uraian_kondisi' => 'Mesin #2 trip lagi', 'eviden_file' => UploadedFile::fake()->image('trip-lagi.jpg')],
                 // A blank new row is skipped.
                 ['tanggal' => '2026-08-12', 'jenis' => 'gangguan', 'durasi' => '', 'uraian_kondisi' => ''],
             ],
@@ -238,7 +239,7 @@ class KondisiAbnormalInputTest extends TestCase
         $this->sync($operator, ['rows' => [['machine_id' => $otherUnitMesin->id] + $row]])->assertSessionHasErrors('rows.0.machine_id');
         $this->sync($operator, ['rows' => [['jam_mulai' => '25:00'] + $row]])->assertSessionHasErrors('rows.0.jam_mulai');
 
-        $this->sync($operator, ['rows' => [['jam_mulai' => '08:00', 'jam_selesai' => '10:30', 'machine_id' => $mesin->id, 'peralatan' => 'Turbocharger'] + $row]])->assertSessionHasNoErrors();
+        $this->sync($operator, ['rows' => [['jam_mulai' => '08:00', 'jam_selesai' => '10:30', 'machine_id' => $mesin->id, 'peralatan' => 'Turbocharger', 'eviden_file' => UploadedFile::fake()->image('turbo.jpg')] + $row]])->assertSessionHasNoErrors();
         $this->actingAs($operator)->get(route('operasi.input.kondisi-abnormal.index', $this->period))
             ->assertInertia(fn ($page) => $page
                 ->where('options.machines', [['id' => $mesin->id, 'name' => 'CUMMINS #1']])
@@ -282,7 +283,6 @@ class KondisiAbnormalInputTest extends TestCase
 
     public function test_an_eviden_photo_is_uploaded_kept_replaced_and_removed(): void
     {
-        Storage::fake('public');
         $disk = Storage::disk('public');
         $operator = $this->userWithRole(RoleName::Operator, $this->unit);
         $folder = "operasi-abnormal/{$this->unit->id}";
@@ -315,13 +315,15 @@ class KondisiAbnormalInputTest extends TestCase
         $disk->assertMissing($first);
         $disk->assertExists($second);
 
-        // The sheet keeps the saved path; another path or an empty one removes the photo.
+        // The sheet keeps the saved path; another path or an empty one is refused (user, 2026-12-28: eviden wajib).
         $row = ['id' => $record->id, 'tanggal' => '2026-08-12', 'jenis' => 'abnormal', 'uraian_kondisi' => 'Exhaust tinggi'];
         $this->sync($operator, ['rows' => [['eviden' => $second] + $row]])->assertSessionHasNoErrors();
         $this->assertSame($second, $record->fresh()->eviden);
-        $this->sync($operator, ['rows' => [['eviden' => "{$folder}/milik-lain.jpg"] + $row]])->assertSessionHasNoErrors();
-        $this->assertNull($record->fresh()->eviden);
-        $disk->assertMissing($second);
+        $this->sync($operator, ['rows' => [['eviden' => "{$folder}/milik-lain.jpg"] + $row]])->assertSessionHasErrors('rows.0.eviden');
+        $this->sync($operator, ['rows' => [['eviden' => null] + $row]])->assertSessionHasErrors('rows.0.eviden');
+        $this->actingAs($operator)->put(route('operasi.input.kondisi-abnormal.update', $record), ['eviden' => null] + $abnormal)->assertSessionHasErrors('eviden');
+        $this->assertSame($second, $record->fresh()->eviden);
+        $disk->assertExists($second);
 
         // A new gangguan row of the sheet uploads its photo; a non-image is refused.
         $gangguan = ['tanggal' => '2026-08-13', 'jenis' => 'gangguan', 'uraian_kondisi' => 'Mesin #1 trip'];
@@ -334,6 +336,23 @@ class KondisiAbnormalInputTest extends TestCase
         // Deleting the report deletes its photo.
         $this->actingAs($operator)->delete(route('operasi.input.kondisi-abnormal.destroy', $new))->assertRedirect();
         $disk->assertMissing((string) $new->eviden);
+    }
+
+    /** User (2026-12-28): the eviden is required; a report saved before the rule stays savable. */
+    public function test_a_new_report_needs_its_eviden(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $row = ['tanggal' => '2026-08-12', 'jenis' => 'gangguan', 'uraian_kondisi' => 'Trip'];
+
+        $this->actingAs($operator)->post(route('operasi.input.kondisi-abnormal.store'), ['unit_id' => $this->unit->id, ...$row])
+            ->assertSessionHasErrors(['eviden' => 'Foto eviden wajib diunggah.']);
+        $this->sync($operator, ['rows' => [$row]])->assertSessionHasErrors(['rows.0.eviden' => 'Foto eviden wajib diunggah: 12/08/2026 Trip.']);
+        $this->assertSame(0, KondisiAbnormal::query()->count());
+
+        $old = KondisiAbnormal::query()->create($this->period + ['no_urut' => 1, 'uraian_kondisi' => 'Lama', 'tanggal' => '2026-08-03', 'is_gangguan' => 1, 'input_by' => $operator->id]);
+        $this->sync($operator, ['rows' => [['id' => $old->id, 'uraian_kondisi' => 'Diperbarui', 'eviden' => null] + $row]])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->put(route('operasi.input.kondisi-abnormal.update', $old), ['unit_id' => $this->unit->id, 'uraian_kondisi' => 'Diperbarui lagi'] + $row)->assertSessionHasNoErrors();
+        $this->assertSame('Diperbarui lagi', $old->fresh()->uraian_kondisi);
     }
 
     public function test_the_desktop_sheet_is_validated_and_guarded(): void
@@ -372,7 +391,8 @@ class KondisiAbnormalInputTest extends TestCase
      */
     private function report(User $user, array $data): void
     {
-        $this->actingAs($user)->post(route('operasi.input.kondisi-abnormal.store'), ['unit_id' => $this->unit->id, ...$data])
-            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($user)->post(route('operasi.input.kondisi-abnormal.store'), [
+            'unit_id' => $this->unit->id, 'eviden_file' => UploadedFile::fake()->image('eviden.jpg'), ...$data,
+        ])->assertRedirect()->assertSessionHasNoErrors();
     }
 }

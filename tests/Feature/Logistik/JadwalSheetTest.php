@@ -580,17 +580,24 @@ class JadwalSheetTest extends TestCase
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
         $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+        Storage::fake('public');
+        $rows = [[
+            'nama' => 'APAR & Proteksi Kebakaran',
+            'days' => ['3' => 'T', '4' => 'N'],
+            // The note of a day that is not T is dropped.
+            'day_notes' => ['3' => ' Tekanan APAR di bawah batas ', '4' => 'tidak dipakai'],
+        ]];
+        $save = fn (array $rows, array $files = []) => $this->actingAs($user)->post($this->routeFor('patrol-check', 'store'), $period + ['rows' => $rows] + $files);
 
-        $this->actingAs($user)
-            ->post($this->routeFor('patrol-check', 'store'), $period + [
-                'rows' => [[
-                    'nama' => 'APAR & Proteksi Kebakaran',
-                    'days' => ['3' => 'T', '4' => 'N'],
-                    // The note of a day that is not T is dropped.
-                    'day_notes' => ['3' => ' Tekanan APAR di bawah batas ', '4' => 'tidak dipakai'],
-                ]],
-            ])
-            ->assertRedirect();
+        // A Tidak Normal needs its foto eviden (user, 2026-12-28).
+        $save($rows)->assertSessionHasErrors(['evidence_files.0' => 'Foto eviden wajib diunggah: APAR & Proteksi Kebakaran.']);
+        $this->assertSame(0, LogistikJadwalRow::query()->where('jadwal', 'patrol-check')->count());
+        $save($rows, ['evidence_files' => [[UploadedFile::fake()->image('apar.jpg')]]])->assertRedirect()->assertSessionHasNoErrors();
+
+        // Saved without a photo before the rule: savable until another day is Tidak Normal.
+        LogistikJadwalRow::query()->where('jadwal', 'patrol-check')->update(['evidence' => null]);
+        $save($rows)->assertSessionHasNoErrors();
+        $save([['days' => ['3' => 'T', '5' => 'T']] + $rows[0]])->assertSessionHasErrors('evidence_files.0');
 
         $row = LogistikJadwalRow::query()->where('jadwal', 'patrol-check')->firstOrFail();
         $this->assertSame(['3' => 'Tekanan APAR di bawah batas'], $row->day_notes);

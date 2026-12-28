@@ -52,6 +52,7 @@ import {
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
 import type { StyleSpec } from '@/lib/jadwal-excel';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
 import patrolCheckMesin from '@/routes/operasi/input/patrol-check-mesin';
@@ -1430,7 +1431,9 @@ function MonthlyPatrolCheckView({
                                                                     className="h-8 bg-background text-[12.5px]"
                                                                 />
                                                                 <div className="flex items-center justify-between gap-2">
-                                                                    <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
+                                                                    <span
+                                                                        className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${REQUIRED_MARK}`}
+                                                                    >
                                                                         Eviden
                                                                         Foto
                                                                     </span>
@@ -1463,6 +1466,7 @@ function MonthlyPatrolCheckView({
                                                                             !can_write
                                                                         }
                                                                         size="sm"
+                                                                        required
                                                                     />
                                                                 </div>
                                                             </div>
@@ -2186,7 +2190,7 @@ function MonthlyPatrolCheckView({
                             <div className="mt-4 rounded-md border border-rose-300 bg-rose-50/40 p-3 dark:border-rose-700/60 dark:bg-rose-950/20">
                                 <p className="mb-2 text-xs font-bold text-rose-800 uppercase dark:text-rose-200">
                                     Tindak Lanjut Kondisi Tidak Normal (T) —
-                                    Uraian Alasan &amp; Eviden Foto (
+                                    Uraian Alasan &amp; Eviden Foto (wajib) (
                                     {troubleRows.length})
                                 </p>
                                 <div className="flex flex-col gap-2">
@@ -2347,6 +2351,7 @@ function MonthlyPatrolCheckView({
                                                         }
                                                         disabled={!can_write}
                                                         size="sm"
+                                                        required
                                                     />
                                                 </div>
                                             );

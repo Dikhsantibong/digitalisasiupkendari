@@ -18,6 +18,7 @@ use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\OperasiProgram5s5r;
 use App\Support\PdfPhoto;
+use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -165,6 +166,12 @@ class Program5s5rInputController extends Controller
                 ]);
             }
         }
+
+        // Every filled hari & shift needs a foto eviden (user, 2026-12-28).
+        RequiredEvidence::program5s5r(
+            $validated, ['unit_id' => $unit->id, 'year' => $year, 'month' => $month],
+            OperasiProgram5s5rItem::class, OperasiProgram5s5rEvidence::class, OperasiProgram5s5r::isFilled(...),
+        );
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $daysInMonth, $evidenceSlotKeys, $user, $request): void {
             $period = ['unit_id' => $unit->id, 'year' => $year, 'month' => $month];

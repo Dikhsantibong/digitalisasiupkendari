@@ -13,7 +13,9 @@ use App\Models\Machine;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -55,6 +57,7 @@ class PdmFormulirTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
         $this->unit = Unit::factory()->create(['is_active' => true]);
         $this->machine = Machine::factory()->create([
@@ -107,8 +110,15 @@ class PdmFormulirTest extends TestCase
                     $form = $page->toArray()['props']['form'];
                 });
 
+            // The foto sampel pelumas is required (user, 2026-12-28).
+            $photo = $slug === 'lube-quality' ? ['photo' => UploadedFile::fake()->image('sampel.jpg')] : [];
+            if ($photo !== []) {
+                $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form])
+                    ->assertSessionHasErrors(['photo' => 'Foto eviden wajib diunggah.']);
+            }
+
             // The page's own form posted back as-is saves the record.
-            $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form])
+            $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form, ...$photo])
                 ->assertSessionHasNoErrors()
                 ->assertRedirect(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query));
 
@@ -288,7 +298,7 @@ class PdmFormulirTest extends TestCase
             ], $form);
             $this->assertNotEmpty($edited, "{$slug} has no Data Mesin field");
 
-            $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form, ...$edited])
+            $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form, ...$edited, ...($slug === 'lube-quality' ? ['photo' => UploadedFile::fake()->image('sampel.jpg')] : [])])
                 ->assertSessionHasNoErrors();
 
             // The edited values come back on the page and in the PDF data …

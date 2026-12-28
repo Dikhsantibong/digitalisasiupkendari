@@ -56,6 +56,19 @@ enum EmployeePosition: string
     }
 
     /**
+     * The jabatan under a signature of the Laporan Project and of its jadwal
+     * sheets (user, 2026-12-28): the Koordinator of a divisi signs as Officer,
+     * "Koordinator K3" reads "Officer K3". Text only: the jabatan in Data
+     * Pegawai, the role, the approval steps and every lookup stay Koordinator.
+     *
+     * @return ($text is null ? null : string)
+     */
+    public static function signerText(?string $text): ?string
+    {
+        return $text === null ? null : (string) preg_replace('/\bKoordinator(?= (?:Operasi|Pemeliharaan|K3|PDM|Logistik)\b)/i', 'Officer', (string) self::reportText($text));
+    }
+
+    /**
      * {@see reportText()} on every text of a nested value (a spreadsheet grid, form data).
      */
     public static function reportTexts(mixed $value): mixed

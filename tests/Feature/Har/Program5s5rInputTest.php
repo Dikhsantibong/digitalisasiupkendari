@@ -29,6 +29,7 @@ class Program5s5rInputTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -79,6 +80,9 @@ class Program5s5rInputTest extends TestCase
                 $this->row(1, 'Pagi', 'ringkas', ['kondisi_awal' => 'Baik', 'membersihkan' => true, 'merapikan' => true, 'progres' => '76-100', 'kondisi_akhir' => 'Baik', 'jumlah' => 2]),
                 $this->row(1, 'Pagi', 'rapi'),
                 $this->row(3, 'Malam', 'resik', ['keterangan' => 'Area workshop dibersihkan shift malam']),
+            ], 'evidence' => [
+                '1_Pagi' => [UploadedFile::fake()->image('pagi.jpg')],
+                '3_Malam' => [UploadedFile::fake()->image('malam.jpg')],
             ]])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
@@ -117,6 +121,19 @@ class Program5s5rInputTest extends TestCase
             ->post(route('har.input.program-5s5r.store'), $period + ['rows' => [$this->row(3, 'Malam', 'resik')]])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, HarProgram5s5rItem::query()->where('unit_id', $unit->id)->count());
+    }
+
+    /** User (2026-12-28): a filled hari needs its foto eviden. */
+    public function test_a_filled_day_needs_its_foto_eviden(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit))
+            ->post(route('har.input.program-5s5r.store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => [
+                $this->row(1, 'Pagi', 'ringkas', ['keterangan' => 'Workshop dirapikan']),
+            ]])
+            ->assertSessionHasErrors('evidence.1_Pagi');
+        $this->assertSame(0, HarProgram5s5rItem::query()->count());
     }
 
     public function test_evidence_photos_are_kept_replaced_and_capped_per_shift_per_day(): void

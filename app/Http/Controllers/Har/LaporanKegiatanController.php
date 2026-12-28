@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Har\KegiatanP0P5Realisasi;
 use App\Support\JadwalPdf;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -22,6 +23,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -204,6 +206,24 @@ class LaporanKegiatanController extends Controller
         // Only photos of this UL report may be kept; anything else sent back is ignored.
         $savedPhotos = $existing->clone()->pluck('photos')->flatten()->filter()->unique()->values()->all();
         $entries = array_values($validated['entries']);
+        // Every kegiatan needs a foto eviden (user, 2026-12-28).
+        $evidence = new RequiredEvidence;
+        $savedWithout = $existing->clone()->get(['id', 'photos'])->filter(fn (HarLaporanKegiatan $entry): bool => empty($entry->photos))->modelKeys();
+        foreach ($entries as $index => $entry) {
+            $judul = collect($entry['groups'])->flatMap(fn (array $group): array => [$group['judul'] ?? null, $group['mesin'] ?? null, ...($group['uraian'] ?? [])])
+                ->map(fn (?string $text): string => trim((string) $text))->first(fn (string $text): bool => $text !== '');
+            if ($judul === null && empty($entry['activity_date'])) {
+                continue;
+            }
+            $evidence->photo(
+                "entries.{$index}.photos",
+                'kegiatan no. '.($index + 1).($judul === null ? '' : ' ('.Str::limit($judul, 40).')'),
+                array_intersect($entry['photos'] ?? [], $savedPhotos) !== [] || ! empty($request->file("entries.{$index}.new_photos")),
+                in_array((int) ($entry['id'] ?? 0), $savedWithout, true),
+            );
+        }
+        $evidence->validate();
+
         $stored = [];
         $photosByEntry = [];
         foreach ($entries as $index => $entry) {

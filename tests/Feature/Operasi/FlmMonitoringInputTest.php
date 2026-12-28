@@ -22,6 +22,7 @@ class FlmMonitoringInputTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -66,17 +67,18 @@ class FlmMonitoringInputTest extends TestCase
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $photo = fn (): UploadedFile => UploadedFile::fake()->image('eviden.jpg');
 
         $this->actingAs($user)
             ->post(route('operasi.input.flm-monitoring.store'), [
                 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
                 'rows' => [
-                    ['mesin' => 'Fuel Transfer Pump', 'tanggal' => '2026-08-20', 'masalah' => 'Terdapat kebocoran BBM', 'kondisi_awal' => ['bersihkan', 'kencangkan', 'perbaikan_koneksi'], 'kondisi_akhir' => 'Ditadah', 'catatan' => 'Ditindaklanjuti oleh tim HAR', 'status' => 'close'],
+                    ['mesin' => 'Fuel Transfer Pump', 'tanggal' => '2026-08-20', 'masalah' => 'Terdapat kebocoran BBM', 'kondisi_awal' => ['bersihkan', 'kencangkan', 'perbaikan_koneksi'], 'kondisi_akhir' => 'Ditadah', 'catatan' => 'Ditindaklanjuti oleh tim HAR', 'status' => 'close', 'foto_awal_file' => $photo(), 'foto_akhir_file' => $photo()],
                     ['mesin' => '', 'tanggal' => null, 'masalah' => '', 'kondisi_awal' => [], 'status' => 'open'],
-                    ['mesin' => 'Muffler Cummins #6', 'tanggal' => '2026-08-28', 'masalah' => 'Sisi kanan miring', 'kondisi_awal' => ['perbaikan_koneksi'], 'kondisi_akhir' => 'Backlog', 'status' => 'open'],
+                    ['mesin' => 'Muffler Cummins #6', 'tanggal' => '2026-08-28', 'masalah' => 'Sisi kanan miring', 'kondisi_awal' => ['perbaikan_koneksi'], 'kondisi_akhir' => 'Backlog', 'status' => 'open', 'foto_awal_file' => $photo()],
                 ],
             ])
-            ->assertRedirect();
+            ->assertRedirect()->assertSessionHasNoErrors();
 
         $rows = OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->orderBy('no_urut')->get();
         $this->assertSame([1, 2], $rows->pluck('no_urut')->all());
@@ -90,7 +92,7 @@ class FlmMonitoringInputTest extends TestCase
         // A row deleted and saved stays gone: the page adds no blank rows back.
         $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), [
             'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => [['mesin' => 'Muffler Cummins #6', 'tanggal' => '2026-08-28', 'masalah' => 'Sisi kanan miring', 'kondisi_awal' => [], 'status' => 'open']],
+            'rows' => [['mesin' => 'Muffler Cummins #6', 'tanggal' => '2026-08-28', 'masalah' => 'Sisi kanan miring', 'kondisi_awal' => [], 'status' => 'open', 'foto_awal' => $rows[1]->foto_awal]],
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($user)
             ->get(route('operasi.input.flm-monitoring.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
@@ -138,13 +140,55 @@ class FlmMonitoringInputTest extends TestCase
         Storage::disk('public')->assertExists([$awal, $row->foto_akhir]);
         Storage::disk('public')->assertMissing($akhir);
 
-        // A path outside the unit's FLM folder is never taken over; removing a photo deletes it.
+        // A path outside the unit's FLM folder is never taken over, and the foto awal is required.
         $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), $period + ['rows' => [
             $finding + ['foto_awal' => 'logistik/lain/1/bukan-miliknya.jpg', 'foto_akhir' => $row->foto_akhir],
-        ]])->assertSessionHasNoErrors();
+        ]])->assertSessionHasErrors('rows.0.foto_awal');
+        Storage::disk('public')->assertExists([$awal, $row->foto_akhir]);
 
-        $this->assertNull(OperasiFlmMonitoring::query()->firstOrFail()->foto_awal);
-        Storage::disk('public')->assertMissing($awal);
+        // Taking the foto akhir off an open finding deletes its file.
+        $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), $period + ['rows' => [
+            $finding + ['foto_awal' => $awal],
+        ]])->assertSessionHasNoErrors();
+        $this->assertNull(OperasiFlmMonitoring::query()->firstOrFail()->foto_akhir);
+        Storage::disk('public')->assertMissing($row->foto_akhir);
+    }
+
+    /** User (2026-12-28): the eviden is required; a finding saved before the rule stays savable. */
+    public function test_the_foto_awal_is_required_and_the_foto_akhir_once_closed(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::Operator, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $store = fn (array $rows) => $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), $period + ['rows' => $rows]);
+        $finding = ['mesin' => 'Pompa BBM', 'tanggal' => '2026-08-20', 'masalah' => 'Bocor', 'status' => 'open'];
+        $photo = fn (): UploadedFile => UploadedFile::fake()->image('eviden.jpg');
+
+        // Nothing is stored, not even the photo of the other finding.
+        $store([$finding + ['foto_awal_file' => $photo()], ['mesin' => 'Genset'] + $finding])
+            ->assertSessionHasErrors(['rows.1.foto_awal' => 'Foto eviden wajib diunggah: kondisi awal temuan #2 (Genset).'])
+            ->assertSessionDoesntHaveErrors('rows.0.foto_awal');
+        $this->assertSame(0, OperasiFlmMonitoring::query()->count());
+        $this->assertSame([], Storage::disk('public')->allFiles());
+
+        $store([$finding + ['foto_awal_file' => $photo()]])->assertSessionHasNoErrors();
+        $saved = OperasiFlmMonitoring::query()->sole();
+        $row = ['uid' => $saved->uid, 'foto_awal' => $saved->foto_awal] + $finding;
+
+        // Closing asks for the foto akhir.
+        $store([['status' => 'close'] + $row])->assertSessionHasErrors('rows.0.foto_akhir');
+        $this->assertSame('open', OperasiFlmMonitoring::query()->sole()->status);
+        $store([['status' => 'close', 'foto_akhir_file' => $photo()] + $row])->assertSessionHasNoErrors();
+        $this->assertSame('close', OperasiFlmMonitoring::query()->sole()->status);
+
+        // Saved without a photo before the rule: still savable, but a new finding beside it is not.
+        $old = OperasiFlmMonitoring::factory()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 9, 'no_urut' => 1, 'uid' => 'temuan-lama', 'mesin' => 'Lama', 'status' => 'open', 'foto_awal' => null, 'foto_akhir' => null]);
+        $september = ['unit_id' => $unit->id, 'month' => 9, 'year' => 2026];
+        $oldRow = ['uid' => $old->uid, 'mesin' => 'Lama', 'tanggal' => '2026-09-01', 'masalah' => 'Diperbarui', 'status' => 'open'];
+        $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), $september + ['rows' => [$oldRow, ['tanggal' => '2026-09-02'] + $finding]])
+            ->assertSessionHasErrors('rows.1.foto_awal')->assertSessionDoesntHaveErrors('rows.0.foto_awal');
+        $this->actingAs($user)->post(route('operasi.input.flm-monitoring.store'), $september + ['rows' => [$oldRow]])->assertSessionHasNoErrors();
+        $this->assertSame('Diperbarui', OperasiFlmMonitoring::query()->where('month', 9)->sole()->masalah);
     }
 
     public function test_a_finding_with_only_a_photo_is_kept_and_a_non_image_is_rejected(): void

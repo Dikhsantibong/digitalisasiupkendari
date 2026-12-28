@@ -53,6 +53,7 @@ import { SheetKop } from '@/components/up-kendari/sheet-page-header';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFile } from '@/lib/image-upload';
+import { REQUIRED_BOX, REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import k3KondisiK3 from '@/routes/k3/input/kondisi-k3';
@@ -472,7 +473,9 @@ export default function K3KondisiK3Page({
 
             <div className="grid grid-cols-2 gap-2 pt-1">
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
-                    <span className="text-[11px] font-medium text-muted-foreground">
+                    <span
+                        className={`text-[11px] font-medium text-muted-foreground ${REQUIRED_MARK}`}
+                    >
                         Eviden Sebelum
                     </span>
                     <EvidenCell
@@ -482,16 +485,20 @@ export default function K3KondisiK3Page({
                         onChange={(url) =>
                             updateCell(row._key, 'eviden_sebelum', url)
                         }
+                        required
                     />
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
-                    <span className="text-[11px] font-medium text-muted-foreground">
+                    <span
+                        className={`text-[11px] font-medium text-muted-foreground ${isClosed(row) ? REQUIRED_MARK : ''}`}
+                    >
                         Eviden Sesudah
                     </span>
                     <EvidenCell
                         value={row.eviden_sesudah}
                         label="Eviden Sesudah"
                         canWrite={can_write}
+                        required={isClosed(row)}
                         onChange={(url) =>
                             updateCell(row._key, 'eviden_sesudah', url)
                         }
@@ -843,7 +850,9 @@ export default function K3KondisiK3Page({
                                         )}
                                     </tr>
                                     <tr className="bg-amber-50 text-[11px] text-slate-700 dark:bg-slate-900/80 dark:text-slate-300 [&>th]:border [&>th]:border-border [&>th]:p-1.5 [&>th]:text-center [&>th]:font-semibold">
-                                        <th className="w-36">SEBELUM</th>
+                                        <th className={`w-36 ${REQUIRED_MARK}`}>
+                                            SEBELUM
+                                        </th>
                                         <th className="w-36">SESUDAH</th>
                                     </tr>
                                 </thead>
@@ -1203,6 +1212,7 @@ export default function K3KondisiK3Page({
                                                                 url,
                                                             )
                                                         }
+                                                        required
                                                     />
                                                 </td>
 
@@ -1214,6 +1224,7 @@ export default function K3KondisiK3Page({
                                                         }
                                                         label="Eviden Sesudah"
                                                         canWrite={can_write}
+                                                        required={isClosed(row)}
                                                         onChange={(url) =>
                                                             updateCell(
                                                                 row._key,
@@ -1323,6 +1334,10 @@ export default function K3KondisiK3Page({
     );
 }
 
+/** A closed temuan needs its eviden sesudah too (user, 2026-12-28). */
+const isClosed = (row: { keterangan: string | null }) =>
+    /^\s*clos/i.test(row.keterangan ?? '');
+
 /**
  * Reusable cell component for uploading and viewing Eviden Sebelum / Sesudah.
  */
@@ -1330,11 +1345,13 @@ function EvidenCell({
     value,
     label,
     canWrite,
+    required = false,
     onChange,
 }: {
     value: string | null;
     label: string;
     canWrite: boolean;
+    required?: boolean;
     onChange: (url: string | null) => void;
 }) {
     const fileRef = useRef<HTMLInputElement>(null);
@@ -1451,7 +1468,7 @@ function EvidenCell({
                 size="sm"
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
-                className="no-print h-7 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                className={`no-print h-7 gap-1 px-2 text-[11px] ${required ? REQUIRED_BOX : 'text-muted-foreground'} hover:text-foreground`}
             >
                 {uploading ? (
                     <span className="animate-spin text-xs">⏳</span>

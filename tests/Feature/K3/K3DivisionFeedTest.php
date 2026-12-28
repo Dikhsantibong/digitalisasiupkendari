@@ -13,7 +13,9 @@ use App\Support\HarProgram5s5r;
 use App\Support\K3Program5s5r;
 use App\Support\OperasiProgram5s5r;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -37,6 +39,7 @@ class K3DivisionFeedTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->withoutDefer();
         $this->seedAccessControl();
         $this->serviceUnit = ServiceUnit::factory()->create();
@@ -85,7 +88,7 @@ class K3DivisionFeedTest extends TestCase
 
         foreach (['Helm tidak dipakai', 'Kotak P3K kosong'] as $temuan) {
             $this->actingAs($k3)->post(route('k3.input.kondisi-k3.store'), $this->period + ['rows' => [
-                ['kategori' => 'Unsafe Action', 'temuan' => $temuan, 'keterangan' => 'Open'],
+                ['kategori' => 'Unsafe Action', 'temuan' => $temuan, 'keterangan' => 'Open', 'eviden_sebelum' => 'k3/kondisi/a.jpg'],
             ]])->assertSessionHasNoErrors();
         }
 
@@ -107,17 +110,17 @@ class K3DivisionFeedTest extends TestCase
             [...OperasiProgram5s5r::blankRow(1, 'Pagi', 'ringkas'), 'kondisi_awal' => 'Kurang Baik', 'progres' => '51-75', 'kondisi_akhir' => 'Baik'],
             [...OperasiProgram5s5r::blankRow(2, 'Sore', 'ringkas'), 'kondisi_awal' => 'Baik', 'progres' => '76-100', 'kondisi_akhir' => 'Baik'],
             [...OperasiProgram5s5r::blankRow(1, 'Pagi', 'resik'), 'keterangan' => 'Lantai genset dibersihkan'],
-        ]])->assertSessionHasNoErrors();
+        ], 'evidence' => ['1_Pagi' => [UploadedFile::fake()->image('a.jpg')], '2_Sore' => [UploadedFile::fake()->image('b.jpg')]]])->assertSessionHasNoErrors();
 
         $har = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit);
         $this->actingAs($har)->post(route('har.input.program-5s5r.store'), $this->period + ['rows' => [
             [...HarProgram5s5r::blankRow(3, 'Malam', 'rapi'), 'progres' => '26-50', 'keterangan' => 'Rak tools ditata ulang'],
-        ]])->assertSessionHasNoErrors();
+        ], 'evidence' => ['3_Malam' => [UploadedFile::fake()->image('a.jpg')]]])->assertSessionHasNoErrors();
 
         $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
         $this->actingAs($k3)->post(route('k3.input.program-5s5r.store'), $this->period + ['rows' => [
             [...K3Program5s5r::blankRow(4, 'Pagi', 'rajin'), 'kondisi_awal' => 'Baik', 'progres' => '76-100', 'kondisi_akhir' => 'Baik', 'keterangan' => 'Apel K3 rutin terlaksana'],
-        ]])->assertSessionHasNoErrors();
+        ], 'evidence' => ['4_Pagi' => [UploadedFile::fake()->image('a.jpg')]]])->assertSessionHasNoErrors();
 
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
         $this->actingAs($pdm)->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), $this->period + [
@@ -126,13 +129,14 @@ class K3DivisionFeedTest extends TestCase
                 ['item' => 'Alat rusak dipisahkan', 'standar' => '1'],
                 ['item' => 'Material bekas dibuang', 'standar' => '0', 'temuan' => 'Drum bekas menumpuk', 'tindak_lanjut' => 'Diangkut ke TPS'],
             ]],
+            'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('a.jpg')]],
         ])->assertSessionHasNoErrors();
 
         $logistik = $this->userWithRole(RoleName::KoordinatorLogistik, $this->unit);
         $this->actingAs($logistik)->post(route('logistik.input.sheet.store', ['jadwal' => 'inspeksi-5s5r']), $this->period + ['rows' => [
             ['section' => 'ringkas', 'nama' => 'Alat rusak dipisahkan', 'days' => ['1' => 'D', '2' => 'D'], 'keterangan' => 'Dua alat rusak dipisah'],
             ['section' => 'rajin', 'nama' => 'Briefing dilaksanakan', 'days' => ['1' => 'D'], 'target' => 4],
-        ]])->assertSessionHasNoErrors();
+        ], 'evidence_files' => [[UploadedFile::fake()->image('a.jpg')], [UploadedFile::fake()->image('b.jpg')]]])->assertSessionHasNoErrors();
 
         $this->actingAs($k3)
             ->get(route('k3.input.rekap-5s5r.index', $this->period))
@@ -246,13 +250,13 @@ class K3DivisionFeedTest extends TestCase
     {
         $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
         $this->actingAs($k3)->post(route('k3.input.kondisi-k3.store'), $this->period + ['rows' => [
-            ['kategori' => 'Unsafe Action', 'temuan' => 'Temuan K3 sendiri', 'keterangan' => 'Open'],
+            ['kategori' => 'Unsafe Action', 'temuan' => 'Temuan K3 sendiri', 'keterangan' => 'Open', 'eviden_sebelum' => 'k3/kondisi/a.jpg'],
         ]])->assertSessionHasNoErrors();
         $this->actingAs($k3)->post(route('k3.input.program-5s5r.store'), $this->period + ['rows' => [
             [...K3Program5s5r::blankRow(2, 'Pagi', 'ringkas'), 'progres' => '76-100', 'keterangan' => 'Pos jaga K3 rapi'],
-        ]])->assertSessionHasNoErrors();
+        ], 'evidence' => ['2_Pagi' => [UploadedFile::fake()->image('a.jpg')]]])->assertSessionHasNoErrors();
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit))
-            ->post(route('har.input.program-5s5r.store'), $this->period + ['rows' => [[...HarProgram5s5r::blankRow(1, 'Pagi', 'rawat'), 'progres' => '76-100']]])
+            ->post(route('har.input.program-5s5r.store'), $this->period + ['rows' => [[...HarProgram5s5r::blankRow(1, 'Pagi', 'rawat'), 'progres' => '76-100']], 'evidence' => ['1_Pagi' => [UploadedFile::fake()->image('a.jpg')]]])
             ->assertSessionHasNoErrors();
 
         $report = app(K3ReportBuilder::class)->monthly($this->unit, 8, 2026);
@@ -284,7 +288,7 @@ class K3DivisionFeedTest extends TestCase
         $kondisiUrl = route('k3.input.kondisi-k3.index', $this->period, false);
 
         $this->actingAs($koordinatorK3)->post(route('k3.input.kondisi-k3.store'), $this->period + ['rows' => [
-            ['kategori' => 'Unsafe Condition', 'temuan' => 'Grating lepas', 'keterangan' => 'Open'],
+            ['kategori' => 'Unsafe Condition', 'temuan' => 'Grating lepas', 'keterangan' => 'Open', 'eviden_sebelum' => 'k3/kondisi/a.jpg'],
         ]])->assertSessionHasNoErrors();
 
         $this->assertSame($kondisiUrl, $tlK3->notifications()->first()->data['url']);

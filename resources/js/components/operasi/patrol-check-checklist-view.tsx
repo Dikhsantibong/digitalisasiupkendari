@@ -47,6 +47,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
@@ -1074,7 +1075,9 @@ export function PatrolCheckChecklistView({
                                                 </span>
                                             )}
                                             <div className="flex items-center justify-between gap-2 pt-0.5">
-                                                <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
+                                                <span
+                                                    className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${REQUIRED_MARK}`}
+                                                >
                                                     Eviden Foto
                                                 </span>
                                                 <EvidencePhotoField
@@ -1091,6 +1094,7 @@ export function PatrolCheckChecklistView({
                                                     }
                                                     disabled={!can_write}
                                                     size="sm"
+                                                    required
                                                 />
                                             </div>
                                         </div>
@@ -1594,7 +1598,7 @@ export function PatrolCheckChecklistView({
                                     </th>
                                     <th className="min-w-64 border border-black px-2.5 py-2 text-left dark:border-white">
                                         Uraian Alasan / Tindakan Awal &amp;
-                                        Eviden Foto (Khusus TN)
+                                        Eviden Foto (Khusus TN, wajib)
                                     </th>
                                 </tr>
                             </thead>
@@ -1760,6 +1764,7 @@ export function PatrolCheckChecklistView({
                                                                     !can_write
                                                                 }
                                                                 size="sm"
+                                                                required
                                                             />
                                                         </div>
                                                         <div className="no-print flex flex-wrap items-center gap-1.5">

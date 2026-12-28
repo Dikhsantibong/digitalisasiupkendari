@@ -53,6 +53,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmDelete } from '@/lib/confirm-dialog';
 import { downloadKondisiAbnormalWorkbook } from '@/lib/kondisi-abnormal-excel';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
@@ -1055,7 +1056,7 @@ function AbnormalSheet({
                             </th>
                             <th
                                 rowSpan={2}
-                                className="w-20 border border-black px-2 py-2 text-center dark:border-white"
+                                className={`w-20 border border-black px-2 py-2 text-center dark:border-white ${REQUIRED_MARK}`}
                             >
                                 Eviden
                             </th>
@@ -1116,6 +1117,9 @@ function AbnormalSheet({
                             const editable = row.canEdit && canWrite;
                             const dateError = errorOf(index, 'tanggal');
                             const durasiError = errorOf(index, 'durasi');
+                            const evidenError =
+                                errorOf(index, 'eviden_file') ??
+                                errorOf(index, 'eviden');
                             const gangguanRow = row.jenis === 'gangguan';
                             const computed = gangguanRow
                                 ? gangguanHours(row.jam_mulai, row.jam_selesai)
@@ -1428,10 +1432,10 @@ function AbnormalSheet({
                                         className={cn(
                                             sheetTd,
                                             'p-1 align-middle',
-                                            errorOf(index, 'eviden_file') &&
+                                            evidenError &&
                                                 'bg-destructive/5 ring-1 ring-destructive ring-inset',
                                         )}
-                                        title={errorOf(index, 'eviden_file')}
+                                        title={evidenError}
                                     >
                                         {editable ? (
                                             <EvidencePhotoField
@@ -1451,6 +1455,7 @@ function AbnormalSheet({
                                                     })
                                                 }
                                                 size="sm"
+                                                required
                                             />
                                         ) : row.eviden_url ? (
                                             <EvidencePhotoField
@@ -1849,7 +1854,11 @@ function EntryDialog({
                 </Field>
             ))}
 
-            <Field label="Eviden (foto)" error={form.errors.eviden_file}>
+            <Field
+                label="Eviden (foto)"
+                error={form.errors.eviden_file ?? form.errors.eviden}
+                required
+            >
                 <EvidencePhotoField
                     label="Eviden"
                     url={evidenUrl}
@@ -1863,6 +1872,7 @@ function EntryDialog({
                         }));
                         setEvidenUrl(null);
                     }}
+                    required
                 />
             </Field>
 
@@ -1950,15 +1960,19 @@ function EntryDialog({
 function Field({
     label,
     error,
+    required = false,
     children,
 }: {
     label: string;
     error?: string;
+    required?: boolean;
     children: ReactNode;
 }) {
     return (
         <div className="flex min-w-0 flex-col gap-1 text-[12px] text-muted-foreground">
-            <span className="font-medium">{label}</span>
+            <span className={cn('font-medium', required && REQUIRED_MARK)}>
+                {label}
+            </span>
             {children}
             <InputError message={error} />
         </div>

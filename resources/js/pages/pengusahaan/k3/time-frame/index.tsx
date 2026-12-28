@@ -64,7 +64,7 @@ const PRINT_CSS = `
     .print-thead th { background-color: #fff !important; color: #000 !important; font-weight: bold !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .print-sun-cell { background-color: #e2e8f0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .print-red-col { background-color: #fca5a5 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    .print-black-cell { background-color: #0f172a !important; color: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .print-blue-cell { background-color: #bfdbfe !important; color: #000 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .print-green-cell { background-color: #22c55e !important; color: #000 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 }
 `;
@@ -250,7 +250,7 @@ export default function PengusahaanTimeFrameIndex({
             if (on) {
                 bgClass =
                     category === 'rencana'
-                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-black print-black-cell'
+                        ? 'bg-blue-200 text-black font-extrabold print-blue-cell'
                         : 'bg-emerald-500 text-black font-extrabold print-green-cell';
             } else if (d.is_red) {
                 bgClass = d.holiday
@@ -411,7 +411,7 @@ export default function PengusahaanTimeFrameIndex({
                                                         on
                                                             ? category ===
                                                               'rencana'
-                                                                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-black'
+                                                                ? 'border-blue-400 bg-blue-200 text-black'
                                                                 : 'border-emerald-600 bg-emerald-500 text-black'
                                                             : 'border-border bg-background text-foreground'
                                                     }`}
@@ -764,7 +764,7 @@ export default function PengusahaanTimeFrameIndex({
                                                             mobileDay,
                                                         )
                                                     }
-                                                    className={`min-h-11 rounded-lg border text-[13px] font-semibold transition active:scale-95 disabled:opacity-70 ${on ? (category === 'rencana' ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-black' : 'border-emerald-600 bg-emerald-500 text-black') : 'border-border bg-card text-foreground'}`}
+                                                    className={`min-h-11 rounded-lg border text-[13px] font-semibold transition active:scale-95 disabled:opacity-70 ${on ? (category === 'rencana' ? 'border-blue-400 bg-blue-200 text-black' : 'border-emerald-600 bg-emerald-500 text-black') : 'border-border bg-card text-foreground'}`}
                                                 >
                                                     {on ? '✓ ' : ''}
                                                     {category === 'rencana'
@@ -1047,7 +1047,7 @@ export default function PengusahaanTimeFrameIndex({
                     <div className="border-t border-border bg-muted/20 p-3">
                         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                             <div className="flex items-center gap-1.5">
-                                <span className="size-3.5 rounded-xs border border-black bg-slate-900 dark:bg-slate-100" />
+                                <span className="size-3.5 rounded-xs border border-black bg-blue-200" />
                                 <span>Rencana (RENC)</span>
                             </div>
                             <div className="flex items-center gap-1.5">

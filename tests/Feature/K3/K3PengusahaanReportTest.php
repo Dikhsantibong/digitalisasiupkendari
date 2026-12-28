@@ -184,6 +184,8 @@ class K3PengusahaanReportTest extends TestCase
         $this->assertStringContainsString('<span class="k3p-symbol">✓</span>', $html);
 
         $styles = $builder->pengusahaanStyles();
+        // Time Frame: light cells with a black tick, never dark ones (user, 2026-12-28).
+        $this->assertStringContainsString('td.k3p-rencana { background-color: #bfdbfe; }', $styles);
         $this->assertStringContainsString('.k3p-kop td, .k3p-table th, .k3p-table td { border: 1px solid #000;', $styles);
         $this->assertSame(1, preg_match_all('/\.k3p-[^{}]*\{[^}]*border/', $styles) - preg_match_all('/\.k3p-[^{}]*\{[^}]*border-collapse/', $styles));
     }

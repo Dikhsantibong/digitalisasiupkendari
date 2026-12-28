@@ -20,6 +20,7 @@ Decided by the user on 2026-12-03, for the compact branch only; desktop JSX stay
 Decided by the user on 2026-12-03 (Daftar CCTV, eviden Inspeksi Fire Alarm). A photo column uses components/k3/photo-field.tsx (K3PhotoField).
 - It posts to the controller's own `upload` action (route `k3.input.{slug}.upload`, K3InputWrite permission, image max 10MB, stored under k3/{slug}). This follows Kondisi K3.
 - The row stores the returned media URL.
+- The photo is required (user, 2026-12-28): CCTV foto terpasang always and foto tampilan while ON, Fire Alarm and Hydrant every row, Kondisi K3 sebelum always and sesudah once Closed.
 - On the phone, use a RowField with type 'custom' and render it. On desktop, use size="sm" in the table cell.
 
 ## Every desktop input row has a Hapus action

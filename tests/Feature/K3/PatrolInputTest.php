@@ -3,10 +3,13 @@
 namespace Tests\Feature\K3;
 
 use App\Enums\RoleName;
+use App\Models\K3PatrolEvidence;
 use App\Models\PatrolLocation;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -18,6 +21,7 @@ class PatrolInputTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -49,10 +53,23 @@ class PatrolInputTest extends TestCase
         $location = PatrolLocation::factory()->forUnit($unit)->create();
         $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
 
-        $this->actingAs($user)->post(route('k3.input.patrol.store'), [
+        $save = fn (array $data) => $this->actingAs($user)->post(route('k3.input.patrol.store'), [
             'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
             'rows' => [['location_id' => $location->id, 'days' => ['1' => '3', '2' => '0', '5' => '2']]],
-        ])->assertRedirect();
+            ...$data,
+        ]);
+
+        // The month needs a foto patroli (user, 2026-12-28).
+        $save([])->assertSessionHasErrors('evidence_files');
+        $this->assertSame(0, SecurityPatrol::query()->count());
+        $save(['evidence_files' => [UploadedFile::fake()->image('patroli.jpg')]])->assertRedirect()->assertSessionHasNoErrors();
+        $save(['keep_evidence' => []])->assertSessionHasErrors('evidence_files');
+        $this->assertSame(1, K3PatrolEvidence::query()->count());
+
+        // Saved without a photo before the rule: savable until a new scan is added.
+        K3PatrolEvidence::query()->delete();
+        $save([])->assertSessionHasNoErrors();
+        $save(['rows' => [['location_id' => $location->id, 'days' => ['1' => '3', '5' => '2', '6' => '1']]]])->assertSessionHasErrors('evidence_files');
 
         // Positive counts are stored; a zero is not.
         $this->assertSame(2, SecurityPatrol::query()->where('patrol_location_id', $location->id)->count());
@@ -97,6 +114,7 @@ class PatrolInputTest extends TestCase
                 ['location_id' => null, 'code' => 'POA9', 'name' => 'Intake', 'days' => ['2' => 4]],
                 ['location_id' => null, 'code' => '', 'name' => '', 'days' => ['3' => 1]],
             ],
+            'evidence_files' => [UploadedFile::fake()->image('patroli.jpg')],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame('Gerbang Utama', $edited->fresh()->name);

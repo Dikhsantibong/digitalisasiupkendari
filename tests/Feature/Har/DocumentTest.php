@@ -64,7 +64,7 @@ class DocumentTest extends TestCase
         $this->assertStringContainsString('RESUME STATISTIK PEMELIHARAAN PEMBANGKIT', (string) $record->content_html);
         $this->assertStringNotContainsString('HERWIN SYAHPUTRA', (string) $record->content_html);
         $this->assertStringContainsString('Project Leader', (string) $record->content_html);
-        $this->assertStringContainsString('Koordinator Pemeliharaan', (string) $record->content_html);
+        $this->assertStringContainsString('Officer Pemeliharaan', (string) $record->content_html);
         $this->assertStringContainsString('Daftar Isi', (string) $record->content_html);
         $this->assertStringContainsString('JADWAL KEGIATAN PEMELIHARAAN', (string) $record->content_html);
         $this->assertStringContainsString('JADWAL PEMELIHARAAN RUTIN P0 - P5', (string) $record->content_html);
@@ -295,7 +295,7 @@ class DocumentTest extends TestCase
         // Lembar Pengesahan (user, 2026-12-16): Row 1 Left Disetujui Oleh (Project Leader) · Right Disusun Oleh (Koordinator);
         // Row 2 Left Mengetahui (Manager UL) · Right Mengetahui (TL Pemeliharaan)
         $pengesahan = $this->block($html, 'ttd-pengesahan');
-        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Project Leader.*DEDI PROJECT LEADER.*DISUSUN OLEH.*Koordinator Pemeliharaan.*BUDI KOORDINATOR HAR.*<\/tr>\s*<tr>.*MENGETAHUI.*Manager UL.*CAHYO MANAGER UL.*MENGETAHUI.*Team Leader Pemeliharaan.*AHMAD TL HAR/is', $pengesahan);
+        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Project Leader.*DEDI PROJECT LEADER.*DISUSUN OLEH.*Officer Pemeliharaan.*BUDI KOORDINATOR HAR.*<\/tr>\s*<tr>.*MENGETAHUI.*Manager UL.*CAHYO MANAGER UL.*MENGETAHUI.*Team Leader Pemeliharaan.*AHMAD TL HAR/is', $pengesahan);
 
         // Tanda tangan laporan (Resume Statistik): Project Leader (kiri) + Koordinator (kanan), no Office (staf)
         $laporan = $this->block($html, 'ttd-laporan');

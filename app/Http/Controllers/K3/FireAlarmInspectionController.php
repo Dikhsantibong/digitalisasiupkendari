@@ -10,6 +10,7 @@ use App\Models\K3FireAlarmInspection;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectSync;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,6 +77,23 @@ class FireAlarmInspectionController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+
+        // Every inspeksi needs its foto eviden (user, 2026-12-28).
+        $saved = K3FireAlarmInspection::query()->where('unit_id', $unit->id)->whereIn('id', array_filter(array_column($validated['rows'] ?? [], 'id')))->get()->keyBy('id');
+        $evidence = new RequiredEvidence;
+        foreach ($validated['rows'] ?? [] as $index => $row) {
+            if (blank($row['lokasi'] ?? null) && blank($row['tanggal_periksa'] ?? null) && blank($row['kondisi'] ?? null) && blank($row['panel_indikator'] ?? null)) {
+                continue;
+            }
+            $old = $saved->get((int) ($row['id'] ?? 0));
+            $evidence->photo(
+                "rows.{$index}.foto_eviden",
+                'baris '.($index + 1).(filled($row['lokasi'] ?? null) ? " ({$row['lokasi']})" : ''),
+                filled($row['foto_eviden'] ?? null),
+                $old !== null && blank($old->foto_eviden),
+            );
+        }
+        $evidence->validate();
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
             $existingIds = [];

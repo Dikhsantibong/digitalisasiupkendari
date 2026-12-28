@@ -38,6 +38,7 @@ import type {
     JadwalSection,
     JadwalSheetDef,
 } from '@/lib/logistik-jadwal-excel';
+import { REQUIRED_BOX, needsEvidence } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import logistikInput from '@/routes/logistik/input';
 import inputSheet from '@/routes/logistik/input/sheet';
@@ -191,8 +192,14 @@ export function LogistikJadwalSheetPage({
     };
 
     const updateRow = (index: number, patch: Partial<JadwalRow>) => {
+        // `days_manual` is what gets saved: a patch of only `days` (the maturity
+        // level) must fill it too, or the choice is lost on save.
+        const next =
+            patch.days && !patch.days_manual
+                ? { ...patch, days_manual: patch.days }
+                : patch;
         setRows((current) =>
-            current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+            current.map((row, i) => (i === index ? { ...row, ...next } : row)),
         );
         setDirty(true);
     };
@@ -1440,6 +1447,9 @@ export function LogistikJadwalSheetPage({
         const row = rows[index];
         const pending = uploads[index] ?? [];
         const room = sheet.evidence - row.evidence.length - pending.length;
+        const missing =
+            row.evidence.length + pending.length === 0 &&
+            needsEvidence(sheet.layout, row.days);
 
         return (
             <td className={`${td} p-1`}>
@@ -1494,8 +1504,12 @@ export function LogistikJadwalSheetPage({
                     ))}
                     {can_write && room > 0 && (
                         <label
-                            className="flex size-12 cursor-pointer items-center justify-center rounded border border-dashed border-border text-muted-foreground hover:bg-muted"
-                            title="Tambah foto eviden"
+                            className={`flex size-12 cursor-pointer items-center justify-center rounded border border-dashed hover:bg-muted ${missing ? REQUIRED_BOX : 'border-border text-muted-foreground'}`}
+                            title={
+                                missing
+                                    ? 'Foto eviden wajib diunggah'
+                                    : 'Tambah foto eviden'
+                            }
                         >
                             <ImagePlus className="size-4" />
                             <input

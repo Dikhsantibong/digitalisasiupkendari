@@ -12,6 +12,7 @@ use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Support\PdfPhoto;
+use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -154,6 +155,22 @@ class PermitToWorkController extends Controller
 
         $previousPhotos = $existing->pluck('eviden')->filter()->values()->all();
         $keptPhotos = [];
+
+        // Every PTW needs its foto eviden (user, 2026-12-28).
+        $evidence = new RequiredEvidence;
+        foreach ($validated['rows'] as $index => $row) {
+            $filled = trim((string) ($row['uraian'] ?? '')) !== '' || ! empty($row['tanggal']);
+            $old = $existing->get((int) $row['no_urut']);
+            $oldFilled = $old !== null && (trim((string) $old->uraian) !== '' || $old->tanggal !== null);
+            $evidence->photo(
+                "rows.{$index}.eviden",
+                "PTW no. {$row['no_urut']}",
+                ! $filled || RequiredEvidence::kept($row, $request->file("rows.{$index}.eviden_file"), $old?->eviden)
+                    || (str_starts_with((string) ($row['eviden'] ?? ''), $folder.'/') && Storage::disk('public')->exists($row['eviden'])),
+                $oldFilled && $old->eviden === null,
+            );
+        }
+        $evidence->validate();
 
         DB::transaction(function () use ($validated, $request, $unit, $year, $month, $user, $folder, $existing, &$keptPhotos): void {
             foreach ($validated['rows'] as $index => $row) {

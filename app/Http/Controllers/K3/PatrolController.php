@@ -12,6 +12,7 @@ use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectSync;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -140,6 +141,26 @@ class PatrolController extends Controller
         $year = (int) $validated['year'];
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
         $removedPaths = [];
+
+        // The month's patroli needs a foto eviden (user, 2026-12-28).
+        $scans = fn (array $row, int $index): array => array_map(
+            fn (int|string $day): string => ($row['location_id'] ?? "baru-{$index}").":{$day}",
+            array_keys(array_filter($row['days'] ?? [], fn ($count): bool => (int) $count > 0)),
+        );
+        $filled = collect($validated['rows'] ?? [])->flatMap($scans)->all();
+        if ($filled !== []) {
+            $savedPhotos = K3PatrolEvidence::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->pluck('id')->all();
+            $hasUploads = array_filter((array) $request->file('evidence_files', [])) !== [];
+            $kept = $request->has('keep_evidence') || $hasUploads
+                ? array_intersect($savedPhotos, array_map('intval', (array) ($validated['keep_evidence'] ?? [])))
+                : $savedPhotos;
+            $before = SecurityPatrol::query()->where('unit_id', $unit->id)->where('total_scan', '>', 0)
+                ->whereBetween('patrol_date', [Carbon::create($year, $month, 1)->toDateString(), Carbon::create($year, $month, $daysInMonth)->toDateString()])
+                ->get()->map(fn (SecurityPatrol $patrol): string => "{$patrol->patrol_location_id}:{$patrol->patrol_date->day}")->all();
+            (new RequiredEvidence)
+                ->photo('evidence_files', 'foto patroli bulan ini', $kept !== [] || $hasUploads, $savedPhotos === [] && RequiredEvidence::nothingNew($filled, $before))
+                ->validate();
+        }
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $daysInMonth, $user, $request, &$removedPaths): void {
             // Hapus: off the list from now on; only this month's scans go.

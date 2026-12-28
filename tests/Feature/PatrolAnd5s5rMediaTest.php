@@ -200,7 +200,7 @@ class PatrolAnd5s5rMediaTest extends TestCase
         $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
 
         $configs = [
-            'patrol-check' => ['section' => null, 'code' => 'N'],
+            'patrol-check' => ['section' => null, 'code' => 'T'],
             'inspeksi-5s5r' => ['section' => 'ringkas', 'code' => 'D'],
         ];
 
@@ -248,18 +248,17 @@ class PatrolAnd5s5rMediaTest extends TestCase
                     ->where('rows.0.evidence_urls.0', fn (string $url): bool => str_starts_with($url, '/media/public/logistik/')),
                 );
 
-            // Clearing evidence cleans up stored file.
+            // The last photo of a marked row cannot be taken off (user, 2026-12-28)…
             $rows[0]['evidence'] = [];
-            $this->actingAs($user)
-                ->post(route('logistik.input.sheet.store', ['jadwal' => $sheet]), [
-                    'unit_id' => $unit->id,
-                    'month' => 8,
-                    'year' => 2026,
-                    'rows' => $rows,
-                ])
-                ->assertRedirect()
-                ->assertSessionHasNoErrors();
+            $save = fn (array $rows) => $this->actingAs($user)->post(route('logistik.input.sheet.store', ['jadwal' => $sheet]), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => $rows,
+            ]);
+            $save($rows)->assertSessionHasErrors('evidence_files.0');
+            Storage::disk('public')->assertExists($path);
 
+            // …clearing the row cleans up its stored file.
+            $rows[0]['days'] = [];
+            $save($rows)->assertRedirect()->assertSessionHasNoErrors();
             Storage::disk('public')->assertMissing($path);
         }
     }
@@ -296,16 +295,19 @@ class PatrolAnd5s5rMediaTest extends TestCase
                 ->where('document.images.eviden_foto.0.url', fn (string $url): bool => str_starts_with($url, '/media/public/pdm/')),
             );
 
-        // Remove photo
-        $this->actingAs($user)
+        // The photo is required (user, 2026-12-28): it is replaced, never only removed.
+        $save5s = fn (array $uploads) => $this->actingAs($user)
             ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
                 'unit_id' => $unit->id,
                 'month' => 8,
                 'year' => 2026,
                 'header' => ['nama_pembangkit' => $unit->name, 'eviden_foto' => []],
                 'rows' => ['ringkas' => [['item' => 'Area bersih', 'rencana' => '1', 'realisasi' => '1']]],
-            ])
-            ->assertRedirect();
+                'uploads' => $uploads,
+            ]);
+        $save5s([])->assertSessionHasErrors('uploads.eviden_foto');
+        Storage::disk('public')->assertExists($path5s);
+        $save5s(['eviden_foto' => [UploadedFile::fake()->image('baru.jpg')]])->assertRedirect()->assertSessionHasNoErrors();
         Storage::disk('public')->assertMissing($path5s);
 
         // 2. patrol-check-pdm (per machine)

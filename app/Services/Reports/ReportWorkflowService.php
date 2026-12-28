@@ -331,7 +331,8 @@ class ReportWorkflowService
 
             return [
                 'caption' => $row['caption'],
-                'position' => $row['position'],
+                // Printed only: the Koordinator signs as Officer (user, 2026-12-28).
+                'position' => EmployeePosition::signerText($row['position']),
                 'name' => $row['name'],
                 ...$mark,
             ];

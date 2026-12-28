@@ -26,6 +26,7 @@ use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdfPhoto;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -280,6 +281,28 @@ class PatrolCheckMesinController extends Controller
             ->where('nama_mesin', $namaMesin)
             ->first();
 
+        // Every Tidak Normal (T) needs its foto eviden (user, 2026-12-28).
+        $evidence = new RequiredEvidence;
+        foreach ($validated['items'] as $idx => $item) {
+            foreach ((array) ($item['checks'] ?? []) as $day => $status) {
+                if ($status !== 'T') {
+                    continue;
+                }
+                $previousEviden = ($existingRecord?->items[$idx]['findings'][$day]['eviden'] ?? null) ?: null;
+                $evidence->photo(
+                    "items.{$idx}.findings.{$day}.eviden",
+                    "{$item['peralatan']} tanggal {$day}",
+                    RequiredEvidence::kept(
+                        (array) ($item['findings'][$day] ?? []),
+                        $request->file("finding_files.{$idx}.{$day}") ?? $request->file("items.{$idx}.findings.{$day}.eviden_file"),
+                        $previousEviden,
+                    ),
+                    ($existingRecord?->items[$idx]['checks'][$day] ?? null) === 'T' && $previousEviden === null,
+                );
+            }
+        }
+        $evidence->validate();
+
         $nowWita = Carbon::now(PresenceRecorder::TIMEZONE);
         $removedEviden = [];
         $normalizedMonthlyItems = array_values(array_map(function (array $item, int $idx) use ($request, $unit, $existingRecord, $year, $month, $nowWita, &$removedEviden): array {
@@ -489,6 +512,22 @@ class PatrolCheckMesinController extends Controller
             abort_unless($existingEntry->patrolCheckMesin?->unit_id === $unit->id, 403);
             $oldParent = $existingEntry->patrolCheckMesin;
         }
+
+        // Every Tidak Normal (TN) needs its foto eviden (user, 2026-12-28).
+        $evidence = new RequiredEvidence;
+        foreach ($validated['items'] as $idx => $item) {
+            if (($item['status'] ?? '') !== 'TN') {
+                continue;
+            }
+            $previousEviden = ($existingEntry?->items[$idx]['eviden'] ?? null) ?: null;
+            $evidence->photo(
+                "items.{$idx}.eviden",
+                (string) $item['peralatan'],
+                RequiredEvidence::kept($item, $request->file("items.{$idx}.eviden_file"), $previousEviden),
+                ($existingEntry?->items[$idx]['status'] ?? null) === 'TN' && $previousEviden === null,
+            );
+        }
+        $evidence->validate();
 
         $removedEviden = [];
         $normalizedItems = array_values(array_map(function (array $item, int $idx) use ($request, $unit, $paramKeys, $existingEntry, &$removedEviden): array {

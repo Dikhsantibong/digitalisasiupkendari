@@ -1,6 +1,7 @@
 import { ImagePlus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { prepareImageFiles } from '@/lib/image-upload';
+import { REQUIRED_BOX } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 
 export type SavedPhoto = { path: string; url: string };
@@ -11,7 +12,8 @@ export const MAX_KEGIATAN_PHOTOS = 6;
 /**
  * The eviden photos of one Laporan Kegiatan Pemeliharaan entry: the saved
  * photos and the newly chosen files as thumbnails (tap to open), a button to
- * add photos (camera or gallery on phones) and one to remove each photo.
+ * add photos (camera or gallery on phones) and one to remove each photo. At least one
+ * photo is required (user, 2026-12-28): the empty box is red.
  */
 export function KegiatanPhotos({
     photos,
@@ -114,6 +116,7 @@ export function KegiatanPhotos({
                     className={cn(
                         'flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-border text-[10px] text-muted-foreground transition hover:bg-muted/50',
                         box,
+                        photos.length + files.length === 0 && REQUIRED_BOX,
                     )}
                     aria-label="Tambah foto eviden"
                     title={`Tambah foto eviden (maks. ${MAX_KEGIATAN_PHOTOS})`}

@@ -8,6 +8,7 @@ use App\Models\HarDailyMeeting;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -133,8 +134,22 @@ class DailyMeetingAbsensiTest extends TestCase
         $peserta = $meeting->fresh()->peserta[0];
         $this->assertSame('manual', $peserta['via']);
 
-        $this->actingAs($koordinator)->post(route('har.formulir.daily-meeting.absensi', $meeting), ['dibuka' => false])->assertRedirect();
+        // The foto eviden is required once somebody attended (user, 2026-12-28).
+        $close = fn () => $this->actingAs($koordinator)->post(route('har.formulir.daily-meeting.absensi', $meeting), ['dibuka' => false]);
+        $details = ['unit_id' => $unit->id, 'id' => $meeting->id, 'tanggal' => '2026-08-31', 'acara' => 'Meeting HAR', 'waktu' => '08.00 WITA'];
+        $close()->assertSessionHasErrors('eviden');
+        $this->assertTrue($meeting->fresh()->absensi_dibuka);
+        $this->actingAs($koordinator)->post(route('har.formulir.daily-meeting.store'), $details)->assertSessionHasErrors('eviden');
+        $this->actingAs($koordinator)->post(route('har.formulir.daily-meeting.store'), $details + ['eviden' => [UploadedFile::fake()->image('meeting.jpg')]])
+            ->assertSessionHasNoErrors();
+
+        $close()->assertRedirect()->assertSessionHasNoErrors();
         $this->assertFalse($meeting->fresh()->absensi_dibuka);
+
+        // The saved photo cannot be taken off; a meeting closed without one before the rule stays editable.
+        $this->actingAs($koordinator)->post(route('har.formulir.daily-meeting.store'), $details + ['update_eviden' => true])->assertSessionHasErrors('eviden');
+        $meeting->fresh()->forceFill(['eviden' => []])->save();
+        $this->actingAs($koordinator)->post(route('har.formulir.daily-meeting.store'), $details)->assertSessionHasNoErrors();
 
         $this->actingAs($koordinator)->delete(route('har.formulir.daily-meeting.peserta.destroy', [$meeting, $peserta['uid']]))->assertRedirect();
         $this->assertSame([], $meeting->fresh()->peserta);

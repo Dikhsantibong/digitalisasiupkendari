@@ -20,6 +20,7 @@ use App\Services\Operasi\ShiftScheduleLookup;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\LogistikJadwal;
+use App\Support\RequiredEvidence;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -130,6 +131,10 @@ class JadwalSheetController extends Controller
         $before = $shouldNotify
             ? $this->notifier->todayScheduleRecipientKeys("logistik:{$jadwal}", $unit->id, $month, $year)
             : [];
+
+        if ($withEvidence) {
+            $this->requirePhotos($request, $jadwal, $validated['rows'], $validColumns, $this->saved($jadwal, $unit, $month, $year));
+        }
 
         $removedPaths = [];
         DB::transaction(function () use ($validated, $request, $jadwal, $unit, $month, $year, $validColumns, $maturity, $withEvidence, &$removedPaths): void {
@@ -480,6 +485,40 @@ class JadwalSheetController extends Controller
         }
 
         return array_slice($paths, 0, LogistikJadwal::EVIDENCE_PER_ROW);
+    }
+
+    /**
+     * Foto eviden per row (user, 2026-12-28): the Patrol Checklist for an item with a
+     * Tidak Normal (T) day, the Inspeksi 5S5R for every item that was dilaksanakan.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  list<string>  $validColumns
+     * @param  Collection<int, LogistikJadwalRow>  $saved
+     */
+    private function requirePhotos(Request $request, string $jadwal, array $rows, array $validColumns, Collection $saved): void
+    {
+        $code = LogistikJadwal::layout($jadwal) === 'patrol' ? 'T' : 'D';
+        $marked = fn (?array $days): array => array_map(strval(...), array_keys(array_filter($days ?? [], fn (?string $day): bool => $day === $code)));
+        $key = fn (?string $section, ?string $nama): string => $section.'::'.trim((string) $nama);
+        $previous = $saved->keyBy(fn (LogistikJadwalRow $row): string => $key($row->section, $row->nama));
+
+        $check = new RequiredEvidence;
+        foreach ($rows as $index => $row) {
+            $days = array_intersect($marked($row['days'] ?? null), $validColumns);
+            if ($days === []) {
+                continue;
+            }
+            $old = $previous->get($key($row['section'] ?? null, $row['nama'] ?? null));
+            $nama = trim((string) ($row['nama'] ?? ''));
+            $check->photo(
+                "evidence_files.{$index}",
+                $nama !== '' ? $nama : 'baris '.($index + 1),
+                array_filter((array) ($row['evidence'] ?? [])) !== []
+                    || array_filter([...(array) $request->file("evidence_files.{$index}", []), ...(array) $request->file("rows.{$index}.evidence_files", [])]) !== [],
+                $old !== null && empty($old->evidence) && RequiredEvidence::nothingNew($days, $marked($old->days)),
+            );
+        }
+        $check->validate();
     }
 
     private function evidenceUrl(string $path, bool $embed): ?string

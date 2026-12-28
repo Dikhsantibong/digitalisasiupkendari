@@ -38,6 +38,7 @@ import type {
     JadwalSection,
     JadwalSheetDef,
 } from '@/lib/logistik-jadwal-excel';
+import { REQUIRED_BOX, needsEvidence } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
 
@@ -436,7 +437,15 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                                 </span>
                             ))}
                             {writable && room > 0 && (
-                                <label className="flex size-16 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-input text-[10px] text-muted-foreground">
+                                <label
+                                    className={cn(
+                                        'flex size-16 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-input text-[10px] text-muted-foreground',
+                                        row.evidence.length + pending.length ===
+                                            0 &&
+                                            needsEvidence(layout, row.days) &&
+                                            REQUIRED_BOX,
+                                    )}
+                                >
                                     <ImagePlus className="size-4" />
                                     Foto ({room})
                                     <input

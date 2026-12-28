@@ -38,6 +38,7 @@ import {
     confirmDiscard,
     confirmReset,
 } from '@/lib/confirm-dialog';
+import { showValidationErrors } from '@/lib/form-errors';
 import { cn } from '@/lib/utils';
 import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
 import pdmFormulir from '@/routes/pdm/formulir';
@@ -343,6 +344,7 @@ export function PdmFormulirPage({
                         router.get(indexUrl, { ...filters }, { replace: true });
                     }
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );

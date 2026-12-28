@@ -295,7 +295,7 @@
             </td>
             <td>
                 <div>Dibuat,</div>
-                <div style="font-weight: bold; margin-top: 1px;">{{ $meta?->dibuat_jabatan ?: 'Koordinator PDM' }}</div>
+                <div style="font-weight: bold; margin-top: 1px;">{{ \App\Enums\EmployeePosition::signerText($meta?->dibuat_jabatan ?: 'Koordinator PDM') }}</div>
                 <div class="sign-space">&nbsp;</div>
                 <div style="font-weight: bold; text-decoration: underline;">{{ $meta?->dibuat_nama ?: '..........................................' }}</div>
             </td>

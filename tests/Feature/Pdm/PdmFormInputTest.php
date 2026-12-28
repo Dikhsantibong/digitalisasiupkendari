@@ -14,6 +14,8 @@ use App\Support\PdmForms\ChecklistPatrolCheckPdmForm;
 use App\Support\PdmForms\PatrolCheckPdmForm;
 use App\Support\PdmForms\PdmForms;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -27,6 +29,7 @@ class PdmFormInputTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -65,8 +68,7 @@ class PdmFormInputTest extends TestCase
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
-
-        $this->actingAs($user)
+        $save = fn (array $uploads = []) => $this->actingAs($user)
             ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
                 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
                 'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-08-14', 'waktu' => '08:00', 'pic_pdm' => 'Laode', 'mengetahui_nama' => 'Diabaikan'],
@@ -77,8 +79,16 @@ class PdmFormInputTest extends TestCase
                         ['item' => '', 'standar' => null],
                     ],
                 ],
-            ])
-            ->assertRedirect();
+                'uploads' => $uploads,
+            ]);
+
+        // The Eviden (Foto) is required (user, 2026-12-28); a form saved without one before the rule stays savable.
+        $save()->assertSessionHasErrors(['uploads.eviden_foto' => 'Foto eviden wajib diunggah.']);
+        $this->assertSame(0, PdmFormDocument::query()->count());
+        $save(['eviden_foto' => [UploadedFile::fake()->image('5s5r.jpg')]])->assertRedirect()->assertSessionHasNoErrors();
+        $saved = PdmFormDocument::query()->sole();
+        $saved->update(['header' => array_diff_key($saved->header, ['eviden_foto' => true])]);
+        $save()->assertRedirect()->assertSessionHasNoErrors();
 
         $document = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'checklist-5s5r')->firstOrFail();
         $this->assertArrayNotHasKey('mengetahui_nama', $document->header);
@@ -126,7 +136,8 @@ class PdmFormInputTest extends TestCase
             'unit_id' => $unit->id, 'month' => 11, 'year' => 2026,
             'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-11-11', 'waktu' => '08:00', 'pic_pdm' => 'Laode Muh. Jamain'],
             'rows' => ['ringkas' => [['item' => 'Alat rusak dipisahkan', 'standar' => '1']]],
-        ])->assertRedirect();
+            'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('5s5r.jpg')]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->actingAs($user)
             ->get(route('pdm.jadwal.program-5s-5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026]))
@@ -232,6 +243,7 @@ class PdmFormInputTest extends TestCase
                         ['area' => 'Dokumentasi', 'item' => 'Lengkap', 'na' => '1'],
                     ],
                 ],
+                'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('patrol.jpg')]],
             ])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
@@ -281,7 +293,8 @@ class PdmFormInputTest extends TestCase
             'unit_id' => $unit->id, 'month' => 7, 'year' => 2026,
             'header' => ['tanggal' => '2026-07-10', 'pelaksana' => 'Andi PdM'],
             'rows' => ['checklist' => [['area' => 'Battery', 'item' => 'Tegangan normal', 'ya' => '1']]],
-        ]);
+            'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('patrol.jpg')]],
+        ])->assertSessionHasNoErrors();
 
         [$view, $data] = app(FormInputController::class)->pdfView(new PatrolCheckPdmForm, $unit, 7, 2026, null);
         $html = view($view, $data)->render();
@@ -333,6 +346,7 @@ class PdmFormInputTest extends TestCase
                         ['item' => 'Kebersihan Ventilasi Generator'],
                     ],
                 ],
+                'uploads' => ['eviden' => [UploadedFile::fake()->image('patrol.jpg')]],
             ])
             ->assertRedirect()
             ->assertSessionHasNoErrors();

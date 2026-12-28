@@ -30,6 +30,7 @@ import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import patrol from '@/routes/k3/input/patrol';
@@ -311,12 +312,14 @@ export default function PatrolInput({
         <div className="rounded-md border border-border bg-card p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <p className="text-xs font-semibold text-foreground">
+                    <p
+                        className={`text-xs font-semibold text-foreground ${REQUIRED_MARK}`}
+                    >
                         Foto Eviden Patroli Keamanan ({totalPhotos}/
                         {MAX_EVIDENCE})
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                        Unggah dokumentasi patroli keamanan (maksimal{' '}
+                        Unggah dokumentasi patroli keamanan (wajib, maksimal{' '}
                         {MAX_EVIDENCE} foto).
                     </p>
                 </div>

@@ -5,7 +5,6 @@ namespace App\Services\K3;
 use App\Enums\EmployeePosition;
 use App\Http\Controllers\K3\KegiatanRutinController;
 use App\Http\Controllers\K3\PatrolCheckController;
-use App\Http\Controllers\Operasi\Program5s5rController;
 use App\Models\AccidentReport;
 use App\Models\EmergencyFacilityCheck;
 use App\Models\Employee;
@@ -27,7 +26,6 @@ use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3MetodePengujianPeralatanMeta;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\K3RambuInspection;
-use App\Models\Operasi5s5rJadwal;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
@@ -48,6 +46,7 @@ class K3ReportBuilder
         private readonly K3MonitoringService $monitoring,
         private readonly K3DivisionFeed $divisions,
         private readonly K3ResumeStatistik $resume,
+        private readonly Jadwal5s5rPelaksana $pelaksana5s5r,
     ) {}
 
     /**
@@ -58,6 +57,7 @@ class K3ReportBuilder
         $unit->loadMissing('serviceUnit:id,name');
 
         $signatories = $this->resolveSignatories($unit);
+        $kegiatanK3l = $this->kegiatanK3l($unit, $month, $year);
 
         $report = [
             'unit' => [
@@ -79,7 +79,7 @@ class K3ReportBuilder
             'accidents' => $this->accidents($unit->id, $month, $year),
             'inspections' => $this->inspections($unit->id, $month, $year),
             // Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT (replaces the removed Pekerjaan Rutin 11 KIT — user, 2026-12-10).
-            'kegiatan_k3l' => $this->kegiatanK3l($unit, $month, $year),
+            'kegiatan_k3l' => $kegiatanK3l,
             'patrol_check_jadwal' => $this->patrolCheckJadwal($unit->id, $month, $year),
             'cctv' => $this->cctvList($unit->id, $month, $year),
             'hydrant' => $this->hydrantInspections($unit->id, $month, $year),
@@ -88,7 +88,8 @@ class K3ReportBuilder
             'rambu' => $this->rambuInspections($unit->id, $month, $year),
             'emergency' => $this->emergency($unit->id, $month, $year),
             'unsafe_conditions' => $this->unsafeConditions($unit, $month, $year),
-            'jadwal_5s5r' => $this->jadwal5s5r($unit->id, $month, $year),
+            // Pelaksana 5S5R split into Shift and Non Shift (user, 2026-12-28).
+            'jadwal_5s5r' => $this->pelaksana5s5r->groups($unit, $month, $year, $kegiatanK3l['rows']),
             'program_5s5r' => $this->divisions->program5s5r($unit, $month, $year),
             'certificates' => $this->certificates($unit),
             'pembuatan_ik' => $this->pembuatanIk($unit->id, $year),
@@ -630,33 +631,6 @@ class K3ReportBuilder
             ]);
 
         return $own->concat($divisions)->values()->all();
-    }
-
-    /**
-     * @return list<array{pelaksana: string, target: int, rencana_count: int, realisasi_count: int}>
-     */
-    private function jadwal5s5r(int $unitId, int $month, int $year): array
-    {
-        $records = Operasi5s5rJadwal::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')
-            ->get();
-
-        if ($records->isEmpty()) {
-            return array_map(fn (array $row): array => [
-                'pelaksana' => trim($row['pelaksana'].($row['shift'] ? " (Shift {$row['shift']})" : '')),
-                'target' => $row['target'],
-                'rencana_count' => 0,
-                'realisasi_count' => 0,
-            ], Program5s5rController::defaultRowsFor($unitId));
-        }
-
-        return $records->map(fn (Operasi5s5rJadwal $s): array => [
-            'pelaksana' => $s->displayPelaksana(),
-            'target' => $s->target,
-            'rencana_count' => is_array($s->rencana) ? count($s->rencana) : 0,
-            'realisasi_count' => is_array($s->realisasi) ? count($s->realisasi) : 0,
-        ])->all();
     }
 
     /**

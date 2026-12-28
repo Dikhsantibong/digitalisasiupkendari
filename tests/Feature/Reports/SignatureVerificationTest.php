@@ -112,7 +112,8 @@ class SignatureVerificationTest extends TestCase
             ->assertOk()
             ->assertSee('SAH &amp; TERVERIFIKASI', false)
             ->assertSee('Erwin Gutawa')
-            ->assertSee('Koordinator Operasi');
+            // Printed as Officer (user, 2026-12-28); the step itself stays Koordinator Operasi.
+            ->assertSee('Officer Operasi');
 
         // TL mengetahui -> 3 QRs; Manager UL mengetahui (FINAL) -> all 6 QRs (4 pengesahan + PL & Koordinator in the report).
         $this->actingAs($this->teamLeader)->post(route('report-workflow.approve', 'operasi'), $target)->assertRedirect();
@@ -229,12 +230,12 @@ class SignatureVerificationTest extends TestCase
      */
     /**
      * PNG signature images (QR / uploaded tanda tangan) in the document — not
-     * the report's 3D charts (alt "Grafik …") or the kop logo (alt "Logo"),
-     * which are PNG data URIs too.
+     * the report's 3D charts, the kop logo or its ribbon, which are PNG data
+     * URIs too. The alt texts are those of reports/partials/signature-mark.
      */
     private function signatureImages(string $html): int
     {
-        return preg_match_all('/<img src="data:image\/png;base64,[^"]*" alt="(?!Grafik|Logo")/', $html);
+        return preg_match_all('/<img src="data:image\/png;base64,[^"]*" alt="(?:Tanda tangan|QR Verifikasi) /', $html);
     }
 
     private function fetchContent(User $user, array $target): string

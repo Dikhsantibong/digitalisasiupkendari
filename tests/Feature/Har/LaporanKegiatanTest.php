@@ -27,6 +27,7 @@ class LaporanKegiatanTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -71,6 +72,7 @@ class LaporanKegiatanTest extends TestCase
                         'jenis_har' => 'P2',
                         'uraian' => ['Pemeriksaan rutin'],
                     ]],
+                    'new_photos' => [UploadedFile::fake()->image('eviden.jpg')],
                 ]],
             ])->assertSessionHasNoErrors()->assertRedirect();
         }
@@ -105,7 +107,7 @@ class LaporanKegiatanTest extends TestCase
         }
 
         $harmes = $this->userWithRole(RoleName::Harmes, $containerized);
-        $entry = fn (string $mesin, string $judul, ?int $id = null): array => ['id' => $id, 'activity_date' => '2026-08-05', 'groups' => [['mesin' => $mesin, 'judul' => $judul, 'jenis_har' => 'P1', 'uraian' => ['Cek']]]];
+        $entry = fn (string $mesin, string $judul, ?int $id = null): array => ['id' => $id, 'activity_date' => '2026-08-05', 'groups' => [['mesin' => $mesin, 'judul' => $judul, 'jenis_har' => 'P1', 'uraian' => ['Cek']]], 'new_photos' => [UploadedFile::fake()->image('eviden.jpg')]];
 
         // Another pembangkit's machine cannot be picked.
         $this->actingAs($harmes)->post(route('har.pengusahaan.laporan-kegiatan.store'), $target + ['category' => 'mesin', 'entries' => [$entry('MIRRLEES #1', 'SALAH UNIT')]])
@@ -170,6 +172,7 @@ class LaporanKegiatanTest extends TestCase
                     'material_nama' => 'Kaos tangan, majun, rinso',
                     'jumlah' => '1 psg, 0,2 kg, 3 bh',
                     'no_wo_spki' => "WO13410\nWO13411",
+                    'new_photos' => [UploadedFile::fake()->image('eviden.jpg')],
                 ],
                 [
                     'activity_date' => '2026-07-23',
@@ -177,6 +180,7 @@ class LaporanKegiatanTest extends TestCase
                         ['mesin' => 'MAK#3', 'judul' => '', 'jenis_har' => 'P2', 'uraian' => ['Pembersihan casing generator']],
                         ['mesin' => 'MAK#5', 'judul' => '', 'jenis_har' => 'K', 'uraian' => ['Benahi gangguan Kvar hunting']],
                     ],
+                    'new_photos' => [UploadedFile::fake()->image('eviden.jpg')],
                 ],
             ],
         ])->assertSessionHasNoErrors()->assertRedirect();
@@ -235,7 +239,7 @@ class LaporanKegiatanTest extends TestCase
         $sheet('realisasi')->update(['schedule_data' => ['8' => 'P0']]);
 
         $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
-        $entry = fn (string $date, string $mesin, string $jenis): array => ['activity_date' => $date, 'groups' => [['mesin' => $mesin, 'judul' => '', 'jenis_har' => $jenis, 'uraian' => ['Cek']]]];
+        $entry = fn (string $date, string $mesin, string $jenis): array => ['activity_date' => $date, 'groups' => [['mesin' => $mesin, 'judul' => '', 'jenis_har' => $jenis, 'uraian' => ['Cek']]], 'new_photos' => [UploadedFile::fake()->image('eviden.jpg')]];
         $save = fn (array $entries, string $category = 'mesin') => $this->actingAs($tl)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
             'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'category' => $category, 'entries' => $entries,
         ])->assertSessionHasNoErrors()->assertRedirect();
@@ -342,14 +346,22 @@ class LaporanKegiatanTest extends TestCase
             ...$extra,
         ];
 
+        // Every kegiatan needs a foto eviden (user, 2026-12-28); nothing is stored without it.
+        $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [
+            $entry(['new_photos' => [UploadedFile::fake()->image('a.jpg')]]),
+            $entry(),
+        ]])->assertSessionHasErrors(['entries.1.photos' => 'Foto eviden wajib diunggah: kegiatan no. 2 (CORRECTIVE MAINTENANCE).']);
+        $this->assertSame(0, HarLaporanKegiatan::query()->count());
+        $this->assertSame([], Storage::disk('public')->allFiles());
+
         $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [
             $entry(['new_photos' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.jpg')]]),
-            $entry(),
+            $entry(['new_photos' => [UploadedFile::fake()->image('c.jpg')]]),
         ]])->assertSessionHasNoErrors();
 
         $photos = HarLaporanKegiatan::query()->orderBy('sort_order')->get()->map->photos->all();
         $this->assertCount(2, $photos[0]);
-        $this->assertNull($photos[1]);
+        $this->assertCount(1, $photos[1]);
         Storage::disk('public')->assertExists($photos[0]);
 
         $this->actingAs($user)
@@ -357,7 +369,7 @@ class LaporanKegiatanTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('reports.mesin.0.photos.0.path', $photos[0][0])
                 ->where('reports.mesin.0.photos.0.url', Storage::disk('public')->url($photos[0][0]))
-                ->where('reports.mesin.1.photos', []));
+                ->has('reports.mesin.1.photos', 1));
 
         // Saving again keeps one photo, drops the other, and ignores a path that is not of this report.
         $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [
@@ -367,6 +379,14 @@ class LaporanKegiatanTest extends TestCase
         $this->assertSame([$photos[0][0]], HarLaporanKegiatan::query()->sole()->photos);
         Storage::disk('public')->assertExists($photos[0][0]);
         Storage::disk('public')->assertMissing($photos[0][1]);
+
+        // Saved without a photo before the rule: savable by its id, a copy of it is not.
+        $old = HarLaporanKegiatan::query()->sole();
+        $old->update(['photos' => null]);
+        $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [$entry(['id' => $old->id]), $entry()]])
+            ->assertSessionHasErrors('entries.1.photos')->assertSessionDoesntHaveErrors('entries.0.photos');
+        $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [$entry(['id' => $old->id])]])
+            ->assertSessionHasNoErrors();
     }
 
     public function test_an_eviden_photo_must_be_an_image(): void

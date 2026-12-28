@@ -137,20 +137,6 @@ class PdmDocumentBuilder
     }
 
     /**
-     * The report's tables in Daftar Isi order with whether their data is saved
-     * for the period — without rendering them (menu Laporan overview).
-     *
-     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool}>
-     */
-    public function contents(Unit $unit, int $month, int $year): array
-    {
-        return array_map(
-            fn (array $source): array => array_diff_key($source, ['view' => true]),
-            $this->sources($unit, $month, $year),
-        );
-    }
-
-    /**
      * The Instruksi Kerja (IK) made in the month, as the last table of the
      * report (user, 2026-12-11); none when no IK was made that month.
      *

@@ -17,6 +17,8 @@ use App\Services\Operator\AttendanceRoster;
 use Database\Seeders\DemoAccountSeeder;
 use Database\Seeders\EmployeeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -125,6 +127,7 @@ class FieldRoleTest extends TestCase
 
     public function test_harmes_input_lands_in_the_same_har_tables(): void
     {
+        Storage::fake('public');
         $unit = Unit::factory()->create(['is_active' => true]);
         $harmes = $this->userWithRole(RoleName::Harmes, $unit);
 
@@ -135,6 +138,7 @@ class FieldRoleTest extends TestCase
                 'jenis' => 'abnormal',
                 'durasi' => 2,
                 'uraian_kondisi' => 'Bocor BBM pada transfer pump',
+                'eviden_file' => UploadedFile::fake()->image('bocor.jpg'),
             ])
             ->assertSessionHasNoErrors();
 
@@ -200,11 +204,12 @@ class FieldRoleTest extends TestCase
 
     public function test_an_operator_flm_entry_lands_in_the_operasi_table(): void
     {
+        Storage::fake('public');
         $unit = Unit::factory()->create(['is_active' => true]);
 
         $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
             ->post(route('operasi.input.flm-monitoring.store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => [
-                ['mesin' => 'Fuel Transfer Pump', 'tanggal' => '2026-08-20', 'masalah' => 'Kebocoran BBM', 'kondisi_awal' => ['bersihkan'], 'kondisi_akhir' => 'Ditadah', 'catatan' => '', 'status' => 'open'],
+                ['mesin' => 'Fuel Transfer Pump', 'tanggal' => '2026-08-20', 'masalah' => 'Kebocoran BBM', 'kondisi_awal' => ['bersihkan'], 'kondisi_akhir' => 'Ditadah', 'catatan' => '', 'status' => 'open', 'foto_awal_file' => UploadedFile::fake()->image('awal.jpg')],
             ]])
             ->assertSessionHasNoErrors();
 

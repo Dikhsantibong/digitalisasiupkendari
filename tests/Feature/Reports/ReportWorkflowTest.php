@@ -592,7 +592,7 @@ class ReportWorkflowTest extends TestCase
 
         $content = $this->documentContent();
         $this->assertSame(1, preg_match('/<table\b[^>]*id="ttd-pengesahan".*?<\/table>/s', $content, $match));
-        $this->assertMatchesRegularExpression('/<tr>.*Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*<\/tr>\s*<tr>.*Mengetahui.*Manager UL.*CITRA MANAGER.*Mengetahui.*Team Leader Pemeliharaan.*BUDI TL HAR/s', $match[0]);
+        $this->assertMatchesRegularExpression('/<tr>.*Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*Officer Pemeliharaan.*AMIR KOORDINATOR HAR.*<\/tr>\s*<tr>.*Mengetahui.*Manager UL.*CITRA MANAGER.*Mengetahui.*Team Leader Pemeliharaan.*BUDI TL HAR/s', $match[0]);
         $this->assertStringNotContainsString('colspan', $match[0]);
         $this->assertStringNotContainsString('MEMERIKSA', $match[0]);
         $this->assertStringNotContainsString('MENGESAHKAN', $match[0]);
@@ -602,11 +602,11 @@ class ReportWorkflowTest extends TestCase
     {
         $workflows = app(ReportWorkflowService::class);
         $expectations = [
-            [ReportModule::Operasi, 'Team Leader Operasi', 'RUDI TL OPERASI', 'Koordinator Operasi', 'AHMAD KOORDINATOR OPERASI'],
-            [ReportModule::Har, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Koordinator Pemeliharaan', 'AMIR KOORDINATOR HAR'],
-            [ReportModule::K3, 'Team Leader K3 & Keamanan', 'SARI TL K3', 'Koordinator K3', 'KIKI KOORDINATOR K3'],
-            [ReportModule::Logistik, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Koordinator Logistik', 'LINA KOORDINATOR LOGISTIK'],
-            [ReportModule::Pdm, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Koordinator PDM', 'DIAN KOORDINATOR PDM'],
+            [ReportModule::Operasi, 'Team Leader Operasi', 'RUDI TL OPERASI', 'Officer Operasi', 'AHMAD KOORDINATOR OPERASI'],
+            [ReportModule::Har, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Officer Pemeliharaan', 'AMIR KOORDINATOR HAR'],
+            [ReportModule::K3, 'Team Leader K3 & Keamanan', 'SARI TL K3', 'Officer K3', 'KIKI KOORDINATOR K3'],
+            [ReportModule::Logistik, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Officer Logistik', 'LINA KOORDINATOR LOGISTIK'],
+            [ReportModule::Pdm, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Officer PDM', 'DIAN KOORDINATOR PDM'],
         ];
 
         foreach ($expectations as [$module, $tlPosition, $tlName, $koordinatorPosition, $koordinatorName]) {
@@ -618,6 +618,27 @@ class ReportWorkflowTest extends TestCase
                 "Lembar Pengesahan mismatch for {$module->value}",
             );
         }
+    }
+
+    public function test_the_koordinator_signs_as_officer_while_the_jabatan_and_the_steps_stay_koordinator(): void
+    {
+        $workflows = app(ReportWorkflowService::class);
+        foreach (['pengesahan', 'laporan'] as $block) {
+            $html = $workflows->signatureBlocks(ReportModule::K3, $this->unit, self::PERIOD['month'], self::PERIOD['year'])[$block];
+            $this->assertStringContainsString('Officer K3', $html, $block);
+            $this->assertStringNotContainsString('Koordinator K3</div>', $html, $block);
+        }
+
+        // Also after it is diajukan: only the printed text differs from the frozen step.
+        $this->submit('har');
+        $this->assertSame('Koordinator Pemeliharaan', $this->workflow('har')->steps->firstWhere('sequence', 0)->position);
+        $this->assertStringContainsString('Officer Pemeliharaan', $workflows->signatureBlocks(ReportModule::Har, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['pengesahan']);
+        $this->assertSame('Koordinator Pemeliharaan', $this->signers[EmployeePosition::KoordinatorPemeliharaan->value]->employee?->position);
+
+        // Only the five Koordinator of a divisi: other texts are printed as they are.
+        $this->assertSame('Koordinator Project', EmployeePosition::signerText('Koordinator Project'));
+        $this->assertSame('TL Operasi B', EmployeePosition::signerText('Team Leader Ophar'));
+        $this->assertNull(EmployeePosition::signerText(null));
     }
 
     public function test_two_signer_pengusahaan_lembar_pengesahan_places_manager_ul_left_and_team_leader_right(): void

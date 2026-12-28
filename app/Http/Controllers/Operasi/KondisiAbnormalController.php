@@ -15,6 +15,7 @@ use App\Services\Notifications\EventNotifier;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Support\HarTabel\AbnormalGangguanTabel;
 use App\Support\PdfPhoto;
+use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +26,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -108,6 +110,8 @@ class KondisiAbnormalController extends Controller
         abort_unless($user->canAccessUnit($unit), 403);
 
         $input = $this->validated($request);
+        // Every laporan needs its foto eviden (user, 2026-12-28).
+        (new RequiredEvidence)->photo('eviden', '', RequiredEvidence::kept($input, $input['eviden_file'] ?? null, null))->validate();
         $values = $this->normalize($input, isCreate: true);
         $date = Carbon::parse($values['tanggal']);
 
@@ -139,6 +143,9 @@ class KondisiAbnormalController extends Controller
         $date = Carbon::parse($values['tanggal']);
         $moved = $date->year !== $kondisiAbnormal->year || $date->month !== $kondisiAbnormal->month;
         $previousEviden = $kondisiAbnormal->eviden;
+        (new RequiredEvidence)
+            ->photo('eviden', '', RequiredEvidence::kept($input, $input['eviden_file'] ?? null, $previousEviden), $previousEviden === null)
+            ->validate();
 
         $kondisiAbnormal->fill([
             ...$values,
@@ -222,6 +229,18 @@ class KondisiAbnormalController extends Controller
             $record = $existing->get($id);
             abort_if($record !== null && ! $this->canEdit($user, $record), 403);
         }
+
+        $evidence = new RequiredEvidence;
+        foreach ($validated['rows'] ?? [] as $index => $row) {
+            $record = $existing->get((int) ($rows[$index]['id'] ?? 0));
+            $evidence->photo(
+                "rows.{$index}.eviden",
+                Carbon::parse($row['tanggal'])->format('d/m/Y').' '.Str::limit(trim((string) $row['uraian_kondisi']), 40),
+                RequiredEvidence::kept($row, $row['eviden_file'] ?? null, $record?->eviden),
+                $record !== null && $record->eviden === null,
+            );
+        }
+        $evidence->validate();
 
         $announce = [];
         $counts = ['created' => 0, 'updated' => 0, 'deleted' => 0];

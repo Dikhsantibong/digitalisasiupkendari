@@ -1,0 +1,1 @@
+var e=`after:ml-0.5 after:text-destructive after:content-['*'] print:after:content-none`,t=`border-destructive/70 text-destructive`,n=(e,t)=>{let n=e===`patrol`?`T`:e===`checklist`?`D`:null;return n!==null&&Object.values(t).includes(n)};export{e as n,n as r,t};

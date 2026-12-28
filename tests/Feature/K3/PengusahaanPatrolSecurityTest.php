@@ -6,6 +6,8 @@ use App\Enums\RoleName;
 use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -17,6 +19,7 @@ class PengusahaanPatrolSecurityTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -68,9 +71,16 @@ class PengusahaanPatrolSecurityTest extends TestCase
                 ],
             ];
 
+            // The month needs a foto patroli (user, 2026-12-28); the next save keeps the saved one.
+            if (K3PengusahaanPatrolSecurity::query()->doesntExist()) {
+                $this->actingAs($user)->post(route('k3.pengusahaan.patrol-security.store'), $payload)->assertSessionHasErrors('evidence_files');
+                $this->assertSame(0, K3PengusahaanPatrolSecurity::query()->count());
+            }
+
             $this->actingAs($user)
-                ->post(route('k3.pengusahaan.patrol-security.store'), $payload)
-                ->assertRedirect();
+                ->post(route('k3.pengusahaan.patrol-security.store'), $payload + ['evidence_files' => [UploadedFile::fake()->image('patroli.jpg')]])
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
 
             $this->assertDatabaseHas('k3_pengusahaan_patrol_securities', [
                 'unit_id' => $unit->id,
@@ -112,8 +122,10 @@ class PengusahaanPatrolSecurityTest extends TestCase
                         'sort_order' => 0,
                     ],
                 ],
+                'evidence_files' => [UploadedFile::fake()->image('patroli.jpg')],
             ])
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
 
         // Access month 8 (should prefill checkpoints from month 7 with 0 scans)
         $this->actingAs($user)

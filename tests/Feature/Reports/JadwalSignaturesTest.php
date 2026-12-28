@@ -19,7 +19,8 @@ use Tests\TestCase;
 /**
  * Every jadwal page (user, 2026-12-16) is signed by the Project Leader on the
  * left ("Disetujui Oleh") and the Koordinator of its divisi on the right
- * ("Disusun Oleh"), printed by name from Data Pegawai.
+ * ("Disusun Oleh"), printed by name from Data Pegawai. The Koordinator's
+ * jabatan is printed as Officer (user, 2026-12-28).
  */
 class JadwalSignaturesTest extends TestCase
 {
@@ -47,11 +48,11 @@ class JadwalSignaturesTest extends TestCase
     public function test_the_block_prints_the_project_leader_left_and_the_koordinator_of_the_divisi_right(): void
     {
         foreach ([
-            'pemeliharaan' => ['Koordinator Pemeliharaan', 'AMIR KOORDINATOR HAR'],
-            'operasi' => ['Koordinator Operasi', 'AHMAD KOORDINATOR OPERASI'],
-            'k3' => ['Koordinator K3', 'KIKI KOORDINATOR K3'],
-            'logistik' => ['Koordinator Logistik', 'LINA KOORDINATOR LOGISTIK'],
-            'pdm' => ['Koordinator PDM', 'DIAN KOORDINATOR PDM'],
+            'pemeliharaan' => ['Officer Pemeliharaan', 'AMIR KOORDINATOR HAR'],
+            'operasi' => ['Officer Operasi', 'AHMAD KOORDINATOR OPERASI'],
+            'k3' => ['Officer K3', 'KIKI KOORDINATOR K3'],
+            'logistik' => ['Officer Logistik', 'LINA KOORDINATOR LOGISTIK'],
+            'pdm' => ['Officer PDM', 'DIAN KOORDINATOR PDM'],
         ] as $division => [$position, $name]) {
             $html = View::make('reports.partials.jadwal-signatures', ['unit' => $this->unit, 'division' => $division])->render();
 
@@ -69,7 +70,7 @@ class JadwalSignaturesTest extends TestCase
 
         $withoutUnit = View::make('reports.partials.jadwal-signatures', ['unit' => null, 'division' => 'k3'])->render();
         $this->assertSame(2, substr_count($withoutUnit, '(...................................)'));
-        $this->assertStringContainsString('Koordinator K3', $withoutUnit);
+        $this->assertStringContainsString('Officer K3', $withoutUnit);
     }
 
     public function test_the_jadwal_kegiatan_pdf_of_each_divisi_is_signed_by_its_own_koordinator(): void

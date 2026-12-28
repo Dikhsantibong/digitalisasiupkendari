@@ -657,7 +657,8 @@
     <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Program 5S 5R K3L KIT</div>
 
     <div class="k3x-caption">A. Jadwal Program 5S 5R</div>
-    @if(empty($jadwal5s5r))
+    <div class="k3x-note">Sumber data: Jadwal 5S5R tiap divisi, realisasi dari input 5S5R divisi itu. Rencana K3 &amp; Keamanan mengikuti target kegiatan 5S 5R di Jadwal Kegiatan K3L.</div>
+    @if(collect($jadwal5s5r)->every(fn (array $group): bool => $group['rows'] === []))
         @include('k3.laporan.partials.no-data', ['message' => 'Belum ada jadwal program 5S 5R pada periode ini.'])
     @else
         <table class="report-table">
@@ -665,20 +666,33 @@
                 <tr>
                     <th style="width: 30px;">No</th>
                     <th>Pelaksana</th>
+                    <th style="width: 150px;">Shift / Bagian</th>
                     <th style="width: 80px;">Target</th>
                     <th style="width: 80px;">Rencana</th>
                     <th style="width: 80px;">Realisasi</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach($jadwal5s5r as $idx => $s5)
+                @foreach($jadwal5s5r as $gIdx => $group)
                     <tr>
-                        <td class="text-center">{{ $idx + 1 }}</td>
-                        <td>{{ $s5['pelaksana'] ?? '—' }}</td>
-                        <td class="text-center">{{ $s5['target'] ?? '—' }}</td>
-                        <td class="text-center">{{ $s5['rencana_count'] ?? 0 }}</td>
-                        <td class="text-center font-bold">{{ $s5['realisasi_count'] ?? 0 }}</td>
+                        <td class="text-center font-bold" style="background-color: #e2e8f0;">{{ ['I', 'II'][$gIdx] ?? '' }}</td>
+                        <td colspan="5" class="font-bold" style="background-color: #e2e8f0;">{{ $group['label'] }} ({{ count($group['rows']) }} pelaksana)</td>
                     </tr>
+                    @forelse($group['rows'] as $idx => $s5)
+                        <tr>
+                            <td class="text-center">{{ $idx + 1 }}</td>
+                            <td>{{ $s5['pelaksana'] }}</td>
+                            <td>{{ $s5['bagian'] }}</td>
+                            <td class="text-center">{{ $s5['target'] }}</td>
+                            <td class="text-center">{{ $s5['rencana_count'] }}</td>
+                            <td class="text-center font-bold">{{ $s5['realisasi_count'] }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td></td>
+                            <td colspan="5" style="color: #b91c1c;">Belum ada pelaksana {{ $group['label'] }} pada periode ini.</td>
+                        </tr>
+                    @endforelse
                 @endforeach
             </tbody>
         </table>

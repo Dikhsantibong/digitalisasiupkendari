@@ -6,6 +6,7 @@ use App\Models\HarLubeQuality;
 use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\Har\HarLubeQualityPdfBuilder;
+use App\Support\RequiredEvidence;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -98,6 +99,12 @@ class LubeQualityController extends PdmFormulirController
     protected function prepareForSave(array $data, Request $request, ?Model $existing): array
     {
         $photoPath = $existing?->getAttribute('photo_path') ?? 'none';
+        // The foto sampel is required (user, 2026-12-28).
+        (new RequiredEvidence)->photo(
+            'photo', '',
+            $request->hasFile('photo') || ($photoPath !== 'none' && ! $request->boolean('remove_photo')),
+            $existing !== null && $photoPath === 'none',
+        )->validate();
 
         if ($request->hasFile('photo')) {
             $this->deletePhoto($photoPath);

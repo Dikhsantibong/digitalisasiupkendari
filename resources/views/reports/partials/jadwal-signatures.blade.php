@@ -2,7 +2,8 @@
     /**
      * Tanda tangan halaman jadwal (user, 2026-12-16): Project Leader "Disetujui
      * Oleh" di kiri, Koordinator divisi "Disusun Oleh" di kanan — nama pemegang
-     * jabatan di unit (Data Pegawai), garis titik bila belum ada.
+     * jabatan di unit (Data Pegawai), garis titik bila belum ada. Jabatan
+     * Koordinator dicetak "Officer" (user, 2026-12-28, EmployeePosition::signerText).
      *
      * @var \App\Models\Unit|null $unit
      * @var string $division  pemeliharaan | operasi | k3 | pdm | logistik
@@ -17,7 +18,7 @@
         $jadwalHolder = $jadwalUnit ? $jadwalSignatories->holder($jadwalUnit, $jadwalSigner['position']) : null;
         $jadwalSigners[] = [
             'caption' => $jadwalSigner['caption'],
-            'position' => $jadwalUnit ? $jadwalSignatories->positionLabel($jadwalUnit, $jadwalSigner['position']) : $jadwalSigner['position']->value,
+            'position' => \App\Enums\EmployeePosition::signerText($jadwalUnit ? $jadwalSignatories->positionLabel($jadwalUnit, $jadwalSigner['position']) : $jadwalSigner['position']->value),
             'name' => $jadwalHolder?->name,
         ];
     }

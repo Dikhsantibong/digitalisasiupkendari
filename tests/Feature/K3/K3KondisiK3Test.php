@@ -80,7 +80,7 @@ class K3KondisiK3Test extends TestCase
                     'rekomendasi' => 'Penggantian kabel power berisolasi ganda',
                     'lokasi' => 'Area Tangki BBM',
                     'keterangan' => 'On Progress',
-                    'eviden_sebelum' => null,
+                    'eviden_sebelum' => 'https://example.com/foto3.jpg',
                     'eviden_sesudah' => null,
                     'sort_order' => 1,
                 ],
@@ -92,6 +92,7 @@ class K3KondisiK3Test extends TestCase
 
         $response = $this->actingAs($user)->post(route('k3.input.kondisi-k3.store'), $payload);
 
+        $response->assertSessionHasNoErrors();
         $response->assertRedirect(route('k3.input.kondisi-k3.index', [
             'unit_id' => $unit->id,
             'month' => 8,
@@ -122,6 +123,30 @@ class K3KondisiK3Test extends TestCase
             'month' => 8,
             'catatan' => 'Semua temuan bulan Agustus telah ditindaklanjuti secara bertahap.',
         ]);
+    }
+
+    /** User (2026-12-28): every temuan needs its eviden sebelum, a closed one its eviden sesudah too. */
+    public function test_a_temuan_needs_its_eviden_photos(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $save = fn (array $row) => $this->actingAs($user)->post(route('k3.input.kondisi-k3.store'), $period + ['rows' => [
+            [...['kategori' => 'Unsafe Action', 'temuan' => 'Helm tidak dipakai', 'keterangan' => 'Open'], ...$row],
+        ]]);
+
+        $save([])->assertSessionHasErrors(['rows.0.eviden_sebelum' => 'Foto eviden wajib diunggah: eviden sebelum temuan no. 1 (Helm tidak dipakai).']);
+        $this->assertSame(0, K3KondisiK3::query()->count());
+
+        $save(['eviden_sebelum' => 'k3/kondisi/a.jpg'])->assertSessionHasNoErrors();
+        $save(['eviden_sebelum' => 'k3/kondisi/a.jpg', 'keterangan' => 'Closed'])->assertSessionHasErrors('rows.0.eviden_sesudah')->assertSessionDoesntHaveErrors('rows.0.eviden_sebelum');
+        $save(['eviden_sebelum' => 'k3/kondisi/a.jpg', 'eviden_sesudah' => 'k3/kondisi/b.jpg', 'keterangan' => 'Closed'])->assertSessionHasNoErrors();
+        $save(['eviden_sesudah' => 'k3/kondisi/b.jpg', 'keterangan' => 'Closed'])->assertSessionHasErrors('rows.0.eviden_sebelum');
+
+        // Saved without photos before the rule: still savable.
+        K3KondisiK3::query()->update(['eviden_sebelum' => null, 'eviden_sesudah' => null]);
+        $save(['keterangan' => 'Closed', 'tindak_lanjut' => 'Ditegur'])->assertSessionHasNoErrors();
+        $this->assertSame('Ditegur', K3KondisiK3::query()->sole()->tindak_lanjut);
     }
 
     public function test_authorized_user_can_upload_eviden_image(): void
@@ -189,7 +214,7 @@ class K3KondisiK3Test extends TestCase
             ]));
 
         $row = fn (string $kategori, string $temuan, ?string $periode, ?string $lama = null): array => [
-            'kategori' => $kategori, 'temuan' => $temuan, 'periode' => $periode, 'periode_lama' => $lama, 'keterangan' => 'Open',
+            'kategori' => $kategori, 'temuan' => $temuan, 'periode' => $periode, 'periode_lama' => $lama, 'keterangan' => 'Open', 'eviden_sebelum' => 'k3/kondisi/a.jpg',
         ];
 
         $this->actingAs($user)->post(route('k3.input.kondisi-k3.store'), $period + ['rows' => [

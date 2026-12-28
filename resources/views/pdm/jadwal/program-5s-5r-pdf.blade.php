@@ -297,7 +297,7 @@
             <td>
                 <div>Dibuat oleh,</div>
                 <div style="font-weight: bold; margin-top: 1px;">
-                    {{ $meta?->dibuat_jabatan ?: 'Koordinator Pemeliharaan' }}
+                    {{ \App\Enums\EmployeePosition::signerText($meta?->dibuat_jabatan ?: 'Koordinator Pemeliharaan') }}
                 </div>
                 <div class="sign-space">
                     @if (!empty($signatureDibuat))

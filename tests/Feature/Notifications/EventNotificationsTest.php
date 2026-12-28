@@ -10,6 +10,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WoStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -24,6 +26,7 @@ class EventNotificationsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('public');
 
         $this->withoutDefer();
         $this->seedAccessControl();
@@ -84,6 +87,7 @@ class EventNotificationsTest extends TestCase
             'temuan' => 'Kabel terkelupas di panel',
             'lokasi' => 'Ruang panel',
             'keterangan' => 'Open',
+            'eviden_sebelum' => 'k3/kondisi/a.jpg',
         ];
 
         $this->actingAs($reporter)->post(route('k3.input.kondisi-k3.store'), [
@@ -103,7 +107,7 @@ class EventNotificationsTest extends TestCase
             'unit_id' => $this->unit->id,
             'month' => 10,
             'year' => 2026,
-            'rows' => [['keterangan' => 'Closed', 'tindak_lanjut' => 'Isolasi diganti'] + $row],
+            'rows' => [['keterangan' => 'Closed', 'tindak_lanjut' => 'Isolasi diganti', 'eviden_sesudah' => 'k3/kondisi/b.jpg'] + $row],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('Closed', K3KondisiK3::query()->sole()->keterangan);
@@ -191,6 +195,7 @@ class EventNotificationsTest extends TestCase
             'unit_id' => $this->unit->id, 'tanggal' => '2026-10-03',
             'jenis' => ($row['is_gangguan'] ?? 0) === 1 ? 'gangguan' : 'abnormal',
             'uraian_kondisi' => $row['uraian_kondisi'] ?? 'Kondisi',
+            'eviden_file' => UploadedFile::fake()->image('eviden.jpg'),
         ])->assertRedirect()->assertSessionHasNoErrors();
     }
 

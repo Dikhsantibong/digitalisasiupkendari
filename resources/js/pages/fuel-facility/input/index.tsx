@@ -1,4 +1,4 @@
-import { Droplets, Fuel, SquarePen, Thermometer } from 'lucide-react';
+import { Fuel, SquarePen, Thermometer } from 'lucide-react';
 import { FuelFacilityHubPage } from '@/components/fuel-facility/hub-page';
 import type {
     FuelFacilityHubItem,
@@ -11,7 +11,8 @@ import fuelFacilityPenerimaanBbm from '@/routes/fuel-facility/input/penerimaan-b
 
 /**
  * Input Project Fuel Facility (user, 2026-12-02). The buttons come first;
- * give an item its `href` once its table page is built.
+ * give an item its `href` once its table page is built. Penentuan Kualitas Air
+ * was removed (user, 2026-12-28).
  */
 const INPUT: FuelFacilityHubItem[] = [
     {
@@ -28,12 +29,6 @@ const INPUT: FuelFacilityHubItem[] = [
             'Form analisa air pendingin Make Up / Raw Water per tanggal: pH, TDS, Conductivity & CaCO₃.',
         icon: Thermometer,
         href: fuelFacilityAnalisaAirPendingin.index().url,
-    },
-    {
-        title: 'Penentuan Kualitas Air',
-        description:
-            'Pemeriksaan & penentuan kualitas air pada bahan bakar / tangki.',
-        icon: Droplets,
     },
 ];
 

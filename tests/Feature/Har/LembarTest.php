@@ -30,6 +30,7 @@ class LembarTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
     }
 
@@ -184,6 +185,8 @@ class LembarTest extends TestCase
                     ['section' => 'cooling', 'fields' => ['peralatan' => 'Radiator Core'], 'cells' => ['main' => ['d3' => 'N']]],
                 ],
                 'catatan' => 'Radiator perlu pembersihan',
+                'finding_files' => [0 => ['d4' => UploadedFile::fake()->image('temuan.jpg')]],
+                'evidence_files' => [UploadedFile::fake()->image('patrol.jpg')],
             ])
             ->assertSessionHasNoErrors();
 
@@ -297,6 +300,7 @@ class LembarTest extends TestCase
                     ['section' => 'lubricating', 'fields' => ['peralatan' => 'Item Baru Tambahan Operator'], 'cells' => ['main' => ['d1' => 'T']]],
                 ],
                 'catatan' => 'Pemeriksaan normal',
+                'evidence_files' => [UploadedFile::fake()->image('patrol.jpg')],
             ])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
@@ -337,6 +341,7 @@ class LembarTest extends TestCase
             ->post($this->route('patrol-check-pemeliharaan', 'store'), $period + [
                 'rows_json' => json_encode($rows),
                 'finding_files' => [0 => ['d4' => UploadedFile::fake()->image('rembes.jpg')]],
+                'evidence_files' => [UploadedFile::fake()->image('patrol.jpg')],
             ])
             ->assertSessionHasNoErrors();
 
@@ -394,6 +399,7 @@ class LembarTest extends TestCase
         $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), $period + [
             'rows_json' => json_encode($rows),
             'finding_files' => [0 => ['d4' => UploadedFile::fake()->image('a.jpg')]],
+            'evidence_files' => [UploadedFile::fake()->image('patrol.jpg')],
         ])->assertSessionHasNoErrors();
         $photo = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->findings['d4']['eviden'];
 
@@ -405,24 +411,38 @@ class LembarTest extends TestCase
         $this->assertSame('Rembes ringan', $finding['catatan']);
         Storage::disk('public')->assertExists($photo);
 
-        // A path that is not this document's own temuan photo is never taken over.
+        // A path that is not this document's own temuan photo is never taken over, and the eviden is required.
         $rows[0]['findings']['d4']['eviden'] = 'har-lembar/999/temuan/lain.jpg';
-        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), $period + ['rows' => $rows])->assertSessionHasNoErrors();
-        $this->assertNull(HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->findings['d4']['eviden']);
-        Storage::disk('public')->assertExists('har-lembar/999/temuan/lain.jpg');
-        Storage::disk('public')->assertMissing($photo);
+        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), $period + ['rows' => $rows])->assertSessionHasErrors('finding_files.0.d4');
+        $this->assertSame($photo, HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->findings['d4']['eviden']);
+        Storage::disk('public')->assertExists(['har-lembar/999/temuan/lain.jpg', $photo]);
     }
 
-    public function test_a_tidak_normal_cell_without_temuan_still_saves_like_before(): void
+    /** User (2026-12-28): the temuan and the month need a photo; a month saved without them stays savable. */
+    public function test_a_tidak_normal_cell_and_the_month_need_their_photo(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $machine = Machine::factory()->forUnit($unit)->create();
         $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
 
-        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), [
+        $save = fn (array $cells, array $files = []) => $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), [
             'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id,
-            'rows' => [['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d4' => 'T']]]],
+            'rows' => [['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => $cells]]],
+            ...$files,
+        ]);
+
+        $save(['d4' => 'T'])->assertSessionHasErrors(['finding_files.0.d4', 'evidence_files']);
+        $this->assertSame(0, HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->count());
+        $save(['d4' => 'T'], [
+            'finding_files' => [0 => ['d4' => UploadedFile::fake()->image('temuan.jpg')]],
+            'evidence_files' => [UploadedFile::fake()->image('patrol.jpg')],
         ])->assertSessionHasNoErrors();
+
+        // Saved without photos before the rule.
+        HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->update(['findings' => null]);
+        HarLembarMeta::query()->where('lembar', 'patrol-check-pemeliharaan')->update(['evidence' => null]);
+        $save(['d4' => 'T'])->assertSessionHasNoErrors();
+        $save(['d4' => 'T', 'd5' => 'N'])->assertSessionHasErrors('evidence_files')->assertSessionDoesntHaveErrors('finding_files.0.d4');
 
         $row = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole();
         $this->assertSame(['d4' => 'T'], $row->cells['main']);

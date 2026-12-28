@@ -257,7 +257,7 @@ export function FormulirSheet({
     );
 
     const photos = (
-        <Section title="Dokumentasi Ukur">
+        <Section title="Dokumentasi Ukur (wajib)">
             <KegiatanPhotos
                 photos={data.photos}
                 files={files}

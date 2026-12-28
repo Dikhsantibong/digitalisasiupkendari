@@ -15,6 +15,7 @@ use App\Services\Har\DailyMeetingAttendance;
 use App\Services\Reports\ReportSignatories;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
+use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -134,7 +135,23 @@ class DailyMeetingController extends Controller
         $isNew = ! $meeting->exists;
 
         $eviden = $meeting->eviden ?? [];
-        if ($request->boolean('update_eviden') || $request->has('keep_eviden') || $request->hasFile('eviden')) {
+        $updatesEviden = $request->boolean('update_eviden') || $request->has('keep_eviden') || $request->hasFile('eviden');
+        // Made before it starts (for the QR), so the foto eviden is only required once somebody attended (user, 2026-12-28).
+        $hadir = array_key_exists('peserta', $validated)
+            ? array_filter($validated['peserta'], fn (array $p): bool => trim((string) ($p['nama'] ?? '')) !== '')
+            : ($meeting->peserta ?? []);
+        $keptEviden = $updatesEviden ? array_intersect($eviden, (array) ($validated['keep_eviden'] ?? [])) : $eviden;
+        (new RequiredEvidence)
+            ->photo(
+                'eviden',
+                'meeting ini sudah ada pesertanya',
+                $hadir === [] || $keptEviden !== [] || $request->hasFile('eviden'),
+                // Closed without a photo: only possible before this rule.
+                $meeting->exists && ! $meeting->absensi_dibuka && $eviden === [],
+            )
+            ->validate();
+
+        if ($updatesEviden) {
             $eviden = $this->syncEviden($request, $meeting, $unit, (array) ($validated['keep_eviden'] ?? []));
         }
 
@@ -166,6 +183,10 @@ class DailyMeetingController extends Controller
     {
         $this->authorizeWrite($request->user(), $dailyMeeting);
         $validated = $request->validate(['dibuka' => ['required', 'boolean']]);
+        // Closing the absensi ends the meeting, so its foto eviden must be there (user, 2026-12-28).
+        (new RequiredEvidence)
+            ->photo('eviden', 'unggah foto meeting sebelum menutup absensi', $validated['dibuka'] || ! empty($dailyMeeting->eviden) || empty($dailyMeeting->peserta))
+            ->validate();
 
         $dailyMeeting->forceFill(['absensi_dibuka' => (bool) $validated['dibuka']])->save();
         Inertia::flash('toast', ['type' => 'success', 'message' => $dailyMeeting->absensi_dibuka ? 'Absensi dibuka kembali.' : 'Absensi ditutup. QR code tidak lagi menerima peserta.']);
@@ -392,7 +413,8 @@ class DailyMeetingController extends Controller
     }
 
     /**
-     * Sheet signers: Project Leader (left) & Koordinator Pemeliharaan (right).
+     * Sheet signers: Project Leader (left) & Koordinator Pemeliharaan (right),
+     * printed as Officer ({@see EmployeePosition::signerText()}).
      *
      * @return array{kiri: array{jabatan: string, nama: string}, kanan: array{jabatan: string, nama: string}}
      */
@@ -400,7 +422,7 @@ class DailyMeetingController extends Controller
     {
         return [
             'kiri' => ['jabatan' => 'Project Leader', 'nama' => (string) $this->signatories->holder($unit, EmployeePosition::ProjectLeader)?->name],
-            'kanan' => ['jabatan' => 'Koordinator HAR', 'nama' => (string) $this->signatories->holder($unit, EmployeePosition::KoordinatorPemeliharaan)?->name],
+            'kanan' => ['jabatan' => 'Officer HAR', 'nama' => (string) $this->signatories->holder($unit, EmployeePosition::KoordinatorPemeliharaan)?->name],
         ];
     }
 

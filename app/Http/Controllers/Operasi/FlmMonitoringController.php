@@ -16,6 +16,7 @@ use App\Services\Operator\MutasiShiftWindow;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdfPhoto;
+use App\Support\RequiredEvidence;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -131,6 +132,7 @@ class FlmMonitoringController extends Controller
         $previous = $this->saved($unit, $month, $year)->filter(fn (OperasiFlmMonitoring $r): bool => $r->uid !== null)->keyBy('uid');
         $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->first();
         $now = Carbon::now();
+        $this->requirePhotos($request, $validated['rows'], $previous, $folder);
 
         DB::transaction(function () use ($validated, $request, $unit, $month, $year, $user, $folder, &$keptPhotos, $previous, $employee, $now): void {
             OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
@@ -206,6 +208,37 @@ class FlmMonitoringController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Monitoring FLM berhasil disimpan.']);
 
         return back();
+    }
+
+    /**
+     * Every finding needs its foto kondisi awal, a closed one its foto kondisi akhir too (user, 2026-12-28).
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  Collection<string, OperasiFlmMonitoring>  $previous  this month's findings by uid
+     */
+    private function requirePhotos(Request $request, array $rows, Collection $previous, string $folder): void
+    {
+        $check = new RequiredEvidence;
+        foreach ($rows as $index => $row) {
+            $has = [];
+            foreach (array_keys(self::PHOTOS) as $column) {
+                $has[$column] = $request->file("rows.{$index}.{$column}_file") instanceof UploadedFile
+                    || (is_string($row[$column] ?? null) && str_starts_with($row[$column], $folder.'/'));
+            }
+            $mesin = trim((string) ($row['mesin'] ?? ''));
+            $masalah = trim((string) ($row['masalah'] ?? ''));
+            if ($mesin === '' && $masalah === '' && empty($row['tanggal']) && ! in_array(true, $has, true)) {
+                continue;
+            }
+
+            $old = isset($row['uid']) ? $previous->get($row['uid']) : null;
+            $name = 'temuan #'.($index + 1).($mesin !== '' ? " ({$mesin})" : '');
+            $check->photo("rows.{$index}.foto_awal", "kondisi awal {$name}", $has['foto_awal'], $old !== null && $old->foto_awal === null);
+            if ($row['status'] === 'close') {
+                $check->photo("rows.{$index}.foto_akhir", "kondisi akhir {$name}", $has['foto_akhir'], $old?->status === 'close' && $old->foto_akhir === null);
+            }
+        }
+        $check->validate();
     }
 
     public function pdf(Request $request): HttpResponse

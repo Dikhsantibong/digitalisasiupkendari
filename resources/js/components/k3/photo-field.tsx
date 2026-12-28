@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { prepareImageFile } from '@/lib/image-upload';
+import { REQUIRED_BOX } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,6 +20,7 @@ export function K3PhotoField({
     label,
     canWrite,
     size = 'md',
+    required = false,
 }: {
     value: string | null | undefined;
     onChange: (url: string) => void;
@@ -26,6 +28,8 @@ export function K3PhotoField({
     label: string;
     canWrite: boolean;
     size?: 'sm' | 'md';
+    /** This row needs the photo now: the empty button turns red. */
+    required?: boolean;
 }) {
     const fileRef = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
@@ -195,6 +199,7 @@ export function K3PhotoField({
                 className={cn(
                     'gap-1.5 border-dashed text-muted-foreground',
                     small ? 'h-8 px-2 text-[11px]' : 'h-20 w-full text-xs',
+                    required && REQUIRED_BOX,
                 )}
             >
                 {uploading ? (

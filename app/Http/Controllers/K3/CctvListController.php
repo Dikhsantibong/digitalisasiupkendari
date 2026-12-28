@@ -10,6 +10,7 @@ use App\Models\K3CctvList;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectSync;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,6 +78,22 @@ class CctvListController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+
+        // Every CCTV needs its foto terpasang, and its foto tampilan while it is on (user, 2026-12-28).
+        $saved = K3CctvList::query()->where('unit_id', $unit->id)->whereIn('id', array_filter(array_column($validated['rows'] ?? [], 'id')))->get()->keyBy('id');
+        $evidence = new RequiredEvidence;
+        foreach ($validated['rows'] ?? [] as $index => $row) {
+            if (blank($row['no_cctv'] ?? null) && blank($row['titik_lokasi'] ?? null) && blank($row['tanggal'] ?? null)) {
+                continue;
+            }
+            $old = $saved->get((int) ($row['id'] ?? 0));
+            $name = 'baris '.($index + 1).(filled($row['no_cctv'] ?? null) ? " ({$row['no_cctv']})" : '');
+            $evidence->photo("rows.{$index}.foto_terpasang", "foto terpasang {$name}", filled($row['foto_terpasang'] ?? null), $old !== null && blank($old->foto_terpasang));
+            if (($row['status'] ?? 'on') === 'on') {
+                $evidence->photo("rows.{$index}.foto_tampilan", "foto tampilan {$name}", filled($row['foto_tampilan'] ?? null), $old?->status === 'on' && blank($old->foto_tampilan));
+            }
+        }
+        $evidence->validate();
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
             $existingIds = [];

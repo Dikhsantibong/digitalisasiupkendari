@@ -30,6 +30,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
@@ -477,12 +478,14 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
         <div className="no-print mt-3 rounded-md border border-border bg-card p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <p className="text-xs font-semibold text-foreground">
+                    <p
+                        className={`text-xs font-semibold text-foreground ${REQUIRED_MARK}`}
+                    >
                         Foto Eviden Patrol Check Security ({totalPhotos}/
                         {MAX_EVIDENCE})
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                        Unggah dokumentasi patroli keamanan (maksimal{' '}
+                        Unggah dokumentasi patroli keamanan (wajib, maksimal{' '}
                         {MAX_EVIDENCE} foto).
                     </p>
                 </div>

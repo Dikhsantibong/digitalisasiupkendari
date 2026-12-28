@@ -28,6 +28,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import cctv from '@/routes/k3/input/cctv';
@@ -127,6 +129,7 @@ export default function CctvInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
@@ -177,6 +180,7 @@ export default function CctvInput({
             key: 'foto_terpasang',
             label: 'Foto Terpasang',
             type: 'custom',
+            required: true,
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto_terpasang}
@@ -184,6 +188,7 @@ export default function CctvInput({
                     uploadUrl={cctv.upload().url}
                     label="Foto terpasang"
                     canWrite={!disabled}
+                    required
                 />
             ),
             group: 'Dokumentasi',
@@ -193,6 +198,7 @@ export default function CctvInput({
             key: 'foto_tampilan',
             label: 'Foto Tampilan',
             type: 'custom',
+            required: (row) => row.status === 'on',
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto_tampilan}
@@ -200,6 +206,7 @@ export default function CctvInput({
                     uploadUrl={cctv.upload().url}
                     label="Foto tampilan"
                     canWrite={!disabled}
+                    required={row.status === 'on'}
                 />
             ),
             span: 2,
@@ -367,7 +374,9 @@ export default function CctvInput({
                                         Titik Lokasi CCTV
                                     </th>
                                     <th>Status</th>
-                                    <th>Foto Terpasang</th>
+                                    <th className={REQUIRED_MARK}>
+                                        Foto Terpasang
+                                    </th>
                                     <th>Foto Tampilan</th>
                                     <th className="text-left">Keterangan</th>
                                     {can_write && (
@@ -465,6 +474,7 @@ export default function CctvInput({
                                                     label="Foto terpasang"
                                                     canWrite={can_write}
                                                     size="sm"
+                                                    required
                                                 />
                                             </td>
                                             <td className="min-w-[140px]">
@@ -483,6 +493,9 @@ export default function CctvInput({
                                                         cctv.upload().url
                                                     }
                                                     label="Foto tampilan"
+                                                    required={
+                                                        rows[i].status === 'on'
+                                                    }
                                                     canWrite={can_write}
                                                     size="sm"
                                                 />

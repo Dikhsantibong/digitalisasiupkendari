@@ -312,7 +312,7 @@
 
                 {{-- KOORDINATOR --}}
                 <td style="width: 50%;">
-                    <div>{{ $meta?->dibuat_jabatan ?: 'Koordinator Pemeliharaan' }}</div>
+                    <div>{{ \App\Enums\EmployeePosition::signerText($meta?->dibuat_jabatan ?: 'Koordinator Pemeliharaan') }}</div>
                     <div class="sign-space">
                         @if (!empty($signatureDibuat))
                             <img src="{{ $signatureDibuat }}" class="sign-img" alt="TTD Koordinator">

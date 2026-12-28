@@ -926,6 +926,7 @@ Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT.
   **Isi Otomatis** (`operasi.jadwal.flm.auto-fill`) yang mengisi jadwal shift **FLM
   Rutin** dari data **Shift Pagi (`P`)** pada Jadwal Shift unit yang sudah tersimpan
   (tanpa menimpa baris `REALISASI`, `Waktu tentatif`, maupun `FLM Non Rutin`).
+  Kolom isian menit *Waktu tentatif* dilebarkan, dan semua isian (menit, huruf shift, tanda) ikut tersimpan (2026-12-28).
 - **Jadwal Pelaksanaan 5S5R** (`operasi/jadwal/program-5s-5r`, `operasi_5s5r_jadwals`) —
   pelaksana bawaan ditarik otomatis dari **operator aktif tiap shift (Regu A–D)**
   pada unit terpilih (`employee_id`, `shift`, Leader Shift lebih dulu), dan
@@ -1257,6 +1258,11 @@ Detail penting:
   otomatis masuk ke **Rekap 5S5R Seluruh Divisi**, **Laporan K3 (`#sec-5-17`)**,
   **Lampiran Dokumentasi K3 (`K3EvidencePhotos`)**, realisasi **Jadwal Kegiatan Rutin
   (`JadwalRealisasiSync`)**, dan **Monitoring Kelengkapan (`InputCatalog`)**.
+- **Pelaksana 5S5R di Laporan Project K3** (`#sec-5-17`, 2026-12-28): tabelnya terbagi **A. Shift** (regu operator dari
+  Jadwal 5S5R Operasi) dan **B. Non Shift** (Pemeliharaan, K3 & Keamanan, PdM, Logistik & Gudang). Target, rencana, dan
+  realisasi tiap orang dibaca langsung dari jadwal 5S5R divisinya (`Jadwal5s5rPelaksana`). Realisasi Program 5S 5R di laporan
+  dan rekap menghitung **hari** yang diisi: dua shift di hari yang sama tetap satu. Dokumen yang sudah tersimpan memakai tabel
+  baru setelah **Muat Ulang dari Data**.
 - **Rekap 5S5R Seluruh Divisi** (`k3/input/rekap-5s5r`) membaca langsung (tidak
   menyalin) data 5S5R dari 5 divisi: **Operasi** (rencana 1×/hari di Shift Pagi =
   `daysInMonth`), **Pemeliharaan** (`daysInMonth`), **K3 & Keamanan** (`daysInMonth`),
@@ -1344,6 +1350,7 @@ Detail penting:
 - **Formulir (3):** Metode Pengujian Peralatan · Evaluasi Hasil Pengujian
   Peralatan · Inspeksi Tempat Kerja dan Fasilitas.
 - Hari & Jam Kerja Karyawan mengikuti form resmi FMZ-08.4.4.10.
+- Time Frame (halaman, PDF, dan laporan): sel **rencana biru muda**, **realisasi hijau muda**, centang hitam; tidak ada sel gelap (2026-12-28).
 - Isian yang tampil otomatis di halaman input (mis. "Baik", "Normal") baru menjadi hasil pemeriksaan setelah
   **Simpan** ditekan. Sebelum itu laporan mencetak sumber lain menurut urutan di §9.1.
 
@@ -1423,6 +1430,8 @@ PdM (segera hadir)*.
   generik.
 - Tipe kolom `check` + `exclusive` = satu centang per baris per grup (ditegakkan
   juga di server).
+- Halaman **Laporan PdM** sama dengan halaman laporan divisi lain: panel *Isi Laporan PdM* dihapus (2026-12-28). Isi dan urutan
+  dokumennya tidak berubah.
 - Input PdM tanpa tanda tangan; Lembar Pengesahan Laporan PdM tetap ada (nama dari
   pegawai, tanpa TTD).
 - **Jadwal Piket Patrol Check PdM KIT — personil pemeliharaan** (2026-12-03): bulan
@@ -1740,8 +1749,8 @@ lingkup unit).
   (`FuelFacility\HubController`, halaman `fuel-facility/input/index`, komponen
   bersama `components/fuel-facility/hub-page.tsx`). Menu **Jadwal Fuel Facility** dihapus pada **2026-12-08**. Tombol sudah disiapkan (layout tabel
   menyusul untuk kartu berlabel **"Sementara Disusun"** dengan tombol nonaktif):
-  - **Input Project (3):** ~~Logsheet Fuel Facility~~ (dihapus 2026-12-09) · **Input Penerimaan BBM (aktif 2026-12-07)** · **Analisa Air Pendingin (aktif 2026-12-09)** · Penentuan
-    Kualitas Air (tombol **Buka Input**).
+  - **Input Project (2):** ~~Logsheet Fuel Facility~~ (dihapus 2026-12-09) · **Input Penerimaan BBM (aktif 2026-12-07)** · **Analisa Air Pendingin (aktif 2026-12-09)** ·
+    ~~Penentuan Kualitas Air~~ (kartu dihapus 2026-12-28).
   Setelah halaman tabel sebuah kartu dibangun, cukup isi `href` kartu itu pada daftar
   `INPUT` di halaman hub — tombol otomatis aktif (label **Tersedia**).
 - **Input Penerimaan BBM (`/fuel-facility/input/penerimaan-bbm`, aktif 2026-12-07)**:
@@ -1766,7 +1775,7 @@ lingkup unit).
 - **Migrasi**: `2026_12_01_184902_create_fuel_facility_role_and_permissions` membuat
   permission & role beserta izin default, serta menambahkan izin Fuel Facility ke Project
   Leader & Akun Unit **tanpa** menyinkronkan ulang izin role lain (aman dijalankan ulang).
-- **Sudah berjalan**: Input Penerimaan BBM Via Mobil Transportir, Via Kapal Pengangkut BBM & Rekap Penerimaan BBM otomatis + TTD Barcode Petugas Penerima (§8.15). **Belum ada**: layout tabel input lainnya (Logsheet, Kualitas Air), laporan, SLA, Laporan UL, dan pembuatan akun Koordinator Fuel Facility otomatis per unit (`UnitAccountProvisioner`) — menyusul.
+- **Sudah berjalan**: Input Penerimaan BBM Via Mobil Transportir, Via Kapal Pengangkut BBM & Rekap Penerimaan BBM otomatis + TTD Barcode Petugas Penerima (§8.15). **Belum ada**: laporan, SLA, Laporan UL, dan pembuatan akun Koordinator Fuel Facility otomatis per unit (`UnitAccountProvisioner`) — menyusul.
 
 ### 8.16 UP Kendari (Project & Tim CBM PDM)
 
@@ -2020,6 +2029,10 @@ Draft ──Ajukan──▶ Diajukan ──Verifikasi (Koordinator)──▶ Ver
   - Baris 1 kanan: **Dibuat Oleh** (Koordinator divisi / Staf Operasi / Admin UL)
   - Baris 2 tengah bawah (`colspan="2"`): **Mengetahui** (Manager UL)
   Urutan langkah approval di sistem tetap: Verifikasi (Koordinator) → Setujui (TL) → Sahkan (Manager UL).
+- **Koordinator tercetak sebagai Officer** (2026-12-28): di bawah tanda tangan Laporan Project dan lembar jadwalnya, jabatan
+  *Koordinator K3* tertulis **Officer K3**, begitu juga Operasi, Pemeliharaan, PdM, dan Logistik
+  (`EmployeePosition::signerText()`). Hanya teks tanda tangan: role, jabatan di Data Pegawai, tahap persetujuan, dan akses tetap
+  Koordinator. Dokumen yang sudah tersimpan ikut berubah saat dibuka.
 - **Struktur TL unit** (§4) menentukan pemegang langkah TL, dipetakan terpusat di
   `ReportSignatories::holder()` / `effectivePosition()`:
   - unit **TL Ophar**: langkah TL Operasi & TL Pemeliharaan → **TL Ophar** (jabatan
@@ -2186,6 +2199,31 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 - Realisasi Prediktif: target, realisasi, dan kinerja dihitung dari hari rencana
   vs realisasi.
 
+### 10.6 Foto eviden wajib (2026-12-28)
+
+Diperiksa di server (`App\Support\RequiredEvidence`) sebelum foto apa pun disimpan, jadi berlaku sama di HP dan desktop.
+
+| Isian | Foto yang wajib |
+|---|---|
+| Monitoring FLM | Kondisi awal tiap temuan; kondisi akhir bila statusnya Close |
+| Patrol Check Mesin (Operasi) dan Patrol Check Pemeliharaan | Tiap **Tidak Normal** (T / TN); lembar Pemeliharaan juga foto bulanannya |
+| Kondisi Abnormal & Gangguan (Operasi, Pemeliharaan), Permit to Work Operasi | Tiap laporan / tiap baris terisi |
+| Program 5S 5R (Operasi, Pemeliharaan, K3) | Tiap hari dan shift yang programnya diisi |
+| Laporan Kegiatan (Pemeliharaan, PdM) | Tiap kegiatan |
+| Daily Meeting | Begitu ada peserta, dan sebelum absensi ditutup |
+| K3: Patroli Keamanan, Patrol Check Security | Tiap bulan yang diisi |
+| K3: Kondisi K3 | Eviden sebelum; eviden sesudah bila Closed |
+| K3: Daftar CCTV | Foto terpasang; foto tampilan bila statusnya ON |
+| K3: Inspeksi Fire Alarm, Hydrant | Tiap baris |
+| Logistik: Patrol Checklist, Inspeksi 5S5R | Item yang Tidak Normal; item yang dilaksanakan |
+| PdM: form input berfoto, Kualitas Pelumas | Tiap dokumen |
+| UP Kendari: Formulir CBM | Minimal satu foto Dokumentasi Ukur |
+
+- Isian yang **sudah tersimpan tanpa foto** sebelum aturan ini tetap bisa disimpan ulang, supaya satu baris lama tidak mengunci lembar sebulan. Isian baru wajib berfoto.
+- Foto yang sudah tersimpan hanya bisa **diganti**, tidak bisa dikosongkan.
+- Tetap opsional karena bukan foto eviden: lampiran Pengajuan dan Masukan, nota Cash Card, KTP Supplier, berkas pegawai, foto Berita Acara, dan banner pengumuman.
+- Menutup FLM dari halaman Pemeliharaan (*FLM dari Operasi*) belum punya kolom foto, jadi foto akhirnya tidak diminta di sana.
+
 ---
 
 ## 11. Dokumen, Cetak & Ekspor
@@ -2232,6 +2270,8 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 - HP: form lapangan ringkas (§6.2); tampilan desktop tidak berubah.
 - **Foto (2026-12-24)**: setiap foto dibuka layar penuh di atas halaman (HP & desktop), bukan di tab baru; ditutup dengan
   tombol X, tombol kembali HP, Esc, ketuk di samping foto, atau usap ke bawah, tanpa menghilangkan isian yang belum disimpan.
+- **Foto eviden wajib (2026-12-28)**: setiap isian yang punya kolom foto eviden tidak bisa disimpan tanpa foto; aturan rincinya di §10.6.
+  Kolomnya bertanda bintang merah, kotak foto yang masih kurang berwarna merah, dan pesan penolakan menyebut isian mana yang kurang.
 - **Kamera atau Galeri (2026-12-24)**: di HP & tablet, setiap isian foto menanyakan **Kamera** atau **Galeri** (*Galeri atau
   PDF* bila isian juga menerima PDF). Kamera berjalan di dalam aplikasi, sehingga fotonya **tidak tersimpan di galeri HP**:
   periksa, putar, ulangi, atau foto lagi (beruntun) sebelum dipakai; ada lampu dan ganti kamera bila HP mendukung. Bila izin
@@ -2755,6 +2795,12 @@ Aturan data:
 | 2026-12-28 | **Kepala Berita Acara & TUG 9 berhias pita** (§8.3). Partial baru `operasi/partials/kop-pita` memakai gambar dari user; berlaku di PDF menu, Laporan Operasi, dan Excel laporan. Lebar tabel BA kWh Feeder dirapikan agar tidak melewati margin kanan |
 | 2026-12-28 | **Laporan K3 & KAM mengisi lembar yang belum disimpan** (§9.1, §8.7). `K3PengusahaanSheetSource` mengambil data bulan yang sama dari Input K3, Time Frame, dan sertifikat, lalu bulan terakhir yang tersimpan, lalu daftarnya tanpa hasil; asal datanya tertulis di lembar, Daftar Isi, dan Excel. `JamKerjaKaryawan` menghitung hari dan jam kerja dari Master Pegawai, Jadwal Shift, dan absensi. Halaman input dan datanya tidak berubah |
 | 2026-12-28 | **Normalisasi teks Unicode bergaya di PDF, fallback Buku Tamu, dan penyelarasan header K3 Pengusahaan** (§8.7, §9.1, §12.2). (1) `App\Support\PdfText::normalize()` melipat simbol Unicode *Mathematical Alphanumeric* (`U+1D400`–`U+1D7FF`), *letterlike*, dan *Fullwidth ASCII* menjadi ASCII biasa (tanpa mengubah data sumber DB dan menjaga `✓`, `—`, `–`, `°`, `²`, `³`, `&nbsp;`) agar DomPDF tidak mencetak kotak `▯▯▯` pada Laporan K3 & KAM (CCTV), Laporan Project K3 (tabel & caption foto bukti CCTV/Fire Alarm), serta seluruh PDF lainnya (`ReportPdf`, `SectionPdfRenderer` v4, `K3DocumentBuilder`, `K3ReportBuilder`, `PengusahaanProjectPull`, `K3PengusahaanReport`, dan partial tabel K3). (2) `buku-tamu` ditambahkan ke `K3PengusahaanSheetSource::DOCUMENTS` dan `list()` (format `SMT-FM-AK3-06.04`) agar tidak tampil merah `Belum diisi pada periode ini.` bila belum disimpan. (3) 22 halaman Akses 2 K3 (`pages/pengusahaan/k3/*`) diselaraskan dengan header Input Project K3: `ExportActions inline` (`size="sm"`, ikon PDF `Download`) berada di kanan atas `InputPageHeader.actions`, bar filter satu baris rapi tanpa strip lencana ringkasan atau ikon `Sparkles`, dan tata letak HP tetap utuh. |
+| 2026-12-28 | **Foto eviden wajib di semua isian** (§10.6, §12.2). FLM, Patrol Check yang Tidak Normal, Kondisi Abnormal, PTW, 5S5R, Laporan Kegiatan, Daily Meeting, input K3, Logistik, PdM, dan Formulir UP Kendari menolak simpan tanpa foto (`RequiredEvidence`). Isian lama tanpa foto tetap bisa disimpan ulang; foto tersimpan hanya bisa diganti. Kolom foto bertanda wajib di HP dan desktop |
+| 2026-12-28 | **Pelaksana 5S5R di Laporan Project K3 terbagi Shift dan Non Shift** (§8.6). `Jadwal5s5rPelaksana` membaca jadwal 5S5R tiap divisi; realisasi Program 5S 5R kini menghitung hari, bukan slot shift. Dokumen tersimpan perlu *Muat Ulang dari Data* |
+| 2026-12-28 | **Penanda tangan Koordinator tercetak sebagai Officer** (§9.3) di Laporan Project dan lembar jadwalnya; role, jabatan, dan tahap persetujuan tetap Koordinator |
+| 2026-12-28 | **Warna rencana Time Frame K3 & KAM menjadi biru muda** (§8.7) di halaman, PDF, dan laporan, menggantikan sel hitam |
+| 2026-12-28 | **Jadwal FLM: Waktu tentatif tersimpan** (§8.2). Isian menit, huruf shift, dan tanda yang diketik di halaman hanya masuk ke data tampilan, tidak ke data yang disimpan; kini keduanya terisi, dan kolom menit dilebarkan. Penyebab yang sama diperbaiki pada pilihan level Maturity Level Logistik. Isian yang hilang sebelum perbaikan perlu diketik ulang |
+| 2026-12-28 | **Panel Isi Laporan PdM dan kartu Penentuan Kualitas Air (Fuel Facility) dihapus** (§8.9, §8.15) |
 
 ## 17. Standar Teknis
 

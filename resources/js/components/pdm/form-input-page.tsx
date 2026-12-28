@@ -51,6 +51,7 @@ import type {
     PdmFormSection,
     PdmFormSummary,
 } from '@/lib/pdm-input-excel';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import pdmInput from '@/routes/pdm/input';
 import forms from '@/routes/pdm/input/forms';
@@ -530,7 +531,15 @@ export function PdmFormInputPage({
                             key={field.key}
                             className={`flex flex-col gap-1.5 ${field.type === 'textarea' || field.type === 'images' ? 'md:col-span-1' : ''}`}
                         >
-                            <Label>{field.label}</Label>
+                            <Label
+                                className={
+                                    field.type === 'images'
+                                        ? REQUIRED_MARK
+                                        : undefined
+                                }
+                            >
+                                {field.label}
+                            </Label>
                             {fieldInput(field)}
                         </div>
                     ))}

@@ -28,6 +28,7 @@ import {
     FLM_PHOTOS,
 } from '@/lib/operasi-flm-excel';
 import type { FlmMonitoringRow } from '@/lib/operasi-flm-excel';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
 import flmMonitoring from '@/routes/operasi/input/flm-monitoring';
@@ -85,6 +86,10 @@ const isBlankRow = (row: FlmMonitoringRow) =>
         ([column]) =>
             !row[column] && !row[`${column}_url`] && !row[`${column}_file`],
     );
+
+/** The kondisi awal photo always, the kondisi akhir one once closed (user, 2026-12-28). */
+const needsPhoto = (row: FlmMonitoringRow, column: PhotoColumn) =>
+    column === 'foto_awal' || row.status === 'close';
 
 /**
  * A to-do link's day (user, 2026-12-22): open that day's finding, or a new
@@ -279,7 +284,8 @@ export default function OperasiFlmMonitoringInput({
                     const row = key?.match(/^rows\.(\d+)\./);
 
                     toast.error(
-                        row
+                        // The foto eviden message already names its temuan.
+                        row && !/\.foto_(awal|akhir)$/.test(key)
                             ? `Temuan #${Number(row[1]) + 1}: ${message}`
                             : (message ?? 'Gagal menyimpan Monitoring FLM.'),
                     );
@@ -535,7 +541,15 @@ export default function OperasiFlmMonitoringInput({
                                     key={column}
                                     className="flex flex-col gap-1 text-[12px] text-muted-foreground"
                                 >
-                                    Foto {label.toLowerCase()}
+                                    <span
+                                        className={
+                                            needsPhoto(row, column)
+                                                ? REQUIRED_MARK
+                                                : undefined
+                                        }
+                                    >
+                                        Foto {label.toLowerCase()}
+                                    </span>
                                     <EvidencePhotoField
                                         label={label}
                                         url={row[`${column}_url`] ?? null}
@@ -547,6 +561,7 @@ export default function OperasiFlmMonitoringInput({
                                             removePhoto(index, column)
                                         }
                                         disabled={!can_write}
+                                        required={needsPhoto(row, column)}
                                     />
                                 </div>
                             ))}
@@ -769,7 +784,7 @@ export default function OperasiFlmMonitoringInput({
                                 {FLM_PHOTOS.map(([column, label]) => (
                                     <th
                                         key={column}
-                                        className={`${th} w-24 text-[10px]`}
+                                        className={`${th} w-24 text-[10px] ${column === 'foto_awal' ? REQUIRED_MARK : ''}`}
                                     >
                                         {label}
                                     </th>
@@ -954,6 +969,11 @@ export default function OperasiFlmMonitoringInput({
                                                     }
                                                     disabled={!can_write}
                                                     size="sm"
+                                                    required={
+                                                        !isBlankRow(row) &&
+                                                        !row.prefilled &&
+                                                        needsPhoto(row, column)
+                                                    }
                                                 />
                                             </div>
                                         </td>

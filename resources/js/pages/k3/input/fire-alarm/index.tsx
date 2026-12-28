@@ -21,6 +21,8 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
+import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import fireAlarm from '@/routes/k3/input/fire-alarm';
@@ -116,6 +118,7 @@ export default function FireAlarmInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
@@ -176,6 +179,7 @@ export default function FireAlarmInput({
             key: 'foto_eviden',
             label: 'Eviden Foto',
             type: 'custom',
+            required: true,
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto_eviden}
@@ -183,6 +187,7 @@ export default function FireAlarmInput({
                     uploadUrl={fireAlarm.upload().url}
                     label="Eviden foto"
                     canWrite={!disabled}
+                    required
                 />
             ),
             span: 2,
@@ -366,7 +371,7 @@ export default function FireAlarmInput({
                                     <th>Kondisi</th>
                                     <th>Panel Indikator</th>
                                     <th className="text-left">Keterangan</th>
-                                    <th>Eviden Foto</th>
+                                    <th className={REQUIRED_MARK}>Eviden Foto</th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
                                     )}
@@ -426,6 +431,7 @@ export default function FireAlarmInput({
                                                     label="Eviden foto"
                                                     canWrite={can_write}
                                                     size="sm"
+                                                    required
                                                 />
                                             </td>
                                             {can_write && (

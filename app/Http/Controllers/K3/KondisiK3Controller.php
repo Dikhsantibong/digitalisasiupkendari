@@ -13,11 +13,13 @@ use App\Services\ActivityLogger;
 use App\Services\K3\K3DivisionFeed;
 use App\Services\Notifications\EventNotifier;
 use App\Support\K3KondisiK3Form;
+use App\Support\RequiredEvidence;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -148,11 +150,31 @@ class KondisiK3Controller extends Controller
             $previous[EventNotifier::kondisiKey($existing)] = [
                 'keterangan' => (string) $existing->keterangan,
                 'input_by' => $existing->input_by,
+                'eviden_sebelum' => $existing->eviden_sebelum,
+                'eviden_sesudah' => $existing->eviden_sesudah,
             ];
         }
+        $key = fn (array $row): string => md5(strtolower(implode('|', [
+            trim((string) $row['kategori']),
+            trim((string) $row['temuan']),
+            trim((string) ($row['lokasi'] ?? '')),
+        ])));
+
+        // Every temuan needs its eviden sebelum, a closed one its eviden sesudah too (user, 2026-12-28).
+        $evidence = new RequiredEvidence;
+        $isClosed = fn (?string $keterangan): bool => str_starts_with(strtolower(trim((string) $keterangan)), 'clos');
+        foreach ($validated['rows'] as $index => $row) {
+            $old = $previous[$key($row)] ?? null;
+            $name = 'temuan no. '.($index + 1).' ('.Str::limit(trim($row['temuan']), 40).')';
+            $evidence->photo("rows.{$index}.eviden_sebelum", "eviden sebelum {$name}", filled($row['eviden_sebelum'] ?? null), $old !== null && blank($old['eviden_sebelum']));
+            if ($isClosed($row['keterangan'] ?? null)) {
+                $evidence->photo("rows.{$index}.eviden_sesudah", "eviden sesudah {$name}", filled($row['eviden_sesudah'] ?? null), $old !== null && $isClosed($old['keterangan']) && blank($old['eviden_sesudah']));
+            }
+        }
+        $evidence->validate();
 
         /** @var list<K3KondisiK3> $savedRows */
-        $savedRows = DB::transaction(function () use ($unit, $month, $year, $validated, $user, $previous): array {
+        $savedRows = DB::transaction(function () use ($unit, $month, $year, $validated, $user, $previous, $key): array {
             K3KondisiK3::query()
                 ->where('unit_id', $unit->id)
                 ->where('year', $year)
@@ -166,12 +188,6 @@ class KondisiK3Controller extends Controller
                 if (trim($row['temuan']) === '' && trim($row['kondisi'] ?? '') === '' && empty($row['eviden_sebelum']) && empty($row['eviden_sesudah'])) {
                     continue;
                 }
-
-                $key = md5(strtolower(implode('|', [
-                    trim((string) $row['kategori']),
-                    trim((string) $row['temuan']),
-                    trim((string) ($row['lokasi'] ?? '')),
-                ])));
 
                 $created[] = K3KondisiK3::query()->create([
                     'unit_id' => $unit->id,
@@ -189,7 +205,7 @@ class KondisiK3Controller extends Controller
                     'eviden_sebelum' => $row['eviden_sebelum'] ?? null,
                     'eviden_sesudah' => $row['eviden_sesudah'] ?? null,
                     'sort_order' => $row['sort_order'] ?? $index,
-                    'input_by' => $previous[$key]['input_by'] ?? $user->id,
+                    'input_by' => $previous[$key($row)]['input_by'] ?? $user->id,
                 ]);
             }
 

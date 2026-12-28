@@ -15,8 +15,10 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Support\HarLembar\HarLembar;
 use App\Support\HarLembar\HarLembars;
+use App\Support\HarLembar\PatrolCheckPemeliharaanLembar;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
+use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -134,6 +136,10 @@ class LembarController extends Controller
         $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
         $previousRows = HarLembarRow::query()->where($period)->orderBy('sort_order')->orderBy('id')->get();
         $definition = $definition->forMachine($machine, $this->present($previousRows));
+
+        if ($supportsEvidence) {
+            $this->requirePhotos($request, $definition, $validated, $previousRows, $period, $unit, $month, $year);
+        }
 
         $oldFindingPhotos = [];
         $newFindingPhotos = [];
@@ -305,6 +311,64 @@ class LembarController extends Controller
                 && str_starts_with($path, $prefix)
                 && Storage::disk('public')->exists($path),
         ));
+    }
+
+    /**
+     * Patrol Check Pemeliharaan: every Tidak Normal (T) needs its foto eviden and
+     * the month at least one foto patrol (user, 2026-12-28).
+     *
+     * @param  array<string, mixed>  $validated
+     * @param  Collection<int, HarLembarRow>  $previousRows
+     * @param  array<string, mixed>  $period
+     */
+    private function requirePhotos(Request $request, HarLembar $definition, array $validated, Collection $previousRows, array $period, Unit $unit, int $month, int $year): void
+    {
+        $key = fn (array $row): string => $row['section'].'::'.trim((string) ($row['fields']['peralatan'] ?? ''));
+        $cells = fn (array $row): array => collect($row['cells'] ?? [])
+            ->flatMap(fn (array $line, string $name): array => array_map(fn (string|int $column): string => $key($row)."::{$name}::{$column}", array_keys($line)))
+            ->all();
+        $before = $previousRows->map(fn (HarLembarRow $row): array => $row->only(['section', 'fields', 'cells', 'findings']));
+        $previous = $before->keyBy($key);
+        $savedPhotos = $this->findingPhotos($previousRows->pluck('findings')->all());
+
+        $check = new RequiredEvidence;
+        $filled = [];
+        foreach ($validated['rows'] as $index => $row) {
+            $clean = $definition->sanitize($row, $month, $year);
+            if ($clean === null) {
+                continue;
+            }
+            $filled = [...$filled, ...$cells($clean)];
+            $old = $previous->get($key($clean));
+
+            foreach ($clean['cells']['main'] ?? [] as $column => $code) {
+                if ($code !== PatrolCheckPemeliharaanLembar::TROUBLE) {
+                    continue;
+                }
+                $check->photo(
+                    "finding_files.{$index}.{$column}",
+                    "{$clean['fields']['peralatan']} tidak normal",
+                    $request->file("finding_files.{$index}.{$column}") instanceof UploadedFile
+                        || in_array($row['findings'][$column]['eviden'] ?? null, $savedPhotos, true),
+                    ($old['cells']['main'][$column] ?? null) === $code && empty($old['findings'][$column]['eviden']),
+                );
+            }
+        }
+
+        if ($filled !== []) {
+            $saved = array_filter((array) (HarLembarMeta::query()->where($period)->first()?->evidence ?? []));
+            $uploads = array_filter((array) $request->file('evidence_files', []));
+            $kept = $request->has('keep_evidence') || $uploads !== []
+                ? $this->filterKeptEvidence((array) ($validated['keep_evidence'] ?? []), $unit->id)
+                : $saved;
+            $check->photo(
+                'evidence_files',
+                'foto patrol bulan ini',
+                $kept !== [] || $uploads !== [],
+                $saved === [] && RequiredEvidence::nothingNew($filled, $before->flatMap($cells)->all()),
+            );
+        }
+        $check->validate();
     }
 
     /**

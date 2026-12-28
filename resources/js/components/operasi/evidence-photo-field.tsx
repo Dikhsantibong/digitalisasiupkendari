@@ -1,6 +1,7 @@
 import { Camera, ImagePlus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { prepareImageFile } from '@/lib/image-upload';
+import { REQUIRED_BOX } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 
 /**
@@ -17,6 +18,7 @@ export function EvidencePhotoField({
     onRemove,
     disabled = false,
     size = 'md',
+    required = false,
 }: {
     label: string;
     /** The saved photo, when there is one and no new file replaces it. */
@@ -26,6 +28,8 @@ export function EvidencePhotoField({
     onRemove: () => void;
     disabled?: boolean;
     size?: 'sm' | 'md';
+    /** This entry needs the photo now: the empty box turns red. */
+    required?: boolean;
 }) {
     const input = useRef<HTMLInputElement>(null);
     const preview = useMemo(
@@ -103,6 +107,7 @@ export function EvidencePhotoField({
                     className={cn(
                         'flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-border text-[10px] text-muted-foreground transition hover:bg-muted/50 disabled:opacity-50',
                         box,
+                        required && REQUIRED_BOX,
                     )}
                     aria-label={`Unggah foto ${label.toLowerCase()}`}
                 >
