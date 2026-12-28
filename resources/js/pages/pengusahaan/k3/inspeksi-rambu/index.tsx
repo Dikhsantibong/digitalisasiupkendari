@@ -1,13 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    AlertTriangle,
     CheckCircle2,
     Plus,
     RotateCcw,
     Save,
     Search,
-    Signpost,
-    Sparkles,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -30,7 +27,6 @@ import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -596,45 +592,9 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
-            />
-
-            {/* Filter Card & Summary Stats */}
-            <Card className="no-print p-3">
-                <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', val)
-                            }
-                        />
-
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) => handleFilterChange('month', val)}
-                        />
-
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) => handleFilterChange('year', val)}
-                        />
-                    </div>
+                actions={
                     <ExportActions
+                        inline
                         pdfUrl={
                             k3PengusahaanPdf('inspeksi-rambu', {
                                 query: {
@@ -649,14 +609,15 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                     >
                         {can_write && (
                             <ProjectPullButton
-                                size="default"
+                                size="sm"
                                 onPull={applyPull}
                                 dirty={dirty || has_saved}
                             />
                         )}
                         {dirty && can_write && (
                             <Button
-                                variant="ghost"
+                                size="sm"
+                                variant="outline"
                                 onClick={resetChanges}
                                 className="gap-1.5 text-muted-foreground"
                             >
@@ -664,76 +625,84 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                                 <span>Reset</span>
                             </Button>
                         )}
-
                         {can_write && (
-                            <Button
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5"
-                            >
-                                <Save className="size-4" />
-                                <span>
-                                    {saving ? 'Menyimpan...' : 'Simpan'}
-                                </span>
-                            </Button>
+                            <>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addItem}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    <span>Tambah Baris</span>
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    <span>
+                                        {saving ? 'Menyimpan...' : 'Simpan'}
+                                    </span>
+                                </Button>
+                            </>
                         )}
                     </ExportActions>
+                }
+            />
 
-                    {/* Quick summary badges */}
-                    <div className="flex w-full flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Signpost className="size-3.5 text-muted-foreground" />
-                            <span>
-                                {stats.totalSigns} Titik Rambu (
-                                {stats.distinctLocations} Area)
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                            <span>
-                                Kepatuhan: {stats.nihilPercent}% Nihil
-                                Pelanggaran
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <AlertTriangle className="size-3.5 text-muted-foreground" />
-                            <span>
-                                {stats.hazardCount} Rambu Bahaya / Waspada
-                            </span>
-                        </div>
-                    </div>
-                </div>
+            {/* Filter bar */}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) => handleFilterChange('unit_id', val)}
+                />
 
-                {/* Quick actions for Safety Officer */}
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', val)}
+                />
+
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', val)}
+                />
+
                 {can_write && (
-                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={setAllNihil}
-                            className="gap-1.5 text-xs"
-                            title="Setel seluruh tingkat pelanggaran menjadi 'Nihil' dalam satu klik"
-                        >
-                            <Sparkles className="size-3.5 text-amber-500" />
-                            <span>Setel Semua Nihil</span>
-                        </Button>
-
+                    <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2.5">
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={addItem}
-                            className="gap-1.5 text-xs"
+                            onClick={setAllNihil}
+                            className="gap-1.5"
+                            title="Setel seluruh tingkat pelanggaran menjadi 'Nihil' dalam satu klik"
                         >
-                            <Plus className="size-3.5" />
-                            <span>Tambah Rambu Baru</span>
+                            <CheckCircle2 className="size-4" />
+                            <span>Setel Semua Nihil</span>
                         </Button>
 
-                        <div className="flex w-full flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto sm:flex-nowrap">
+                        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
                             {/* Search filter */}
                             <div className="relative">
-                                <Search className="absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
+                                <Search className="absolute top-2 left-2.5 size-4 text-muted-foreground" />
                                 <input
                                     type="text"
                                     value={searchQuery}
@@ -741,7 +710,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                                         setSearchQuery(e.target.value)
                                     }
                                     placeholder="Cari rambu / lokasi..."
-                                    className="h-8 w-44 rounded-md border pr-2 pl-8 text-xs focus:outline-none sm:w-56"
+                                    className="h-8 w-44 rounded-md border border-input bg-background pr-2 pl-8 text-xs focus:outline-none sm:w-56"
                                 />
                             </div>
 
@@ -792,7 +761,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                         </div>
                     </div>
                 )}
-            </Card>
+            </div>
 
             {/* Printable Container (A4 Portrait matches original scan) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

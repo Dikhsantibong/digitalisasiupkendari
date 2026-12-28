@@ -50,7 +50,7 @@
                 @php $m = $row['machine']; @endphp
                 <tr>
                     <td>{{ $row['no'] }}</td>
-                    <td class="l" style="font-weight: bold;">{{ $loop->first ? strtoupper($unit->name) : '' }}</td>
+                    <td class="l" style="font-weight: bold;">{{ $m['name'] }}</td>
                     <td>{{ $row['no'] }}</td>
                     <td>{{ $m['merk'] ? strtoupper($m['merk']) : '' }}</td>
                     <td>{{ $m['type'] }}</td>

@@ -512,10 +512,62 @@ export default function PengusahaanTimeFrameIndex({
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
                     dirty={dirty}
+                    actions={
+                        <ExportActions
+                            inline
+                            pdfUrl={
+                                k3PengusahaanPdf('time-frame', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Time Frame K3 &amp; Keamanan"
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={handleReset}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={handleAddRow}
+                                        className="gap-1.5"
+                                        title="Tambah Baris Uraian"
+                                    >
+                                        <Plus className="size-4" />
+                                        Tambah Baris
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={handleSave}
+                                        disabled={saving || !dirty}
+                                        className="gap-1.5"
+                                    >
+                                        <Save className="size-4" />
+                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </>
+                            )}
+                        </ExportActions>
+                    }
                 />
 
                 {/* Filters */}
-                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
                         label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
@@ -543,61 +595,20 @@ export default function PengusahaanTimeFrameIndex({
                             label: String(y),
                         }))}
                     />
-                    <ExportActions
-                        pdfUrl={
-                            k3PengusahaanPdf('time-frame', {
-                                query: {
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                },
-                            }).url
-                        }
-                        name="Time Frame K3 &amp; Keamanan"
-                        dirty={dirty}
-                    >
-                        {dirty && (
+                    {can_write && (
+                        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                             <Button
+                                size="sm"
                                 variant="outline"
-                                onClick={handleReset}
-                                disabled={saving}
-                                className="gap-1.5 text-muted-foreground"
+                                onClick={handleMarkPlanWorkingDays}
+                                className="gap-1.5"
+                                title="Tandai seluruh hari kerja pada rencana"
                             >
-                                <RotateCcw className="size-4" />
-                                Reset
+                                <CheckCheck className="size-4" />
+                                Tandai Hari Kerja
                             </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={handleAddRow}
-                                    className="gap-1.5"
-                                    title="Tambah Baris Uraian"
-                                >
-                                    <Plus className="size-4" />
-                                    Tambah Baris
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    onClick={handleMarkPlanWorkingDays}
-                                    className="gap-1.5"
-                                    title="Tandai seluruh hari kerja pada rencana"
-                                >
-                                    <CheckCheck className="size-4 text-primary" />
-                                    Tandai Hari Kerja
-                                </Button>
-                                <Button
-                                    onClick={handleSave}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                    </ExportActions>
+                        </div>
+                    )}
                 </div>
 
                 {/* Printable Document Box */}

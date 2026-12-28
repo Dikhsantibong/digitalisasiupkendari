@@ -1,12 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    BellRing,
     Calendar,
     CheckCircle2,
     Plus,
     RotateCcw,
     Save,
-    Sparkles,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -30,7 +28,6 @@ import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -514,45 +511,9 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
-            />
-
-            {/* Filter Card & Badges */}
-            <Card className="no-print p-3">
-                <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', val)
-                            }
-                        />
-
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) => handleFilterChange('month', val)}
-                        />
-
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) => handleFilterChange('year', val)}
-                        />
-                    </div>
+                actions={
                     <ExportActions
+                        inline
                         pdfUrl={
                             k3PengusahaanPdf('fire-alarm', {
                                 query: {
@@ -567,14 +528,15 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                     >
                         {can_write && (
                             <ProjectPullButton
-                                size="default"
+                                size="sm"
                                 onPull={applyPull}
                                 dirty={dirty || has_saved}
                             />
                         )}
                         {dirty && can_write && (
                             <Button
-                                variant="ghost"
+                                size="sm"
+                                variant="outline"
                                 onClick={resetChanges}
                                 className="gap-1.5 text-muted-foreground"
                             >
@@ -582,90 +544,101 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                                 <span>Reset</span>
                             </Button>
                         )}
-
                         {can_write && (
-                            <Button
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5"
-                            >
-                                <Save className="size-4" />
-                                <span>
-                                    {saving ? 'Menyimpan...' : 'Simpan'}
-                                </span>
-                            </Button>
+                            <>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addItem}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    <span>Tambah Baris</span>
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    <span>
+                                        {saving ? 'Menyimpan...' : 'Simpan'}
+                                    </span>
+                                </Button>
+                            </>
                         )}
                     </ExportActions>
+                }
+            />
 
-                    {/* Quick summary badges */}
-                    <div className="flex w-full flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <BellRing className="size-3.5 text-muted-foreground" />
-                            <span>{stats.total} Titik Fire Alarm</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                            <span>Kondisi Baik: {stats.countBaik}</span>
-                        </div>
-                        {stats.countRusak > 0 && (
-                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400">
-                                <span>Perlu Perbaikan: {stats.countRusak}</span>
-                            </div>
-                        )}
-                    </div>
-                </div>
+            {/* Filter bar */}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) => handleFilterChange('unit_id', val)}
+                />
 
-                {/* Quick actions bar */}
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', val)}
+                />
+
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', val)}
+                />
+
                 {can_write && (
-                    <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <label className="text-xs font-semibold whitespace-nowrap text-muted-foreground">
-                                Tanggal Periksa:
-                            </label>
-                            <input
-                                type="text"
-                                value={batchDate}
-                                onChange={(e) => setBatchDate(e.target.value)}
-                                placeholder="DD/MM/YYYY"
-                                className="h-8 w-32 rounded border px-2 text-xs"
-                            />
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={applyBatchDate}
-                                className="h-8 gap-1 text-xs"
-                                title="Terapkan tanggal ini ke seluruh baris lokasi"
-                            >
-                                <Calendar className="size-3.5" />
-                                <span>Terapkan Tgl</span>
-                            </Button>
-                        </div>
-
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                        <input
+                            type="text"
+                            value={batchDate}
+                            onChange={(e) => setBatchDate(e.target.value)}
+                            placeholder="DD/MM/YYYY"
+                            aria-label="Tanggal periksa untuk semua baris"
+                            className="h-8 w-28 rounded-md border border-input bg-background px-2 text-xs"
+                        />
                         <Button
                             type="button"
-                            variant="secondary"
+                            variant="outline"
                             size="sm"
-                            onClick={setAllBaik}
-                            className="h-8 gap-1.5 text-xs"
+                            onClick={applyBatchDate}
+                            className="gap-1.5"
+                            title="Terapkan tanggal ini ke seluruh baris lokasi"
                         >
-                            <Sparkles className="size-3.5 text-amber-500" />
-                            <span>Setel Semua Baik / Normal</span>
+                            <Calendar className="size-4" />
+                            <span>Terapkan Tgl</span>
                         </Button>
 
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={addItem}
-                            className="h-8 gap-1.5 text-xs"
+                            onClick={setAllBaik}
+                            className="gap-1.5"
                         >
-                            <Plus className="size-3.5" />
-                            <span>Tambah Baris</span>
+                            <CheckCircle2 className="size-4" />
+                            <span>Setel Semua Baik / Normal</span>
                         </Button>
                     </div>
                 )}
-            </Card>
+            </div>
 
             {/* Printable container (A4 Landscape) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

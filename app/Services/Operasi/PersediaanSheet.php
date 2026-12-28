@@ -4,7 +4,6 @@ namespace App\Services\Operasi;
 
 use App\Enums\PersediaanJenis;
 use App\Models\FuelFacilityBbmReceipt;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiPersediaan;
 use App\Models\Unit;
@@ -34,6 +33,7 @@ class PersediaanSheet
     public function __construct(
         private readonly UnitFuelTypes $fuels,
         private readonly PemakaianPelumasSheet $pelumas,
+        private readonly PemakaianBbmSheet $bbm,
     ) {}
 
     /**
@@ -121,8 +121,9 @@ class PersediaanSheet
      */
     public function pemakaian(Unit $unit, PersediaanJenis $jenis, int $month, int $year, array $items): array
     {
-        $model = $jenis === PersediaanJenis::Bbm ? OperasiPemakaianBbm::class : OperasiPemakaianPelumas::class;
-        $readings = UlReportScope::first($model::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
+        $readings = $jenis === PersediaanJenis::Bbm
+            ? $this->bbm->effectiveReadings($unit, $month, $year)['readings']
+            : (UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? []);
         $usage = [];
 
         foreach ($items as $item) {

@@ -5,7 +5,6 @@ namespace App\Services\Operasi;
 use App\Enums\PersediaanJenis;
 use App\Models\FuelTank;
 use App\Models\Machine;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
@@ -34,7 +33,10 @@ class RincianBbmSheet
     /** @var array<string, string> non-mesin pemakaian => label (Rekap Bahan Bakar columns) */
     public const LAIN = ['test' => 'On Operasi / Test Mesin', 'cuci' => 'Cuci HAR', 'bocor' => 'Bocor / DLL'];
 
-    public function __construct(private readonly PersediaanSheet $persediaan) {}
+    public function __construct(
+        private readonly PersediaanSheet $persediaan,
+        private readonly PemakaianBbmSheet $bbm,
+    ) {}
 
     /**
      * @return array{
@@ -77,7 +79,7 @@ class RincianBbmSheet
         }
 
         $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'merk', 'type', 'serial_number']);
-        $readings = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
+        $readings = $this->bbm->effectiveReadings($unit, $month, $year)['readings'];
         $pemakaian = [];
         foreach ($machines as $machine) {
             foreach ($codes as $code) {
@@ -98,7 +100,13 @@ class RincianBbmSheet
 
         return [
             'fuels' => array_map(fn (array $fuel): array => ['key' => $fuel['key'], 'name' => $fuel['name'], 'code' => $fuel['code']], $fuels),
-            'machines' => $machines->map(fn (Machine $machine): array => $machine->only(['id', 'name', 'merk', 'type', 'serial_number']))->all(),
+            'machines' => $machines->map(fn (Machine $machine): array => [
+                'id' => $machine->id,
+                'name' => $machine->name,
+                'merk' => Machine::resolveMerk($machine->merk, $machine->name),
+                'type' => $machine->type,
+                'serial_number' => $machine->serial_number,
+            ])->all(),
             'tanks' => $tanks,
             'auto' => ['awal' => $opening, 'penerimaan' => $penerimaan, 'pengiriman' => $pengiriman, 'pemakaian' => $pemakaian],
             'manual' => $this->sanitize($record?->overrides ?? [], $codes, $machines->pluck('id')->all()),

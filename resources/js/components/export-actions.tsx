@@ -2,7 +2,6 @@ import {
     Download,
     Eye,
     FileSpreadsheet,
-    FileText,
     Loader2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -32,14 +31,18 @@ export type ExportActionsProps = {
     beforeExcel?: (run: () => void) => void;
     /** Opens the PDF in the page's own way (e.g. save first). */
     onPdf?: () => void;
+    /** Button size; defaults to 'sm' when `inline` is true, else 'default'. */
+    size?: 'sm' | 'default';
+    /** Render inline inside InputPageHeader actions without ml-auto margin. */
+    inline?: boolean;
     /** The page's own buttons (Simpan, Tarik Data, …), left of Excel & PDF. */
     children?: ReactNode;
 };
 
 /**
  * The action bar of an Akses 2 (Pengusahaan) page: the page's own buttons, then
- * always "Excel" and "PDF" at the right end of the filter card — the same place
- * on every menu, never in the page header (user, 2026-12-21).
+ * always "Excel" and "PDF" — either at the right end of the filter card or
+ * inline inside InputPageHeader actions (`inline`).
  *
  * The Excel is laid out from the page the PDF route prints (`?layout=1`, see
  * App\Http\Middleware\ExportPdfLayout), so both always hold the same sheet.
@@ -52,10 +55,13 @@ export function ExportActions({
     disabled = false,
     beforeExcel,
     onPdf,
+    size,
+    inline = false,
     children,
 }: ExportActionsProps) {
     const compact = useCompactLayout();
     const [exporting, setExporting] = useState(false);
+    const effectiveSize = size ?? (inline ? 'sm' : 'default');
 
     const warnUnsaved = () => {
         if (dirty) {
@@ -103,12 +109,16 @@ export function ExportActions({
     return (
         <div
             data-export-actions
-            className="no-print ml-auto flex flex-wrap items-center justify-end gap-2 print:hidden"
+            className={cn(
+                'no-print flex flex-wrap items-center justify-end gap-2 print:hidden',
+                !inline && 'ml-auto',
+            )}
         >
             {children}
             <Button
                 type="button"
                 variant="outline"
+                size={effectiveSize}
                 onClick={() =>
                     beforeExcel ? beforeExcel(exportExcel) : exportExcel()
                 }
@@ -125,6 +135,7 @@ export function ExportActions({
             </Button>
             <Button
                 variant="outline"
+                size={effectiveSize}
                 asChild
                 className={cn(
                     'gap-1.5',
@@ -146,7 +157,7 @@ export function ExportActions({
                     }}
                     title="Buka PDF di tab baru"
                 >
-                    <FileText className="size-4 text-rose-600" />
+                    <Download className="size-4 text-rose-600" />
                     PDF
                 </a>
             </Button>

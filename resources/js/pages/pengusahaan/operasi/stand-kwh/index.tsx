@@ -42,6 +42,7 @@ type Sheet = {
     stand_awal_produksi: number | null;
     stand_awal_ps: number | null;
     has_previous: boolean;
+    synced_from_opname?: boolean;
     rows: Row[];
 };
 
@@ -54,6 +55,7 @@ type Props = {
     period_label: string;
     days_in_month: number;
     sheets: Sheet[];
+    synced_from_opname?: boolean;
     can_write: boolean;
 };
 
@@ -178,6 +180,7 @@ export default function StandKwhIndex({
     period_label,
     days_in_month,
     sheets,
+    synced_from_opname = false,
     can_write,
 }: Props) {
     const compact = useCompactLayout();
@@ -418,6 +421,15 @@ export default function StandKwhIndex({
                     )}
                     <ExportActions {...exportProps} />
                 </div>
+
+                {synced_from_opname && (
+                    <div className="rounded-md border border-sky-300 bg-sky-50 px-4 py-3 text-[13px] text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+                        Stand kWh yang belum diisi di sini diambil otomatis dari{' '}
+                        <b>Opname kWh (Input Operator)</b>. Koreksi di halaman
+                        ini disimpan terpisah dan tidak mengubah data Opname
+                        Operator.
+                    </div>
+                )}
 
                 {!sheet ? (
                     <section className="rounded-md border border-border bg-card">

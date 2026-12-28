@@ -121,7 +121,13 @@ class PerincianPelumasSheet
             }
         }
 
-        $machineRows = $machines->map(fn (Machine $machine): array => ['id' => $machine->id, 'name' => $machine->name, 'merk' => $machine->merk, 'type' => $machine->type, 'serial_number' => $machine->serial_number])->all();
+        $machineRows = $machines->map(fn (Machine $machine): array => [
+            'id' => $machine->id,
+            'name' => $machine->name,
+            'merk' => Machine::resolveMerk($machine->merk, $machine->name),
+            'type' => $machine->type,
+            'serial_number' => $machine->serial_number,
+        ])->all();
         if ($filled['shared'] !== []) {
             $machineRows[] = ['id' => PelumasOpname::ALL_MACHINES, 'name' => 'Semua mesin', 'merk' => null, 'type' => 'Opname operator', 'serial_number' => null];
             foreach ($keys as $key) {

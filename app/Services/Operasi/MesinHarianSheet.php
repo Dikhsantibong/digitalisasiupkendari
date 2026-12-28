@@ -23,11 +23,17 @@ use Illuminate\Support\Collection;
  * daya mampu per machine (the DMN of Master Mesin until it is changed here, see
  * dayaMampu()) and takes the maximum; Jumlah Kali Gangguan sums and can be taken
  * from the Star-Stop gangguan entries, whose times and notes are listed.
- * Tara Kalor (kCal/kWh) is typed in and averaged.
+ * Tara Kalor (kCal/kWh) is auto-calculated from daily BBM × kalor ÷ kWh
+ * produksi (with manual cell overrides preserved in params.overrides) and averaged.
  */
 class MesinHarianSheet
 {
-    public function __construct(private readonly LogsheetMachineHours $logsheetHours) {}
+    public function __construct(
+        private readonly LogsheetMachineHours $logsheetHours,
+        private readonly KwhSheet $kwh,
+        private readonly PemakaianBbmSheet $bbm,
+        private readonly RekapPenerimaanBbmSheet $penerimaan,
+    ) {}
 
     /**
      * @return list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null, capacity_kw: float|null, daya_mampu: float|null}>
@@ -42,7 +48,7 @@ class MesinHarianSheet
             ->map(fn (Machine $machine): array => [
                 'id' => $machine->id,
                 'name' => $machine->name,
-                'merk' => $machine->merk,
+                'merk' => Machine::resolveMerk($machine->merk, $machine->name),
                 'type' => $machine->type,
                 'serial_number' => $machine->serial_number,
                 'capacity_kw' => $machine->capacity_kw === null ? null : (float) $machine->capacity_kw,
@@ -265,6 +271,115 @@ class MesinHarianSheet
     }
 
     /**
+     * Tara Kalor (kCal/kWh) per mesin per tanggal: saved values, overlaid by
+     * auto-calculated values from daily BBM × kalor ÷ kWh produksi, with
+     * manual edits in params.overrides always winning.
+     *
+     * @param  list<array{id: int}>  $machines
+     * @return array<int, array<int, float>>
+     */
+    public function taraKalor(Unit $unit, int $month, int $year, array $machines): array
+    {
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $record = $this->record($unit, MesinHarianJenis::TaraKalor, $month, $year);
+        $saved = $this->sanitize(MesinHarianJenis::TaraKalor, $record?->readings ?? [], $machines, $daysInMonth);
+        $auto = $this->autoReadingsWithDays($unit, MesinHarianJenis::TaraKalor, $month, $year, $machines);
+
+        foreach ($auto['readings'] as $machineId => $days) {
+            foreach ($days as $day => $value) {
+                $saved[$machineId][$day] = $value;
+            }
+            ksort($saved[$machineId]);
+        }
+
+        $overrides = is_array($record?->params['overrides'] ?? null) ? $record->params['overrides'] : [];
+
+        return $this->applyOverrides($saved, $overrides, $machines, $daysInMonth);
+    }
+
+    /**
+     * Daily Tara Kalor calculated from effective BBM consumption × weighted
+     * fuel nilai_kalor (Rekap Penerimaan BBM, else 10289 × 0.949) ÷ daily kWh
+     * produksi (Stand kWh Harian incl. Opname kWh).
+     *
+     * @param  list<array{id: int}>  $machines
+     * @return array<int, array<int, float>>
+     */
+    public function taraKalorFromInputs(Unit $unit, int $month, int $year, array $machines): array
+    {
+        if ($machines === []) {
+            return [];
+        }
+
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $defaultKalor = KinerjaTermalSheet::KCAL_PER_LITER * KinerjaTermalSheet::DENSITY;
+        $kalorByFuel = $this->weightedKalorByFuel($unit, $month, $year);
+
+        $kwhByMachine = collect($this->kwh->harian($unit, $month, $year))->keyBy('machine.id');
+        $columns = $this->bbm->columns($unit);
+        $bbmReadings = $this->bbm->effectiveReadings($unit, $month, $year, $columns)['readings'];
+
+        $raw = [];
+        foreach ($machines as $machine) {
+            $mId = $machine['id'];
+            $kwhRows = collect($kwhByMachine->get($mId)['rows'] ?? [])->keyBy('day');
+
+            for ($day = 1; $day <= $daysInMonth; $day++) {
+                $kwh = (float) ($kwhRows->get($day)['produksi'] ?? 0);
+                if ($kwh <= 0) {
+                    continue;
+                }
+
+                $kalori = 0.0;
+                foreach ($columns as $fuel) {
+                    $key = $this->bbm->key($fuel['code'], $mId);
+                    $liter = (float) ($bbmReadings[$key][$day] ?? 0);
+                    if ($liter > 0) {
+                        $kalori += $liter * ($kalorByFuel[strtoupper($fuel['code'])] ?? $defaultKalor);
+                    }
+                }
+
+                if ($kalori > 0) {
+                    $raw[$mId][$day] = round($kalori / $kwh, 2);
+                }
+            }
+        }
+
+        return $this->sanitize(MesinHarianJenis::TaraKalor, $raw, $machines, $daysInMonth);
+    }
+
+    /**
+     * Weighted average nilai_kalor per fuel code (upper-case) from Rekap Penerimaan BBM.
+     *
+     * @return array<string, float>
+     */
+    private function weightedKalorByFuel(Unit $unit, int $month, int $year): array
+    {
+        $record = $this->penerimaan->record(UlReportScope::induk($unit), $month, $year);
+        $rows = $this->penerimaan->rows($this->penerimaan->sourceRows(UlReportScope::unitIdsFor($unit->id), $month, $year), $record?->overrides ?? []);
+
+        $sum = [];
+        $liters = [];
+        foreach ($rows as $row) {
+            $kalor = PersediaanSheet::liters((string) ($row['nilai_kalor'] ?? ''));
+            $fuel = strtoupper(trim((string) ($row['jenis_bbm'] ?? '')));
+            if ($kalor <= 0 || $fuel === '') {
+                continue;
+            }
+            $liter = max(PersediaanSheet::liters((string) ($row['volume_liter'] ?? '')), 1.0);
+            $sum[$fuel] = ($sum[$fuel] ?? 0.0) + $kalor * $liter;
+            $liters[$fuel] = ($liters[$fuel] ?? 0.0) + $liter;
+        }
+
+        $result = [];
+        foreach ($sum as $fuel => $total) {
+            $result[$fuel] = $total / $liters[$fuel];
+        }
+
+        return $result;
+    }
+
+    /**
      * Pure auto-pulled readings (without saved readings or overrides) and the
      * map of (machineId => day => true) that currently have an Operator source.
      *
@@ -275,6 +390,18 @@ class MesinHarianSheet
     {
         if ($jenis === MesinHarianJenis::BebanTinggi) {
             $readings = $this->bebanFromLogsheet($unit, $month, $year, $machines);
+            $autoDays = [];
+            foreach ($readings as $machineId => $days) {
+                foreach (array_keys($days) as $day) {
+                    $autoDays[$machineId][$day] = true;
+                }
+            }
+
+            return ['readings' => $readings, 'auto_days' => $autoDays];
+        }
+
+        if ($jenis === MesinHarianJenis::TaraKalor) {
+            $readings = $this->taraKalorFromInputs($unit, $month, $year, $machines);
             $autoDays = [];
             foreach ($readings as $machineId => $days) {
                 foreach (array_keys($days) as $day) {
@@ -419,7 +546,7 @@ class MesinHarianSheet
         return match ($jenis) {
             MesinHarianJenis::BebanTinggi => $this->bebanTertinggi($unit, $month, $year, $machines),
             MesinHarianJenis::KaliGangguan => $this->kaliGangguan($unit, $month, $year, $machines),
-            default => $this->sanitize($jenis, $this->record($unit, $jenis, $month, $year)?->readings ?? [], $machines, Carbon::create($year, $month, 1)->daysInMonth),
+            MesinHarianJenis::TaraKalor => $this->taraKalor($unit, $month, $year, $machines),
         };
     }
 

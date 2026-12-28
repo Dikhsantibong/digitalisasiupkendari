@@ -32,6 +32,7 @@ use App\Models\K3PengusahaanTimeFrame;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
+use App\Support\PdfText;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -634,7 +635,13 @@ class K3PengusahaanReport
 
         return $this->simple('laporan-cctv', 'Laporan Kondisi CCTV', $record, 'SMT-FM-AK3-14.01', 'portrait',
             ['Tanggal' => '12%', 'Lokasi CCTV' => '32%', 'Waktu Pantau' => '13%', 'Kondisi Pantau' => '13%', 'Keterangan' => '25%'],
-            fn ($it): array => [$this->date($it->tanggal), (string) $it->lokasi_cctv, (string) $it->waktu_pantau, (string) $it->kondisi_pantau, (string) $it->keterangan],
+            fn ($it): array => [
+                $this->date($it->tanggal),
+                PdfText::normalize((string) $it->lokasi_cctv),
+                PdfText::normalize((string) $it->waktu_pantau),
+                PdfText::normalize((string) $it->kondisi_pantau),
+                PdfText::normalize((string) $it->keterangan),
+            ],
             ['c' => [0, 2, 3]],
         );
     }
@@ -645,17 +652,18 @@ class K3PengusahaanReport
         $record = $this->record(K3PengusahaanBukuTamu::class, $unit, $month, $year);
         $items = collect($record?->items ?? []);
         $numbers = $this->numbers($items);
+        $count = fn (mixed $value): string => $value === null ? '-' : (string) $value;
         $rows = $items->values()->map(fn ($it, int $i): array => [
             $this->cell((string) $numbers[$i], 'c'),
             $this->cell($this->date($it->tanggal), 'c'),
-            $this->cell((string) $it->jumlah_kehadiran_tamu, 'c'),
-            $this->cell((string) $it->tamu_pln, 'c'),
-            $this->cell((string) $it->instansi, 'c'),
-            $this->cell((string) $it->kontraktor, 'c'),
-            $this->cell((string) $it->lainnya, 'c'),
+            $this->cell($count($it->jumlah_kehadiran_tamu), 'c'),
+            $this->cell($count($it->tamu_pln), 'c'),
+            $this->cell($count($it->instansi), 'c'),
+            $this->cell($count($it->kontraktor), 'c'),
+            $this->cell($count($it->lainnya), 'c'),
             $this->cell((string) $it->keterangan),
         ])->all();
-        if ($items->isNotEmpty()) {
+        if ($items->isNotEmpty() && $items->contains(fn ($it): bool => $it->jumlah_kehadiran_tamu !== null)) {
             $rows[] = [
                 ['t' => 'JUMLAH', 'c' => 2, 'a' => 'c', 'b' => true],
                 ...array_map(fn (string $f): array => $this->cell((string) $items->sum($f), 'c', true), ['jumlah_kehadiran_tamu', 'tamu_pln', 'instansi', 'kontraktor', 'lainnya']),
@@ -923,7 +931,7 @@ class K3PengusahaanReport
 
     private function text(mixed $value, string $empty = '-'): string
     {
-        $text = trim((string) $value);
+        $text = trim(PdfText::normalize((string) $value));
 
         return $text !== '' ? $text : $empty;
     }

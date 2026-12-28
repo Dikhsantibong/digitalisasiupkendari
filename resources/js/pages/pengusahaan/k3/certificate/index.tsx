@@ -440,10 +440,57 @@ export default function PengusahaanCertificateIndex({
                     unit={unit.name}
                     dirty={dirty}
                     hint="Status AKTIF / EXPIRED / BELUM dihitung otomatis dari tanggal pengujian ulang."
+                    actions={
+                        <ExportActions
+                            inline
+                            pdfUrl={
+                                k3PengusahaanPdf('certificate', {
+                                    query: { unit_id: filters.unit_id },
+                                }).url
+                            }
+                            name="Daftar Monitoring Sertifikasi Peralatan"
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={handleReset}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={addRow}
+                                        className="gap-1.5"
+                                    >
+                                        <Plus className="size-4" />
+                                        Tambah Baris
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={save}
+                                        disabled={saving || !dirty}
+                                        className="gap-1.5"
+                                    >
+                                        <Save className="size-4" />
+                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </>
+                            )}
+                        </ExportActions>
+                    }
                 />
 
                 {/* Filter Unit */}
-                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
                         label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
@@ -459,47 +506,6 @@ export default function PengusahaanCertificateIndex({
                             label: u.name,
                         }))}
                     />
-                    <ExportActions
-                        pdfUrl={
-                            k3PengusahaanPdf('certificate', {
-                                query: { unit_id: filters.unit_id },
-                            }).url
-                        }
-                        name="Daftar Monitoring Sertifikasi Peralatan"
-                        dirty={dirty}
-                    >
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                onClick={handleReset}
-                                disabled={saving}
-                                className="gap-1.5 text-muted-foreground"
-                            >
-                                <RotateCcw className="size-4" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={addRow}
-                                    className="gap-1.5"
-                                >
-                                    <Plus className="size-4" />
-                                    Tambah Baris
-                                </Button>
-                                <Button
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                    </ExportActions>
                 </div>
 
                 {/* Printable container */}

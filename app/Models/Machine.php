@@ -164,6 +164,26 @@ class Machine extends Model
     }
 
     /**
+     * Resolve the clean brand/merk label of a machine without trailing unit
+     * numbering (e.g. "MIRRLEES #1" -> "MIRRLEES", falling back to the machine
+     * name when `merk` is blank).
+     */
+    public static function resolveMerk(?string $merk, string $name): string
+    {
+        $raw = trim((string) $merk);
+        if ($raw !== '') {
+            $cleaned = trim((string) preg_replace('/\s*#\S+.*$/', '', $raw));
+
+            return $cleaned !== '' ? $cleaned : $raw;
+        }
+
+        $fallback = trim($name);
+        $cleaned = trim((string) preg_replace('/(?:\s*#\S+.*|\s+no\.?\s*\d+.*|\s+\d+)$/i', '', $fallback));
+
+        return $cleaned !== '' ? $cleaned : $fallback;
+    }
+
+    /**
      * Limit the query to the machines whose unit the given user may see.
      *
      * @param  Builder<$this>  $query

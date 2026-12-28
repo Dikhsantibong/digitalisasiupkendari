@@ -24,6 +24,7 @@ use App\Models\PatrolLocation;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
+use App\Support\PdfText;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -160,13 +161,13 @@ class PengusahaanProjectPull
             return [
                 'id' => null,
                 'no_urut' => $idx + 1,
-                'lokasi' => trim(implode(' — ', array_filter([$row->lokasi, $row->jenis]))) ?: '-',
+                'lokasi' => trim(implode(' — ', array_filter([PdfText::normalize($row->lokasi), PdfText::normalize($row->jenis)]))) ?: '-',
                 'tanggal_periksa' => $this->dmy($row->tanggal),
                 'hose' => $this->normalWord($row->hose),
                 'nozzle' => $this->normalWord($row->nozzle),
                 'box_hydrant' => $this->goodWord($row->box),
                 'kondisi_tekanan_air' => $this->isBad($tekanan) ? 'Kurang' : ($tekanan === '' ? 'Baik' : (in_array($tekanan, ['Baik', 'Kurang', 'Tidak Ada'], true) ? $tekanan : 'Baik')),
-                'keterangan' => implode(' · ', $notes),
+                'keterangan' => PdfText::normalize(implode(' · ', $notes)),
                 'sort_order' => $idx,
             ];
         })->all();
@@ -184,11 +185,11 @@ class PengusahaanProjectPull
         $items = $rows->values()->map(fn (K3FireAlarmInspection $row, int $idx): array => [
             'id' => null,
             'no_urut' => $idx + 1,
-            'lokasi' => $row->lokasi ?: '-',
+            'lokasi' => PdfText::normalize($row->lokasi) ?: '-',
             'tanggal_periksa' => $this->dmy($row->tanggal_periksa),
             'kondisi' => $row->kondisi ?: 'Baik',
             'panel_indikator' => $row->panel_indikator ?: 'Normal',
-            'keterangan' => $row->keterangan ?? '',
+            'keterangan' => PdfText::normalize($row->keterangan),
             'sort_order' => $idx,
         ])->all();
 
@@ -208,10 +209,10 @@ class PengusahaanProjectPull
             return [
                 'id' => null,
                 'no_id' => $idx + 1,
-                'rambu_k3' => $row->rambu ?: '-',
-                'lokasi' => $row->lokasi ?: '-',
+                'rambu_k3' => PdfText::normalize($row->rambu) ?: '-',
+                'lokasi' => PdfText::normalize($row->lokasi) ?: '-',
                 'tingkat_pelanggaran' => $this->isBad($kondisi) ? 'Ringan' : 'Nihil',
-                'keterangan' => (string) ($row->keterangan ?? ''),
+                'keterangan' => PdfText::normalize($row->keterangan),
                 'sort_order' => $idx,
             ];
         })->all();
@@ -230,14 +231,17 @@ class PengusahaanProjectPull
             $status = Str::lower(trim((string) $row->status));
             $off = in_array($status, ['off', 'mati', 'rusak', 'tidak aktif'], true);
 
+            $noCctv = PdfText::normalize($row->no_cctv);
+            $titikLokasi = PdfText::normalize($row->titik_lokasi);
+
             return [
                 'id' => null,
                 'no_urut' => $idx + 1,
                 'tanggal' => $this->dmy($row->tanggal),
-                'lokasi_cctv' => trim(implode(' — ', array_filter([$row->no_cctv, $row->titik_lokasi]))) ?: '-',
+                'lokasi_cctv' => trim(implode(' — ', array_filter([$noCctv, $titikLokasi]))) ?: '-',
                 'waktu_pantau' => 'Setiap Saat',
                 'kondisi_pantau' => $off ? 'Offline' : 'Aman',
-                'keterangan' => $row->keterangan ?? '',
+                'keterangan' => PdfText::normalize($row->keterangan),
                 'sort_order' => $idx,
             ];
         })->all();

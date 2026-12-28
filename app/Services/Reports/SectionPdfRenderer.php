@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Enums\EmployeePosition;
+use App\Support\PdfText;
 use App\Support\PrintLogo;
 use App\Support\SafeRegex;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -33,7 +34,7 @@ use Throwable;
 class SectionPdfRenderer
 {
     /** Bump when the rendering itself changes, so every kept part is rendered again. */
-    private const VERSION = 3;
+    private const VERSION = 4;
 
     /** Kept parts not used for this many days are deleted (checked now and then). */
     private const KEEP_DAYS = 21;
@@ -53,7 +54,7 @@ class SectionPdfRenderer
     {
         // Before the keys: a part kept with the former jabatan text is not reused.
         $parts = array_map(function (array $part) use ($styles): array {
-            $html = PrintLogo::withoutTransparency(EmployeePosition::reportText($part['html']));
+            $html = PrintLogo::withoutTransparency(PdfText::normalize(EmployeePosition::reportText($part['html'])));
 
             return [...$part, 'html' => $html, 'styles' => SectionStyles::for($styles, $html)];
         }, $parts);

@@ -1,12 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    BookUser,
+    ClipboardList,
     Plus,
     RotateCcw,
     Save,
-    Sparkles,
     Trash2,
-    Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -27,7 +25,6 @@ import {
 import { dmyToIso, isoToDmy } from '@/components/pengusahaan/k3-cells';
 import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
@@ -380,7 +377,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                 onClick={loadSampleRows}
                                 className="gap-1.5"
                             >
-                                <Sparkles className="size-3.5 text-amber-500" />
+                                <ClipboardList className="size-3.5" />
                                 Muat Contoh Data
                             </Button>
                         </K3MobileActionRow>
@@ -537,129 +534,105 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
-            />
-
-            {/* FILTER BAR (NO PRINT) */}
-            <Card className="no-print border border-border p-3 shadow-xs">
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <OperasiSelect
-                                label="Unit Layanan (UL)"
-                                value={String(filters.unit_id)}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('unit_id', Number(val))
-                                }
-                            />
-                            <OperasiSelect
-                                label="Bulan"
-                                value={String(filters.month)}
-                                options={OPERASI_MONTHS.map((label, idx) => ({
-                                    value: String(idx + 1),
-                                    label,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('month', Number(val))
-                                }
-                            />
-                            <OperasiSelect
-                                label="Tahun"
-                                value={String(filters.year)}
-                                options={options.years.map((y) => ({
-                                    value: String(y),
-                                    label: String(y),
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('year', Number(val))
-                                }
-                            />
-                        </div>
-                        <ExportActions
-                            pdfUrl={
-                                k3PengusahaanPdf('buku-tamu', {
-                                    query: {
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                    },
-                                }).url
-                            }
-                            name="Laporan Mutasi Buku Tamu"
-                            dirty={dirty}
-                        >
-                            {can_write && (
+                actions={
+                    <ExportActions
+                        inline
+                        pdfUrl={
+                            k3PengusahaanPdf('buku-tamu', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Laporan Mutasi Buku Tamu"
+                        dirty={dirty}
+                    >
+                        {can_write && (
+                            <>
                                 <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addItem}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    Tambah Baris
+                                </Button>
+                                <Button
+                                    size="sm"
                                     onClick={handleSave}
                                     disabled={saving}
-                                    className="gap-1.5 font-semibold"
+                                    className="gap-1.5"
                                 >
                                     <Save className="size-4" />
                                     {saving ? 'Menyimpan...' : 'Simpan'}
                                 </Button>
-                            )}
-                        </ExportActions>
-                    </div>
+                            </>
+                        )}
+                    </ExportActions>
+                }
+            />
 
-                    {/* Quick summary badges */}
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Users className="size-3.5 text-muted-foreground" />
-                            <span>Total Tamu: {totals.jumlah} Orang</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <BookUser className="size-3.5 text-muted-foreground" />
-                            <span>
-                                PLN: {totals.pln} | Kontraktor:{' '}
-                                {totals.kontraktor} | Instansi:{' '}
-                                {totals.instansi}
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <span>Lainnya / Umum: {totals.lainnya} Orang</span>
-                        </div>
-                    </div>
-
-                    {can_write && (
-                        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            {/* FILTER BAR (NO PRINT) */}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) =>
+                        handleFilterChange('unit_id', Number(val))
+                    }
+                />
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', Number(val))}
+                />
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', Number(val))}
+                />
+                {can_write && (
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={recalculateAllTotals}
+                            className="gap-1.5"
+                            title="Hitung ulang jumlah total tamu per baris"
+                        >
+                            <RotateCcw className="size-4" />
+                            Hitung Total
+                        </Button>
+                        {sample_items.length > 0 && (
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={addItem}
-                                className="gap-1.5 text-xs font-medium"
+                                onClick={loadSampleRows}
+                                className="gap-1.5"
+                                title="Muat contoh baris sesuai scan fisik dokumen SMT-FM-AK3-06.04"
                             >
-                                <Plus className="size-3.5" />
-                                Tambah Baris Tamu
+                                <ClipboardList className="size-4" />
+                                Muat Contoh Dokumen
                             </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={recalculateAllTotals}
-                                className="gap-1.5 text-xs font-medium"
-                                title="Hitung ulang jumlah total tamu per baris"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Hitung Total
-                            </Button>
-                            {sample_items.length > 0 && (
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={loadSampleRows}
-                                    className="gap-1.5 text-xs font-medium"
-                                    title="Muat contoh baris sesuai scan fisik dokumen SMT-FM-AK3-06.04"
-                                >
-                                    <Sparkles className="size-3.5 text-amber-500" />
-                                    Muat Contoh Dokumen
-                                </Button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </Card>
+                        )}
+                    </div>
+                )}
+            </div>
 
             {/* PRINT CONTAINER / REPORT SHEET */}
             <div className="print-container rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs sm:p-6">

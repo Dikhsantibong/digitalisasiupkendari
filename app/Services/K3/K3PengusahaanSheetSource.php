@@ -101,6 +101,7 @@ class K3PengusahaanSheetSource
         K3PengusahaanInspeksiTempatKerja::class => ['revisi' => '01', 'tanggal_dokumen' => '23 September 2019'],
         K3PengusahaanApelKeamanan::class => ['revisi' => '00', 'tanggal_dokumen' => '23 SEPTEMBER 2019'],
         K3PengusahaanLaporanCctv::class => ['revisi' => '00', 'tanggal_dokumen' => '23 SEPTEMBER 2019'],
+        K3PengusahaanBukuTamu::class => ['no_dokumen' => 'SMT-FM-AK3-06.04', 'revisi' => '01', 'tanggal_dokumen' => '23 SEPTEMBER 2019'],
     ];
 
     /** What the pages fill in beforehand although nobody checked it: left empty in {@see self::list()}. */
@@ -208,6 +209,10 @@ class K3PengusahaanSheetSource
                 K3PengusahaanApelKeamanan::buildDefaultRows($year, $month, $unit),
             ), keep: ['tanggal']),
             'laporan-cctv' => $this->sheet(K3PengusahaanLaporanCctv::class, K3PengusahaanLaporanCctv::buildDefaultRows($year, $month)),
+            'buku-tamu' => $this->sheet(K3PengusahaanBukuTamu::class, array_map(
+                fn (array $row): array => ['jumlah_kehadiran_tamu' => null, 'tamu_pln' => null, 'instansi' => null, 'kontraktor' => null, 'lainnya' => null] + $row,
+                K3PengusahaanBukuTamu::buildDefaultRows($year, $month),
+            ), keep: ['tanggal']),
             default => null,
         };
     }

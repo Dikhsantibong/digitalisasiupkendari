@@ -25,7 +25,6 @@ import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button'
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -465,56 +464,9 @@ export default function PengusahaanKecelakaanMasyarakatPage(props: Props) {
                     period={`${monthName} ${filters.year}`}
                     saved={has_saved}
                     dirty={dirty}
-                >
-                    <Badge
-                        variant={isNihil ? 'secondary' : 'destructive'}
-                        className="font-semibold"
-                    >
-                        {isNihil ? 'NIHIL' : `${items.length} Kejadian`}
-                    </Badge>
-                </InputPageHeader>
-
-                {/* Filter and Status Switcher */}
-                <Card className="no-print p-3">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <OperasiSelect
-                                label="Unit Layanan (UL)"
-                                value={String(filters.unit_id)}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('unit_id', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Bulan"
-                                value={String(filters.month)}
-                                options={OPERASI_MONTHS.map((label, idx) => ({
-                                    value: String(idx + 1),
-                                    label,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('month', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Tahun"
-                                value={String(filters.year)}
-                                options={options.years.map((y) => ({
-                                    value: String(y),
-                                    label: String(y),
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('year', val)
-                                }
-                            />
-                        </div>
+                    actions={
                         <ExportActions
+                            inline
                             pdfUrl={
                                 k3PengusahaanPdf('kecelakaan-masyarakat', {
                                     query: {
@@ -529,13 +481,14 @@ export default function PengusahaanKecelakaanMasyarakatPage(props: Props) {
                         >
                             {can_write && (
                                 <ProjectPullButton
-                                    size="default"
+                                    size="sm"
                                     onPull={applyPull}
                                     dirty={dirty || has_saved}
                                 />
                             )}
                             {dirty && (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={resetChanges}
                                     disabled={saving}
@@ -547,6 +500,7 @@ export default function PengusahaanKecelakaanMasyarakatPage(props: Props) {
                             )}
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={handleSubmit}
                                     disabled={saving}
                                     className="gap-1.5"
@@ -556,49 +510,89 @@ export default function PengusahaanKecelakaanMasyarakatPage(props: Props) {
                                 </Button>
                             )}
                         </ExportActions>
+                    }
+                >
+                    <Badge
+                        variant={isNihil ? 'secondary' : 'destructive'}
+                        className="font-semibold"
+                    >
+                        {isNihil ? 'NIHIL' : `${items.length} Kejadian`}
+                    </Badge>
+                </InputPageHeader>
 
-                        {/* Status Toggle Buttons */}
-                        {can_write && (
-                            <div className="flex w-full flex-col gap-1.5">
-                                <span className="text-xs font-semibold text-muted-foreground">
-                                    Kondisi Bulan Ini:
-                                </span>
-                                <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
-                                    <button
-                                        type="button"
-                                        onClick={() => handleToggleNihil(true)}
-                                        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
-                                            isNihil
-                                                ? 'bg-emerald-600 text-white shadow-xs'
-                                                : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
-                                        }`}
-                                    >
-                                        <CheckCircle2 className="size-3.5" />
-                                        NIHIL (Tidak Ada Kejadian)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            handleToggleNihil(false);
+                {/* Filter and Status Switcher */}
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                    <OperasiSelect
+                        label="Unit Layanan (UL)"
+                        value={String(filters.unit_id)}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
+                        onChange={(val) => handleFilterChange('unit_id', val)}
+                    />
 
-                                            if (items.length === 0) {
-                                                addItem();
-                                            }
-                                        }}
-                                        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
-                                            !isNihil
-                                                ? 'bg-destructive text-destructive-foreground shadow-xs'
-                                                : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
-                                        }`}
-                                    >
-                                        <AlertTriangle className="size-3.5" />
-                                        Ada Kejadian Kecelakaan
-                                    </button>
-                                </div>
+                    <OperasiSelect
+                        label="Bulan"
+                        value={String(filters.month)}
+                        options={OPERASI_MONTHS.map((label, idx) => ({
+                            value: String(idx + 1),
+                            label,
+                        }))}
+                        onChange={(val) => handleFilterChange('month', val)}
+                    />
+
+                    <OperasiSelect
+                        label="Tahun"
+                        value={String(filters.year)}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
+                        onChange={(val) => handleFilterChange('year', val)}
+                    />
+
+                    {/* Status Toggle Buttons */}
+                    {can_write && (
+                        <div className="flex flex-col gap-1 sm:ml-auto">
+                            <span className="text-xs font-medium text-muted-foreground">
+                                Kondisi Bulan Ini
+                            </span>
+                            <div className="inline-flex h-9 items-center rounded-md border border-border bg-muted/40 p-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleToggleNihil(true)}
+                                    className={`flex h-full items-center gap-1.5 rounded-sm px-3 text-xs font-semibold transition-all ${
+                                        isNihil
+                                            ? 'bg-emerald-600 text-white shadow-xs'
+                                            : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
+                                    }`}
+                                >
+                                    <CheckCircle2 className="size-3.5" />
+                                    NIHIL
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleToggleNihil(false);
+
+                                        if (items.length === 0) {
+                                            addItem();
+                                        }
+                                    }}
+                                    className={`flex h-full items-center gap-1.5 rounded-sm px-3 text-xs font-semibold transition-all ${
+                                        !isNihil
+                                            ? 'bg-destructive text-destructive-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
+                                    }`}
+                                >
+                                    <AlertTriangle className="size-3.5" />
+                                    Ada Kejadian
+                                </button>
                             </div>
-                        )}
-                    </div>
-                </Card>
+                        </div>
+                    )}
+                </div>
 
                 {/* Printable container (A4 Landscape) */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

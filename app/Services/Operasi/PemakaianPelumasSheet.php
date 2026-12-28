@@ -97,10 +97,15 @@ class PemakaianPelumasSheet
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'merk', 'type', 'serial_number'])
-            ->groupBy(fn (Machine $machine): string => strtoupper(trim((string) $machine->merk)) ?: 'MESIN')
+            ->groupBy(fn (Machine $machine): string => strtoupper(Machine::resolveMerk($machine->merk, $machine->name)) ?: 'MESIN')
             ->map(fn ($machines, string $merk): array => [
                 'merk' => $merk,
-                'machines' => $machines->map(fn (Machine $machine): array => $machine->only(['id', 'name', 'type', 'serial_number']))->values()->all(),
+                'machines' => $machines->map(fn (Machine $machine): array => [
+                    'id' => $machine->id,
+                    'name' => $machine->name,
+                    'type' => $machine->type,
+                    'serial_number' => $machine->serial_number,
+                ])->values()->all(),
             ])
             ->values()
             ->all();

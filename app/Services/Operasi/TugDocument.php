@@ -35,9 +35,20 @@ abstract class TugDocument
     /**
      * The amount of a column on a day, from the month's sheet.
      *
-     * @return array{readings: callable(string, int): float, has_sheet: bool}
+     * @return array{readings: callable(string, int): float, has_sheet: bool, from_opname?: bool, note?: string|null}
      */
     abstract protected function source(Unit $unit, Machine $machine, int $month, int $year): array;
+
+    /**
+     * Optional unit-level synthetic TUG documents (e.g. Operator Opname
+     * Pelumas recorded per unit rather than per machine).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function sharedDocuments(Unit $unit, int $month, int $year): array
+    {
+        return [];
+    }
 
     /**
      * @return array{
@@ -51,6 +62,8 @@ abstract class TugDocument
      *     totals: array<string, float>,
      *     grand_total: float,
      *     has_sheet: bool,
+     *     from_opname: bool,
+     *     note: string|null,
      *     signatories: array{manager: string|null, tl_operasi: string|null, tl_operasi_jabatan: string}
      * }
      */
@@ -92,6 +105,8 @@ abstract class TugDocument
             'totals' => $totals,
             'grand_total' => round(array_sum($totals), 2),
             'has_sheet' => $source['has_sheet'],
+            'from_opname' => (bool) ($source['from_opname'] ?? false),
+            'note' => $source['note'] ?? null,
             'signatories' => [
                 'manager' => $unit->manager()?->name,
                 'tl_operasi' => app(ReportSignatories::class)->holder($unit, EmployeePosition::TeamLeaderOperasi)?->name,

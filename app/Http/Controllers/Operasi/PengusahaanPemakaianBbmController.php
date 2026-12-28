@@ -157,7 +157,9 @@ class PengusahaanPemakaianBbmController extends Controller
                     $columns = array_values(array_filter($columns, fn (array $fuel): bool => $fuel['code'] === $request->query('fuel')));
                 }
                 $record = $this->record($induk, $month, $year);
-                $readings = $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+                $readings = $request->attributes->getBoolean('embedded_in_report')
+                    ? $this->sheet->effectiveReadings($induk, $month, $year, $columns)['readings']
+                    : $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
 
                 return ['columns' => $columns, 'record' => $record, 'readings' => $readings];
             },

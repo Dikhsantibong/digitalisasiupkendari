@@ -9,7 +9,7 @@ export default function TaraKalorIndex(props: MesinHarianPageProps) {
             config={{
                 title: 'kWh / kCal (Tara Kalor)',
                 description:
-                    'Tara kalor (kCal/kWh) per mesin per hari, diisi manual. Total per hari dan JMH per mesin adalah rata-rata nilai yang terisi',
+                    'Tara kalor (kCal/kWh) per mesin per hari, dihitung otomatis dari pemakaian BBM (termasuk Opname BBM) × nilai kalor ÷ kWh produksi (termasuk Opname kWh) dan dapat dikoreksi manual. Total per hari dan JMH per mesin adalah rata-rata nilai yang terisi',
                 mode: 'average',
                 satuan: 'kCal/kWh',
                 routes: {

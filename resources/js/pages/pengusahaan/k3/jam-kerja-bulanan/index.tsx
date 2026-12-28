@@ -559,49 +559,9 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
                     dirty={dirty}
-                />
-
-                {/* Filter and Synchronization Bar */}
-                <Card className="no-print p-3">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <OperasiSelect
-                                label="Unit Layanan (UL)"
-                                value={String(filters.unit_id)}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('unit_id', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Bulan"
-                                value={String(filters.month)}
-                                options={OPERASI_MONTHS.map((label, idx) => ({
-                                    value: String(idx + 1),
-                                    label,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('month', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Tahun"
-                                value={String(filters.year)}
-                                options={options.years.map((y) => ({
-                                    value: String(y),
-                                    label: String(y),
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('year', val)
-                                }
-                            />
-                        </div>
+                    actions={
                         <ExportActions
+                            inline
                             pdfUrl={
                                 k3PengusahaanPdf('jam-kerja-bulanan', {
                                     query: {
@@ -616,6 +576,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                         >
                             {dirty && (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={resetChanges}
                                     disabled={saving}
@@ -627,6 +588,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                             )}
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={handleSubmit}
                                     disabled={saving}
                                     className="gap-1.5"
@@ -636,89 +598,119 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 </Button>
                             )}
                         </ExportActions>
+                    }
+                />
 
-                        <div className="flex w-full flex-wrap items-center gap-2">
-                            {has_detail_record ? (
-                                <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
-                                    <Info className="size-4 shrink-0" />
-                                    <span>
-                                        Terkoneksi dengan data detail{' '}
-                                        <strong>FMZ-08.4.4.10</strong>
-                                    </span>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 gap-1 px-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100"
-                                        onClick={() => {
-                                            router.get(
-                                                k3PengusahaanJamKerja.index()
-                                                    .url,
-                                                {
-                                                    unit_id: filters.unit_id,
-                                                    month: filters.month,
-                                                    year: filters.year,
-                                                },
-                                            );
-                                        }}
-                                    >
-                                        Buka Detail{' '}
-                                        <ExternalLink className="size-3" />
-                                    </Button>
-                                </div>
-                            ) : (
-                                <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
-                                    <Info className="size-4 shrink-0" />
-                                    <span>
-                                        Belum ada lembar detail FMZ-08.4.4.10
-                                        bulan ini.
-                                    </span>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 gap-1 px-1.5 text-xs font-semibold text-amber-700 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100"
-                                        onClick={() => {
-                                            router.get(
-                                                k3PengusahaanJamKerja.index()
-                                                    .url,
-                                                {
-                                                    unit_id: filters.unit_id,
-                                                    month: filters.month,
-                                                    year: filters.year,
-                                                },
-                                            );
-                                        }}
-                                    >
-                                        Isi FMZ-08.4.4.10{' '}
-                                        <ExternalLink className="size-3" />
-                                    </Button>
-                                </div>
-                            )}
+                {/* Filter and Synchronization Bar */}
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                    <OperasiSelect
+                        label="Unit Layanan (UL)"
+                        value={String(filters.unit_id)}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
+                        onChange={(val) => handleFilterChange('unit_id', val)}
+                    />
 
-                            {komulatif_lalu_suggested !== null &&
-                                form.jam_kerja_komulatif_bulan_lalu !==
-                                    komulatif_lalu_suggested &&
-                                can_write && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                            updateField(
-                                                'jam_kerja_komulatif_bulan_lalu',
-                                                komulatif_lalu_suggested,
-                                            )
-                                        }
-                                        className="gap-1.5 text-xs text-blue-600 hover:text-blue-700"
-                                        title="Gunakan nilai jam kerja kumulatif bulan lalu dari arsip sistem"
-                                    >
-                                        <RefreshCw className="size-3.5" />
-                                        Gunakan Kumulatif Bulan Lalu (
-                                        {formatNumber(komulatif_lalu_suggested)}
+                    <OperasiSelect
+                        label="Bulan"
+                        value={String(filters.month)}
+                        options={OPERASI_MONTHS.map((label, idx) => ({
+                            value: String(idx + 1),
+                            label,
+                        }))}
+                        onChange={(val) => handleFilterChange('month', val)}
+                    />
+
+                    <OperasiSelect
+                        label="Tahun"
+                        value={String(filters.year)}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
+                        onChange={(val) => handleFilterChange('year', val)}
+                    />
+
+                    <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2.5">
+                        {has_detail_record ? (
+                            <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
+                                <Info className="size-4 shrink-0" />
+                                <span>
+                                    Terkoneksi dengan data detail{' '}
+                                    <strong>FMZ-08.4.4.10</strong>
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 gap-1 px-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100"
+                                    onClick={() => {
+                                        router.get(
+                                            k3PengusahaanJamKerja.index().url,
+                                            {
+                                                unit_id: filters.unit_id,
+                                                month: filters.month,
+                                                year: filters.year,
+                                            },
+                                        );
+                                    }}
+                                >
+                                    Buka Detail{' '}
+                                    <ExternalLink className="size-3" />
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+                                <Info className="size-4 shrink-0" />
+                                <span>
+                                    Belum ada lembar detail FMZ-08.4.4.10 bulan
+                                    ini.
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 gap-1 px-1.5 text-xs font-semibold text-amber-700 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100"
+                                    onClick={() => {
+                                        router.get(
+                                            k3PengusahaanJamKerja.index().url,
+                                            {
+                                                unit_id: filters.unit_id,
+                                                month: filters.month,
+                                                year: filters.year,
+                                            },
+                                        );
+                                    }}
+                                >
+                                    Isi FMZ-08.4.4.10{' '}
+                                    <ExternalLink className="size-3" />
+                                </Button>
+                            </div>
+                        )}
+
+                        {komulatif_lalu_suggested !== null &&
+                            form.jam_kerja_komulatif_bulan_lalu !==
+                                komulatif_lalu_suggested &&
+                            can_write && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        updateField(
+                                            'jam_kerja_komulatif_bulan_lalu',
+                                            komulatif_lalu_suggested,
                                         )
-                                    </Button>
-                                )}
-                        </div>
+                                    }
+                                    className="gap-1.5 text-xs"
+                                    title="Gunakan nilai jam kerja kumulatif bulan lalu dari arsip sistem"
+                                >
+                                    <RefreshCw className="size-3.5" />
+                                    Gunakan Kumulatif Bulan Lalu (
+                                    {formatNumber(komulatif_lalu_suggested)})
+                                </Button>
+                            )}
                     </div>
-                </Card>
+                </div>
 
                 {/* KPI Summary Tiles */}
                 <div className="no-print grid grid-cols-2 gap-3 lg:grid-cols-4">

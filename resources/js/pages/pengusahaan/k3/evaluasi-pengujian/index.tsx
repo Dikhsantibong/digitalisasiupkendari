@@ -632,10 +632,60 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                     unit={unit.name}
                     period={`Tahun ${filters.year}`}
                     dirty={dirty}
+                    actions={
+                        <ExportActions
+                            inline
+                            pdfUrl={
+                                k3PengusahaanPdf('evaluasi-pengujian', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Formulir Evaluasi Hasil Pengujian Peralatan"
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={resetChanges}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={addRow}
+                                        className="gap-1.5"
+                                    >
+                                        <Plus className="size-4" />
+                                        Tambah Baris
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={save}
+                                        disabled={saving || !dirty}
+                                        className="gap-1.5"
+                                    >
+                                        <Save className="size-4" />
+                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </>
+                            )}
+                        </ExportActions>
+                    }
                 />
 
                 {/* Filters */}
-                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
                         label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
@@ -658,50 +708,6 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                             label: String(y),
                         }))}
                     />
-                    <ExportActions
-                        pdfUrl={
-                            k3PengusahaanPdf('evaluasi-pengujian', {
-                                query: {
-                                    unit_id: filters.unit_id,
-                                    year: filters.year,
-                                },
-                            }).url
-                        }
-                        name="Formulir Evaluasi Hasil Pengujian Peralatan"
-                        dirty={dirty}
-                    >
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-muted-foreground"
-                            >
-                                <RotateCcw className="size-4" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={addRow}
-                                    className="gap-1.5"
-                                >
-                                    <Plus className="size-4" />
-                                    Tambah Baris
-                                </Button>
-                                <Button
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                    </ExportActions>
                 </div>
 
                 {/* KPI Summary Tiles */}

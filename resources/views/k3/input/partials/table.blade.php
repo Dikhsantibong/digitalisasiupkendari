@@ -12,7 +12,7 @@
 @if($showMeta && ! empty($table['meta']))
     <table class="k3x-meta">
         @foreach($table['meta'] as [$label, $value])
-            <tr><td class="k3x-meta-label">{{ $label }}</td><td>: {{ $value }}</td></tr>
+            <tr><td class="k3x-meta-label">{{ $label }}</td><td>: {{ \App\Support\PdfText::normalize((string) $value) }}</td></tr>
         @endforeach
     </table>
 @endif
@@ -27,16 +27,16 @@
     <tbody>
         @forelse($table['rows'] as $row)
             @if($row['kind'] === 'group')
-                <tr class="k3x-group"><td colspan="{{ $columnCount }}">{{ $row['cells'][0] ?? '' }}</td></tr>
+                <tr class="k3x-group"><td colspan="{{ $columnCount }}">{{ \App\Support\PdfText::normalize((string) ($row['cells'][0] ?? '')) }}</td></tr>
             @else
                 <tr class="{{ $row['kind'] === 'total' ? 'k3x-total' : '' }}">
                     @foreach($row['cells'] as $index => $cell)
                         @php $align = $table['columns'][$index]['align'] ?? 'l'; @endphp
                         <td class="k3x-{{ $align }} {{ in_array($cell, ['R', 'Rl'], true) ? 'k3x-mark-'.strtolower($cell) : '' }}">
                             @if(is_array($cell))
-                                <img src="{{ $cell['image'] }}" alt="{{ $cell['text'] }}" class="k3x-photo">
+                                <img src="{{ $cell['image'] }}" alt="{{ \App\Support\PdfText::normalize((string) $cell['text']) }}" class="k3x-photo">
                             @else
-                                {{ $cell }}
+                                {{ \App\Support\PdfText::normalize((string) $cell) }}
                             @endif
                         </td>
                     @endforeach

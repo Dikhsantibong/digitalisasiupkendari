@@ -63,7 +63,7 @@
             </tr>
             <tr>
                 <td class="k">ALAMAT / MESIN</td>
-                <td colspan="2">{{ strtoupper($unit->name) }} Ms. {{ $doc['machine']['name'] }}{{ $doc['machine']['serial_number'] ? ' S/N '.$doc['machine']['serial_number'] : '' }}</td>
+                <td colspan="2">@if (($doc['machine']['id'] ?? null) === \App\Services\Operasi\PelumasOpname::ALL_MACHINES){{ strtoupper($doc['machine']['unit_name'] ?? $unit->name) }} — {{ $doc['machine']['name'] }}@else{{ strtoupper($unit->name) }} Ms. {{ $doc['machine']['name'] }}{{ $doc['machine']['serial_number'] ? ' S/N '.$doc['machine']['serial_number'] : '' }}@endif</td>
             </tr>
             <tr>
                 <td class="k">COST CENTER</td>
@@ -167,6 +167,9 @@
                 <td class="name">{{ $doc['signatories']['tl_operasi'] ? strtoupper($doc['signatories']['tl_operasi']) : '( ................................ )' }}</td>
             </tr>
         </table>
+        @if (filled($doc['note'] ?? null))
+            <div style="margin-top: 4px; font-size: 7.5px; font-style: italic; color: #333;">Catatan: {{ $doc['note'] }}</div>
+        @endif
     </div>
 @endforeach
 </body>

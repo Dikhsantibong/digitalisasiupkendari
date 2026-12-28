@@ -36,7 +36,7 @@ export function InputPageHeader({
     /** Unsaved changes; goes before the `saved` mark. */
     dirty?: boolean;
     hint?: ReactNode;
-    /** Buttons `size="sm"`. Akses 2 pages keep theirs in the filter card (ExportActions). */
+    /** Buttons `size="sm"`. */
     actions?: ReactNode;
 }) {
     return (

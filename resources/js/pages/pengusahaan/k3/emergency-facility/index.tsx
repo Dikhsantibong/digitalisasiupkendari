@@ -1,5 +1,12 @@
 import { Head, router } from '@inertiajs/react';
-import { Copy, Plus, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
+import {
+    ClipboardList,
+    Copy,
+    Plus,
+    RotateCcw,
+    Save,
+    Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
 import { InputPageHeader } from '@/components/input-page-header';
@@ -18,7 +25,6 @@ import {
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
@@ -414,7 +420,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                                 onClick={loadSampleRows}
                                                 className="gap-1.5"
                                             >
-                                                <Sparkles className="size-3.5 text-amber-500" />
+                                                <ClipboardList className="size-3.5" />
                                                 Muat Contoh Data
                                             </Button>
                                         </K3MobileActionRow>
@@ -638,49 +644,9 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                     period={`${filters.periode} · ${monthName} ${filters.year}`}
                     saved={has_saved}
                     dirty={dirty}
-                />
-
-                {/* Filter & Period Tabs */}
-                <Card className="no-print p-3">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <OperasiSelect
-                                label="Unit Layanan (UL)"
-                                value={String(filters.unit_id)}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('unit_id', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Bulan"
-                                value={String(filters.month)}
-                                options={OPERASI_MONTHS.map((label, idx) => ({
-                                    value: String(idx + 1),
-                                    label,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('month', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Tahun"
-                                value={String(filters.year)}
-                                options={options.years.map((y) => ({
-                                    value: String(y),
-                                    label: String(y),
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('year', val)
-                                }
-                            />
-                        </div>
+                    actions={
                         <ExportActions
+                            inline
                             pdfUrl={
                                 k3PengusahaanPdf('emergency-facility', {
                                     query: {
@@ -694,29 +660,16 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                             name="Pemeriksaan Emergency Facility"
                             dirty={dirty}
                         >
-                            {can_write &&
-                                props.sample_rows &&
-                                props.sample_rows.length > 0 && (
-                                    <Button
-                                        variant="outline"
-                                        onClick={loadSampleRows}
-                                        disabled={saving}
-                                        className="gap-1.5 text-amber-700 hover:text-amber-800 dark:text-amber-400"
-                                        title="Muat contoh data pemeriksaan sesuai dokumen fisik resmi SMT-FM-AK3"
-                                    >
-                                        <Sparkles className="size-4 text-amber-500" />
-                                        Muat Contoh Dokumen
-                                    </Button>
-                                )}
                             {can_write && (
                                 <ProjectPullButton
-                                    size="default"
+                                    size="sm"
                                     onPull={applyPull}
                                     dirty={dirty || has_saved}
                                 />
                             )}
                             {dirty && (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={resetChanges}
                                     disabled={saving}
@@ -728,6 +681,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                             )}
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={handleSubmit}
                                     disabled={saving}
                                     className="gap-1.5"
@@ -737,13 +691,50 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 </Button>
                             )}
                         </ExportActions>
+                    }
+                />
+
+                {/* Filter & Period Tabs */}
+                <div className="no-print flex flex-col gap-3 rounded-md border border-border bg-card p-3">
+                    <div className="flex flex-wrap items-end gap-3">
+                        <OperasiSelect
+                            label="Unit Layanan (UL)"
+                            value={String(filters.unit_id)}
+                            options={options.units.map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                            onChange={(val) =>
+                                handleFilterChange('unit_id', val)
+                            }
+                        />
+
+                        <OperasiSelect
+                            label="Bulan"
+                            value={String(filters.month)}
+                            options={OPERASI_MONTHS.map((label, idx) => ({
+                                value: String(idx + 1),
+                                label,
+                            }))}
+                            onChange={(val) => handleFilterChange('month', val)}
+                        />
+
+                        <OperasiSelect
+                            label="Tahun"
+                            value={String(filters.year)}
+                            options={options.years.map((y) => ({
+                                value: String(y),
+                                label: String(y),
+                            }))}
+                            onChange={(val) => handleFilterChange('year', val)}
+                        />
 
                         {/* Periode Tab Buttons */}
-                        <div className="flex w-full flex-col gap-1.5">
-                            <span className="text-xs font-semibold text-muted-foreground">
-                                Pilih Periode Inspeksi:
+                        <div className="flex flex-col gap-1">
+                            <span className="text-xs font-medium text-muted-foreground">
+                                Periode
                             </span>
-                            <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
+                            <div className="inline-flex h-9 items-center rounded-md border border-border bg-muted/40 p-0.5">
                                 {options.periods.map((p) => {
                                     const active = filters.periode === p;
 
@@ -754,7 +745,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             onClick={() =>
                                                 handleFilterChange('periode', p)
                                             }
-                                            className={`rounded-md px-3 py-1 text-xs font-semibold transition-all ${
+                                            className={`rounded-sm px-2.5 py-1 text-xs font-semibold transition-all ${
                                                 active
                                                     ? 'bg-primary text-primary-foreground shadow-xs'
                                                     : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
@@ -766,13 +757,30 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 })}
                             </div>
                         </div>
+
+                        {can_write &&
+                            props.sample_rows &&
+                            props.sample_rows.length > 0 && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={loadSampleRows}
+                                    disabled={saving}
+                                    className="gap-1.5 sm:ml-auto"
+                                    title="Muat contoh data pemeriksaan sesuai dokumen fisik resmi SMT-FM-AK3"
+                                >
+                                    <ClipboardList className="size-4" />
+                                    Muat Contoh Dokumen
+                                </Button>
+                            )}
                     </div>
 
                     {/* Copy Data Options */}
                     {can_write &&
                         (copy_sources.current_month.length > 0 ||
                             copy_sources.prev_month.length > 0) && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs">
+                            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5 text-xs">
                                 <span className="flex items-center gap-1 font-medium text-muted-foreground">
                                     <Copy className="size-3.5 text-primary" />
                                     Salin data ke{' '}
@@ -802,7 +810,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 ))}
                             </div>
                         )}
-                </Card>
+                </div>
 
                 {/* Printable container (A4 Landscape) */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card p-4 shadow-xs">

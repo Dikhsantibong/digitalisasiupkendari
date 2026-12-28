@@ -72,6 +72,7 @@ class PengusahaanMesinHarianController extends Controller
             'readings' => $readings,
             'from_logsheet' => $jenis === MesinHarianJenis::BebanTinggi,
             'from_start_stop' => $jenis === MesinHarianJenis::KaliGangguan,
+            'from_tara_kalor' => $jenis === MesinHarianJenis::TaraKalor,
             'daya_mampu' => $dayaMampu,
             'star_stop' => $starStop === null ? null : (object) $starStop['counts'],
             'star_stop_notes' => $starStop['notes'] ?? [],
@@ -121,7 +122,7 @@ class PengusahaanMesinHarianController extends Controller
         );
 
         $ids = array_column($machines, 'id');
-        $automatic = in_array($jenis, [MesinHarianJenis::BebanTinggi, MesinHarianJenis::KaliGangguan], true);
+        $automatic = in_array($jenis, [MesinHarianJenis::BebanTinggi, MesinHarianJenis::KaliGangguan, MesinHarianJenis::TaraKalor], true);
         $hasPostedReadings = $request->exists('readings');
 
         if ($automatic && ! $hasPostedReadings) {

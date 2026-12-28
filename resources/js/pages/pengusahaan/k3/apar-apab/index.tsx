@@ -602,18 +602,18 @@ export default function PengusahaanAparApabPage({
 
     const tools = (
         <>
-            <ProjectPullButton onPull={applyPull} dirty={dirty || has_saved} />
             <div className="flex items-center gap-2">
                 <Input
                     type="date"
                     value={dmyToIso(bulkDate)}
                     onChange={(e) => setBulkDate(isoToDmy(e.target.value))}
                     aria-label="Tanggal periksa untuk semua baris"
-                    className="w-40"
+                    className="h-8 w-40"
                 />
                 <Button
                     type="button"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                     onClick={() => setAll({ tgl_periksa: bulkDate })}
                     title="Terapkan tanggal ini ke seluruh baris"
                 >
@@ -622,6 +622,7 @@ export default function PengusahaanAparApabPage({
             </div>
             <Button
                 type="button"
+                size="sm"
                 variant="outline"
                 onClick={() =>
                     setAll({
@@ -631,7 +632,7 @@ export default function PengusahaanAparApabPage({
                         kondisi_pin_segel: 'baik',
                     })
                 }
-                className="gap-1.5 text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                className="gap-1.5"
             >
                 <CheckCircle2 className="size-4" />
                 Setel Semua Baik & OK
@@ -695,6 +696,12 @@ export default function PengusahaanAparApabPage({
                           ]
                         : []),
                 ]}
+                headerActions={
+                    <ProjectPullButton
+                        onPull={applyPull}
+                        dirty={dirty || has_saved}
+                    />
+                }
                 tools={tools}
                 table={table}
                 mobile={mobile}

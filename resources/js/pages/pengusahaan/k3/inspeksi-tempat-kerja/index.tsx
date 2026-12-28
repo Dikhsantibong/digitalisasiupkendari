@@ -1,12 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    Building2,
     CheckCircle2,
+    ClipboardList,
     RotateCcw,
     Save,
-    Sparkles,
     Trash2,
-    XCircle,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -27,7 +25,6 @@ import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -385,7 +382,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                     onClick={loadSampleItems}
                                     className="gap-1.5"
                                 >
-                                    <Sparkles className="size-3.5 text-amber-500" />
+                                    <ClipboardList className="size-3.5" />
                                     Muat Contoh
                                 </Button>
                             )}
@@ -632,136 +629,109 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
+                actions={
+                    <ExportActions
+                        inline
+                        pdfUrl={
+                            k3PengusahaanPdf('inspeksi-tempat-kerja', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Inspeksi Tempat Kerja"
+                        dirty={dirty}
+                    >
+                        {can_write && (
+                            <ProjectPullButton
+                                size="sm"
+                                onPull={applyPull}
+                                dirty={dirty || has_saved}
+                            />
+                        )}
+                        {can_write && (
+                            <Button
+                                size="sm"
+                                onClick={handleSave}
+                                disabled={saving}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                {saving ? 'Menyimpan...' : 'Simpan'}
+                            </Button>
+                        )}
+                    </ExportActions>
+                }
             />
 
             {/* FILTER BAR */}
-            <Card className="no-print border border-border p-3 shadow-xs">
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <OperasiSelect
-                                label="Unit Layanan (UL)"
-                                value={String(filters.unit_id)}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('unit_id', Number(val))
-                                }
-                            />
-                            <OperasiSelect
-                                label="Bulan"
-                                value={String(filters.month)}
-                                options={OPERASI_MONTHS.map((label, idx) => ({
-                                    value: String(idx + 1),
-                                    label,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('month', Number(val))
-                                }
-                            />
-                            <OperasiSelect
-                                label="Tahun"
-                                value={String(filters.year)}
-                                options={options.years.map((y) => ({
-                                    value: String(y),
-                                    label: String(y),
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('year', Number(val))
-                                }
-                            />
-                        </div>
-                        <ExportActions
-                            pdfUrl={
-                                k3PengusahaanPdf('inspeksi-tempat-kerja', {
-                                    query: {
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                    },
-                                }).url
-                            }
-                            name="Inspeksi Tempat Kerja"
-                            dirty={dirty}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) =>
+                        handleFilterChange('unit_id', Number(val))
+                    }
+                />
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', Number(val))}
+                />
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', Number(val))}
+                />
+
+                {can_write && (
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAllStatus('Y')}
+                            className="gap-1.5"
                         >
-                            {can_write && (
-                                <ProjectPullButton
-                                    size="default"
-                                    onPull={applyPull}
-                                    dirty={dirty || has_saved}
-                                />
-                            )}
-                            {can_write && (
-                                <Button
-                                    onClick={handleSave}
-                                    disabled={saving}
-                                    className="gap-1.5 font-semibold"
-                                >
-                                    <Save className="size-4" />{' '}
-                                    {saving ? 'Menyimpan...' : 'Simpan'}
-                                </Button>
-                            )}
-                        </ExportActions>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Building2 className="size-3.5 text-muted-foreground" />
-                            <span>Total Item: {stats.total}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                            <span>Y (Sesuai): {stats.yCount}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400">
-                            <XCircle className="size-3.5 text-muted-foreground" />
-                            <span>N (Tidak Sesuai): {stats.nCount}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <RotateCcw className="size-3.5 text-muted-foreground" />
-                            <span>
-                                NA: {stats.naCount} / Belum Diisi:{' '}
-                                {stats.unsetCount}
-                            </span>
-                        </div>
-                    </div>
-
-                    {can_write && (
-                        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                            <CheckCircle2 className="size-4" />
+                            Setel Semua Ya (Y)
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAllStatus(null)}
+                            className="gap-1.5"
+                        >
+                            <RotateCcw className="size-4" />
+                            Reset Pilihan
+                        </Button>
+                        {sample_items.length > 0 && (
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => setAllStatus('Y')}
-                                className="gap-1.5 text-xs font-medium"
+                                onClick={loadSampleItems}
+                                className="gap-1.5"
                             >
-                                <Sparkles className="size-3.5 text-emerald-500" />{' '}
-                                Setel Semua Ya (Y)
+                                <ClipboardList className="size-4" />
+                                Muat Contoh Dokumen
                             </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setAllStatus(null)}
-                                className="gap-1.5 text-xs font-medium"
-                            >
-                                <RotateCcw className="size-3.5" /> Reset Pilihan
-                            </Button>
-                            {sample_items.length > 0 && (
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={loadSampleItems}
-                                    className="gap-1.5 text-xs font-medium"
-                                >
-                                    <Sparkles className="size-3.5 text-amber-500" />{' '}
-                                    Muat Contoh Dokumen
-                                </Button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </Card>
+                        )}
+                    </div>
+                )}
+            </div>
 
             {/* PRINT CONTAINER */}
             <div className="print-container rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs sm:p-6">

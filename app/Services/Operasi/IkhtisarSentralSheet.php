@@ -7,7 +7,6 @@ use App\Enums\MesinHarianJenis;
 use App\Models\FuelReceipt;
 use App\Models\LubricantReceipt;
 use App\Models\OperasiIkhtisarSentral;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
@@ -41,6 +40,7 @@ class IkhtisarSentralSheet
         private readonly MesinHarianSheet $mesin,
         private readonly UnitFuelTypes $fuels,
         private readonly PelumasOpname $opname,
+        private readonly PemakaianBbmSheet $bbm,
     ) {}
 
     /**
@@ -66,7 +66,7 @@ class IkhtisarSentralSheet
         $harian = collect($this->kwh->harian($unit, $month, $year))->keyBy('machine.id');
         $refs = array_map(fn (array $m): array => ['id' => $m['id']], $machines);
         $jamOperasi = $this->jam->summarize($this->jam->readings($unit, JamMesinJenis::Operasi, $month, $year, $refs), $refs)['totals_by_machine'];
-        $bbm = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
+        $bbm = $this->bbm->effectiveReadings($unit, $month, $year)['readings'];
         $pelumas = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
         $sum = fn (mixed $days): float => round(array_sum(array_map('floatval', (array) $days)), 2);
         $codes = array_column($this->fuels($unit), 'code');

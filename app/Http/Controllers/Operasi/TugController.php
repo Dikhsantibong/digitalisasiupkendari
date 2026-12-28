@@ -159,7 +159,21 @@ abstract class TugController extends Controller
 
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
         if ($request->attributes->getBoolean('embedded_in_report')) {
-            $documents = $machines->values()->map(fn (Machine $machine, int $index): array => $this->document()->forReport($documents[$index], $machine))->all();
+            $machineList = $machines->values();
+            $documents = $machineList->map(fn (Machine $machine, int $index): array => $this->document()->forReport($documents[$index], $machine))->all();
+            if ($request->boolean('all')) {
+                $shared = UlReportScope::run($induk, fn (): array => $this->document()->sharedDocuments($induk, $month, $year));
+                if ($shared !== []) {
+                    $coveredUnits = array_unique(array_map(fn (array $doc): int => (int) ($doc['machine']['unit_id'] ?? 0), $shared));
+                    $kept = [];
+                    foreach ($documents as $index => $doc) {
+                        if ($doc['grand_total'] > 0 || ! in_array((int) $machineList[$index]->unit_id, $coveredUnits, true)) {
+                            $kept[] = $doc;
+                        }
+                    }
+                    $documents = [...$shared, ...$kept];
+                }
+            }
         } else {
             $qr = app(SignatureQrService::class);
             $docKey = $this->document()->jenis() === TugJenis::Bbm ? 'tugbbm' : 'tugpelumas';

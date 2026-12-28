@@ -50,7 +50,7 @@ class FjkSheet
         return array_map(fn (array $machine): array => [
             'id' => $machine['id'],
             'name' => $machine['name'],
-            'merk' => $merk->get($machine['id']),
+            'merk' => Machine::resolveMerk($merk->get($machine['id']), $machine['name']),
             'type' => $machine['type'],
         ], $this->jam->machines($unit));
     }

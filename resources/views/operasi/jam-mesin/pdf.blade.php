@@ -34,6 +34,16 @@
     @php
         $isLast = $loop->last;
         $count = max(1, count($machines));
+        $merkRuns = [];
+        foreach ($machines as $machine) {
+            $label = strtoupper(\App\Models\Machine::resolveMerk($machine['merk'] ?? null, (string) ($machine['name'] ?? ''))) ?: 'MESIN';
+            $lastIdx = count($merkRuns) - 1;
+            if ($lastIdx >= 0 && $merkRuns[$lastIdx]['merk'] === $label) {
+                $merkRuns[$lastIdx]['span']++;
+            } else {
+                $merkRuns[] = ['merk' => $label, 'span' => 1];
+            }
+        }
     @endphp
     <div class="title"@if (! $loop->first) style="page-break-before: always;"@endif>{{ $title }}<br>BULAN {{ strtoupper($period_label) }}</div>
     <div class="unit">{{ strtoupper($unit->name) }}@include('operasi.partials.lanjutan-mesin', ['parts' => $parts, 'part' => $machines])</div>
@@ -42,7 +52,11 @@
         <thead>
             <tr>
                 <th class="k">MESIN</th>
-                <th colspan="{{ $count }}">M A K</th>
+                @forelse ($merkRuns as $run)
+                    <th colspan="{{ $run['span'] }}">{{ $run['merk'] }}</th>
+                @empty
+                    <th>-</th>
+                @endforelse
                 @if ($isLast)
                     <th rowspan="5" class="sum" style="width: 13%;">TOTAL</th>
                 @endif

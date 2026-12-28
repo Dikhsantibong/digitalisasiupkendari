@@ -33,6 +33,7 @@ use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
 use App\Support\Indonesian;
 use App\Support\K3FormulirRegistry;
+use App\Support\PdfText;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -807,15 +808,15 @@ class K3ReportBuilder
         $uploaded = K3Attachment::query()
             ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->orderBy('id')->get()
             ->map(fn (K3Attachment $a): array => [
-                'title' => $a->title,
-                'category' => $a->category,
+                'title' => PdfText::normalize($a->title),
+                'category' => $a->category !== null ? PdfText::normalize($a->category) : null,
                 'url' => Storage::disk('public')->url($a->file_path),
             ]);
 
         $evidence = collect(app(K3EvidencePhotos::class)->forPeriod($unitId, $month, $year))
             ->map(fn (array $photo): array => [
-                'title' => $photo['title'],
-                'category' => $photo['category'],
+                'title' => PdfText::normalize($photo['title']),
+                'category' => $photo['category'] !== null ? PdfText::normalize($photo['category']) : null,
                 'url' => $photo['path'] !== null ? Storage::disk('public')->url($photo['path']) : $photo['url'],
             ]);
 

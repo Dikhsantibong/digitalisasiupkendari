@@ -10,6 +10,8 @@ use App\Models\EquipmentCertificate;
 use App\Models\FireExtinguisher;
 use App\Models\K3ActivityPlan;
 use App\Models\K3ActivityType;
+use App\Models\K3CctvList;
+use App\Models\K3FireAlarmInspection;
 use App\Models\K3PengusahaanAparApab;
 use App\Models\K3PengusahaanBukuTamu;
 use App\Models\K3PengusahaanFireAlarm;
@@ -24,6 +26,7 @@ use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\K3\K3PengusahaanReport;
 use App\Services\Reports\UlReportScope;
+use App\Support\PdfText;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -204,6 +207,132 @@ class K3PengusahaanSheetSourceTest extends TestCase
             $this->assertStringContainsString('Yang tercetak adalah data terakhir, Juni 2026.', $output);
         }
         $this->assertSame(0, $writes);
+    }
+
+    public function test_buku_tamu_prints_default_template_when_unsaved_and_saved_rows_across_ul(): void
+    {
+        $unsaved = $this->sheet('buku-tamu');
+
+        $this->assertTrue($unsaved['filled']);
+        $this->assertSame('Belum diperiksa', $unsaved['status']);
+        $this->assertSame('SMT-FM-AK3-06.04', $unsaved['document']['No. Dokumen']);
+        $this->assertCount(3, $unsaved['rows']);
+        $this->assertSame(['-', '-', '-', '-', '-'], array_column(array_slice($unsaved['rows'][0], 2, 5), 't'));
+        $this->assertStringNotContainsString('JUMLAH', json_encode($unsaved['rows'], JSON_THROW_ON_ERROR));
+
+        $saved = K3PengusahaanBukuTamu::factory()->create(['unit_id' => $this->sibling->id, 'year' => 2026, 'month' => 8]);
+        $saved->items()->create([
+            'no_urut' => 1,
+            'tanggal' => '2026-08-12',
+            'jumlah_kehadiran_tamu' => 5,
+            'tamu_pln' => 2,
+            'instansi' => 1,
+            'kontraktor' => 2,
+            'lainnya' => 0,
+            'keterangan' => 'Kunjungan Tim UL',
+            'sort_order' => 0,
+        ]);
+
+        $filled = $this->sheet('buku-tamu');
+
+        $this->assertTrue($filled['filled']);
+        $this->assertSame('Terisi', $filled['status']);
+        $this->assertNull($filled['source']);
+        $this->assertCount(2, $filled['rows']);
+        $this->assertSame('Kunjungan Tim UL', $filled['rows'][0][7]['t']);
+        $this->assertSame('JUMLAH', $filled['rows'][1][0]['t']);
+        $this->assertSame('5', $filled['rows'][1][1]['t']);
+    }
+
+    public function test_cctv_styled_unicode_is_normalized_for_pdf_without_mutating_source(): void
+    {
+        $rawLocation = '𝗪𝗮𝗹𝗸𝘄𝗮𝘆 𝗠𝗲𝘀𝗶𝗻 1 / 𝐀𝐫𝐞𝐚 𝐁𝐁𝐌 2 / ＣＣＴＶ';
+        $cctv = K3CctvList::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'tanggal' => '2026-08-07',
+            'no_cctv' => '01',
+            'titik_lokasi' => $rawLocation,
+            'status' => 'ON',
+            'keterangan' => '𝗢𝗞',
+            'sort_order' => 0,
+        ]);
+
+        $sheet = $this->sheet('laporan-cctv');
+
+        $this->assertSame('01 — Walkway Mesin 1 / Area BBM 2 / CCTV', $sheet['rows'][0][2]['t']);
+        $this->assertSame('OK', $sheet['rows'][0][5]['t']);
+
+        $sectionHtml = view('k3.laporan.partials.pengusahaan-section', [
+            'section' => $sheet,
+            'unit' => ['name' => 'PLTD Uji'],
+            'period' => ['label' => 'Agustus 2026'],
+        ])->render();
+        $this->assertStringContainsString('01 — Walkway Mesin 1 / Area BBM 2 / CCTV', $sectionHtml);
+        $this->assertStringNotContainsString('𝗪𝗮𝗹𝗸𝘄𝗮𝘆', $sectionHtml);
+
+        $tableHtml = view('k3.input.partials.table', [
+            'table' => [
+                'meta' => [['Lokasi', $rawLocation]],
+                'columns' => [['label' => 'Lokasi', 'align' => 'l', 'width' => 30]],
+                'dense' => false,
+                'rows' => [
+                    ['kind' => 'group', 'cells' => ['𝗚𝗿𝗼𝘂𝗽 ＣＣＴＶ']],
+                    ['kind' => 'row', 'cells' => [$rawLocation]],
+                ],
+            ],
+        ])->render();
+        $this->assertStringContainsString('Walkway Mesin 1 / Area BBM 2 / CCTV', $tableHtml);
+        $this->assertStringContainsString('Group CCTV', $tableHtml);
+        $this->assertStringNotContainsString('𝗪𝗮𝗹𝗸𝘄𝗮𝘆', $tableHtml);
+
+        // Source database record must stay untouched.
+        $this->assertSame($rawLocation, $cctv->fresh()->titik_lokasi);
+    }
+
+    public function test_laporan_project_k3_normalizes_styled_unicode_in_tables_and_photo_captions(): void
+    {
+        $rawCctv = '𝗪𝗮𝗹𝗸𝘄𝗮𝘆 𝗠𝗲𝘀𝗶𝗻 1';
+        $rawAlarm = '𝗣𝗮𝗻𝗲𝗹 𝗙𝗶𝗿𝗲 𝗔𝗹𝗮𝗿𝗺 1';
+
+        $cctv = K3CctvList::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'tanggal' => '2026-08-07',
+            'no_cctv' => '03',
+            'titik_lokasi' => $rawCctv,
+            'status' => 'ON',
+            'photo_path' => 'k3/cctv/test-03.jpg',
+            'sort_order' => 0,
+        ]);
+        $alarm = K3FireAlarmInspection::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'tanggal_periksa' => '2026-08-07',
+            'lokasi' => $rawAlarm,
+            'kondisi' => 'Baik',
+            'panel_indikator' => 'Normal',
+            'photo_path' => 'k3/fire-alarm/test-1.jpg',
+            'sort_order' => 0,
+        ]);
+
+        $this->assertSame('Walkway Mesin 1 ✓ — – ° ² ³ <b>OK</b>', PdfText::normalize('𝗪𝗮𝗹𝗸𝘄𝗮𝘆 𝗠𝗲𝘀𝗶𝗻 1 ✓ — – ° ² ³ <b>OK</b>'));
+        $this->assertSame('Plain ASCII', PdfText::normalize('Plain ASCII'));
+
+        $builder = app(K3DocumentBuilder::class);
+        $html = $builder->bodyHtml($builder->build($this->unit, 8, 2026));
+
+        $this->assertStringContainsString('Walkway Mesin 1', $html);
+        $this->assertStringContainsString('Panel Fire Alarm 1', $html);
+        $this->assertStringNotContainsString('𝗪𝗮𝗹𝗸𝘄𝗮𝘆', $html);
+        $this->assertStringNotContainsString('𝗣𝗮𝗻𝗲𝗹', $html);
+
+        // Source DB records must remain untouched.
+        $this->assertSame($rawCctv, $cctv->fresh()->titik_lokasi);
+        $this->assertSame($rawAlarm, $alarm->fresh()->lokasi);
     }
 
     /** @param  array<int, string>  $codes  day => attendance code */

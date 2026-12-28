@@ -28,7 +28,7 @@ class JamMesinSheet
     /**
      * The active machines of the unit, in the order of the sheet.
      *
-     * @return list<array{id: int, name: string, type: string|null, serial_number: string|null}>
+     * @return list<array{id: int, name: string, merk: string, type: string|null, serial_number: string|null}>
      */
     public function machines(Unit $unit): array
     {
@@ -36,10 +36,11 @@ class JamMesinSheet
             ->where('unit_id', $unit->id)
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'type', 'serial_number'])
+            ->get(['id', 'name', 'merk', 'type', 'serial_number'])
             ->map(fn (Machine $machine): array => [
                 'id' => $machine->id,
                 'name' => $machine->name,
+                'merk' => Machine::resolveMerk($machine->merk, $machine->name),
                 'type' => $machine->type,
                 'serial_number' => $machine->serial_number,
             ])

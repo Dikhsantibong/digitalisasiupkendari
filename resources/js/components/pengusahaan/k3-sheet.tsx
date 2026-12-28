@@ -16,7 +16,6 @@ import {
 import { PRINT_FORM_CONTROLS } from '@/components/pengusahaan/k3-cells';
 import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
@@ -60,7 +59,7 @@ export function K3Sheet({
     onCatatan,
     catatanLabel,
     catatanPlaceholder,
-    stats,
+    headerActions,
     tools,
     table,
     mobile,
@@ -90,7 +89,10 @@ export function K3Sheet({
     onCatatan: (value: string) => void;
     catatanLabel: string;
     catatanPlaceholder: string;
-    stats: SheetStat[];
+    /** Kept optional for backwards compatibility; no longer rendered in the desktop filter bar. */
+    stats?: SheetStat[];
+    /** Action buttons placed inside InputPageHeader actions (e.g. ProjectPullButton). */
+    headerActions?: ReactNode;
     /** Bulk tools (fill date, set all good …); shown to writers only. */
     tools?: ReactNode;
     /** The printable sheet table (desktop & print). */
@@ -148,22 +150,6 @@ export function K3Sheet({
         </>
     );
 
-    const statChips = (
-        <div className="flex flex-wrap items-center gap-2">
-            {stats.map((stat) => (
-                <span
-                    key={stat.label}
-                    className={cn(
-                        'rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground',
-                        stat.tone === 'bad' && 'text-red-700 dark:text-red-400',
-                    )}
-                >
-                    {stat.label}
-                </span>
-            ))}
-        </div>
-    );
-
     const metaFields: [keyof SheetMeta, string][] = [
         ['no_dokumen', 'No. Dokumen'],
         ['revisi', 'Revisi'],
@@ -198,8 +184,9 @@ export function K3Sheet({
                         onYearChange={(v) => onFilter('year', v)}
                     />
 
-                    {canWrite && tools && (
+                    {canWrite && (headerActions || tools) && (
                         <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+                            {headerActions}
                             {tools}
                         </div>
                     )}
@@ -289,14 +276,9 @@ export function K3Sheet({
                     period={`${monthName} ${filters.year}`}
                     saved={hasSaved}
                     dirty={dirty}
-                />
-
-                <Card className="no-print gap-0 p-3">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            {filterFields('w-44')}
-                        </div>
+                    actions={
                         <ExportActions
+                            inline
                             pdfUrl={
                                 k3PengusahaanPdf(page, {
                                     query: {
@@ -309,8 +291,10 @@ export function K3Sheet({
                             name={title}
                             dirty={dirty}
                         >
+                            {headerActions}
                             {dirty && (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={onReset}
                                     disabled={saving}
@@ -322,6 +306,7 @@ export function K3Sheet({
                             )}
                             {canWrite && (
                                 <Button
+                                    size="sm"
                                     onClick={onSave}
                                     disabled={saving}
                                     className="gap-1.5"
@@ -331,16 +316,17 @@ export function K3Sheet({
                                 </Button>
                             )}
                         </ExportActions>
-                        {canWrite && tools && (
-                            <div className="flex w-full flex-wrap items-center gap-2">
-                                {tools}
-                            </div>
-                        )}
-                    </div>
-                    <div className="mt-3 border-t border-border pt-3">
-                        {statChips}
-                    </div>
-                </Card>
+                    }
+                />
+
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                    {filterFields('w-44')}
+                    {canWrite && tools && (
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            {tools}
+                        </div>
+                    )}
+                </div>
 
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">
                     <K3Kop

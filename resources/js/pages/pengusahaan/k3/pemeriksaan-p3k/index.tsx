@@ -1,13 +1,11 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    BriefcaseMedical,
     CheckCheck,
     CheckCircle2,
     ChevronDown,
     Plus,
     RotateCcw,
     Save,
-    Sparkles,
     Trash2,
     X,
 } from 'lucide-react';
@@ -29,7 +27,6 @@ import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -771,45 +768,9 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
-            />
-
-            {/* Filter Card & Badges */}
-            <Card className="no-print p-3">
-                <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', val)
-                            }
-                        />
-
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) => handleFilterChange('month', val)}
-                        />
-
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) => handleFilterChange('year', val)}
-                        />
-                    </div>
+                actions={
                     <ExportActions
+                        inline
                         pdfUrl={
                             k3PengusahaanPdf('pemeriksaan-p3k', {
                                 query: {
@@ -824,14 +785,15 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                     >
                         {can_write && (
                             <ProjectPullButton
-                                size="default"
+                                size="sm"
                                 onPull={applyPull}
                                 dirty={dirty || has_saved}
                             />
                         )}
                         {dirty && can_write && (
                             <Button
-                                variant="ghost"
+                                size="sm"
+                                variant="outline"
                                 onClick={resetChanges}
                                 className="gap-1.5 text-muted-foreground"
                             >
@@ -839,76 +801,89 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                 <span>Reset</span>
                             </Button>
                         )}
-
                         {can_write && (
-                            <Button
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5"
-                            >
-                                <Save className="size-4" />
-                                <span>
-                                    {saving ? 'Menyimpan...' : 'Simpan'}
-                                </span>
-                            </Button>
+                            <>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addItem}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    <span>Tambah Item</span>
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    <span>
+                                        {saving ? 'Menyimpan...' : 'Simpan'}
+                                    </span>
+                                </Button>
+                            </>
                         )}
                     </ExportActions>
+                }
+            />
 
-                    {/* Quick summary badges */}
-                    <div className="flex w-full flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <BriefcaseMedical className="size-3.5 text-muted-foreground" />
-                            <span>{stats.totalBoxes} Titik Kotak P3K</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                            <span>Kelengkapan: {stats.percentage}%</span>
-                        </div>
-                        {stats.shortCells > 0 && (
-                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                                <span>
-                                    {stats.shortCells} Item Kurang / Habis
-                                </span>
-                            </div>
-                        )}
-                    </div>
-                </div>
+            {/* Filter bar */}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) => handleFilterChange('unit_id', val)}
+                />
 
-                {/* Quick actions for Safety Officer */}
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', val)}
+                />
+
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', val)}
+                />
+
                 {can_write && (
-                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                    <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2.5">
                         <Button
                             type="button"
-                            variant="secondary"
+                            variant="outline"
                             size="sm"
                             onClick={fillAllStandard}
-                            className="gap-1.5 text-xs"
+                            className="gap-1.5"
                             title="Isi seluruh kotak P3K dengan jumlah standar dalam satu klik"
                         >
-                            <Sparkles className="size-3.5 text-amber-500" />
+                            <CheckCircle2 className="size-4" />
                             <span>Setel Sesuai Standar</span>
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={setAllLengkap}
-                            className="gap-1.5 text-xs"
-                        >
-                            <CheckCheck className="size-3.5 text-emerald-600" />
-                            <span>Setel Keterangan Lengkap</span>
                         </Button>
 
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={addItem}
-                            className="gap-1.5 text-xs"
+                            onClick={setAllLengkap}
+                            className="gap-1.5"
                         >
-                            <Plus className="size-3.5" />
-                            <span>Tambah Item P3K</span>
+                            <CheckCheck className="size-4" />
+                            <span>Setel Keterangan Lengkap</span>
                         </Button>
 
                         {!showAddLocation ? (
@@ -917,9 +892,9 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setShowAddLocation(true)}
-                                className="gap-1.5 text-xs"
+                                className="gap-1.5"
                             >
-                                <Plus className="size-3.5" />
+                                <Plus className="size-4" />
                                 <span>Tambah Titik Kotak</span>
                             </Button>
                         ) : (
@@ -931,7 +906,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                         setNewLocationName(e.target.value)
                                     }
                                     placeholder="Nama lokasi baru..."
-                                    className="h-8 rounded border px-2 text-xs"
+                                    className="h-8 rounded border border-input bg-background px-2 text-xs"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             e.preventDefault();
@@ -960,7 +935,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                         )}
                     </div>
                 )}
-            </Card>
+            </div>
 
             {/* Printable container (A4 Landscape) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

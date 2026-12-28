@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { LifeBuoy, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
 import { InputPageHeader } from '@/components/input-page-header';
@@ -17,7 +17,6 @@ import {
 import { dmyToIso, isoToDmy } from '@/components/pengusahaan/k3-cells';
 import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
@@ -207,7 +206,6 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
         );
     };
 
-    // Calculate totals for quick summary
     const summary = useMemo(() => {
         let totalSiap = 0;
         let totalKadal = 0;
@@ -409,49 +407,9 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                     period={`${monthName} ${filters.year}`}
                     saved={has_saved}
                     dirty={dirty}
-                />
-
-                {/* Filter and stats Card */}
-                <Card className="no-print p-3">
-                    <div className="flex flex-wrap items-end gap-4">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <OperasiSelect
-                                label="Unit Layanan (UL)"
-                                value={String(filters.unit_id)}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('unit_id', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Bulan"
-                                value={String(filters.month)}
-                                options={OPERASI_MONTHS.map((label, idx) => ({
-                                    value: String(idx + 1),
-                                    label,
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('month', val)
-                                }
-                            />
-
-                            <OperasiSelect
-                                label="Tahun"
-                                value={String(filters.year)}
-                                options={options.years.map((y) => ({
-                                    value: String(y),
-                                    label: String(y),
-                                }))}
-                                onChange={(val) =>
-                                    handleFilterChange('year', val)
-                                }
-                            />
-                        </div>
+                    actions={
                         <ExportActions
+                            inline
                             pdfUrl={
                                 k3PengusahaanPdf('alat-tanggap-darurat', {
                                     query: {
@@ -466,6 +424,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                         >
                             {dirty && (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={resetChanges}
                                     disabled={saving}
@@ -477,6 +436,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                             )}
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={handleSubmit}
                                     disabled={saving}
                                     className="gap-1.5"
@@ -486,26 +446,41 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 </Button>
                             )}
                         </ExportActions>
+                    }
+                />
 
-                        {/* Quick summary badges */}
-                        <div className="flex w-full flex-wrap items-center gap-3">
-                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                                <LifeBuoy className="size-3.5 text-muted-foreground" />
-                                <span>
-                                    Siap Pakai: {summary.totalSiap} Unit
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                                <span>
-                                    Kadaluarsa: {summary.totalKadal} Unit
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400">
-                                <span>Kosong: {summary.totalKosong} Unit</span>
-                            </div>
-                        </div>
-                    </div>
-                </Card>
+                {/* Filter bar */}
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                    <OperasiSelect
+                        label="Unit Layanan (UL)"
+                        value={String(filters.unit_id)}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
+                        onChange={(val) => handleFilterChange('unit_id', val)}
+                    />
+
+                    <OperasiSelect
+                        label="Bulan"
+                        value={String(filters.month)}
+                        options={OPERASI_MONTHS.map((label, idx) => ({
+                            value: String(idx + 1),
+                            label,
+                        }))}
+                        onChange={(val) => handleFilterChange('month', val)}
+                    />
+
+                    <OperasiSelect
+                        label="Tahun"
+                        value={String(filters.year)}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
+                        onChange={(val) => handleFilterChange('year', val)}
+                    />
+                </div>
 
                 {/* Printable container (A4 Landscape) */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

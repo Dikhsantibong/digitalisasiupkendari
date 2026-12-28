@@ -20,7 +20,7 @@
     $text = fn (?string $value): string => nl2br((string) preg_replace(
         '/[^\x{0009}-\x{00FF}\x{2013}\x{2014}\x{2018}-\x{201E}\x{2022}\x{2026}\x{20AC}\x{2122}]+/u',
         '<span class="k3p-symbol">$0</span>',
-        e((string) $value),
+        e(\App\Support\PdfText::normalize($value)),
     ));
     $document = $section['document'] ?? [];
     $aside = $section['aside'] ?? [];

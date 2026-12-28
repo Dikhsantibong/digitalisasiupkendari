@@ -864,12 +864,9 @@ Detail Opname (BBM, Pelumas, kWh):
   mesin selama unit belum mengisi master kWh Meter; Susut Trafo wajib dari master).
 - Stand awal otomatis = stand akhir baris yang sama pada opname sebelumnya;
   sub total = stand akhir − stand awal (dihitung, tidak disimpan).
-- **Opname Pelumas mengisi bab pelumas** (Ikhtisar Sentral, BA Fisik, Rekap Pelumas, Pelumas, Rincian Pelumas) di Laporan Operasi (2026-12-28). Stand dibaca sebagai stok: turun =
-  pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian.
-  Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom **Semua mesin**, atau ke mesinnya bila
-  jenis itu hanya dipakai satu mesin. Saldo awal dan penerimaan memakai opname hanya bila Persediaan Pelumas kosong.
-  Ini hanya di dalam laporan; halaman input dan PDF menunya, serta TUG 9 Pelumas, tetap membaca Pemakaian Pelumas. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Operasi) tetap
-  memakai isian itu.
+- **Opname Pelumas mengisi bab pelumas & TUG 9 Pelumas** (Ikhtisar Sentral, BA Fisik, Rekap Pelumas, Pelumas, Rincian Pelumas, dan TUG 9 Pelumas di Laporan Operasi — diperbarui 2026-12-28). Stand dibaca sebagai stok: turun = pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian. Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom **Semua mesin** (dan pada TUG 9 Pelumas laporan membentuk lembar `SEMUA MESIN (OPNAME PELUMAS)` per unit), atau ke mesinnya bila jenis itu hanya dipakai satu mesin. Saldo awal dan penerimaan memakai opname hanya bila Persediaan Pelumas kosong. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Operasi) tetap memakai isian itu dan tidak pernah mengubah data opname operator.
+- **Opname kWh mengisi Stand kWh Harian & seluruh turunan kWh** (2026-12-28): `KwhOpname` menarik bacaan `operator_opnames` (`jenis = kwh`) secara *read-only* ke **Stand kWh Harian** di Akses Pengusahaan Operasi serta seluruh turunannya (**Stand kWh Meter TP**, **kWh Rekap**, **Energi Dibangkit**, **Energi Pemakaian Sendiri**, **SFC**, **SFC Netto**, **Ikhtisar Sentral**, **Data Kinerja Termal**, **NERC-GADS**). Isian manual di Pengusahaan selalu menang dan tidak pernah menulis balik ke `operator_opnames`; sel yang tidak diubah dari opname tidak membuat baris duplikat sehingga tetap *live-sync*.
+- **TUG 9 BBM & turunan BBM** (2026-12-28): `PemakaianBbmSheet::effectiveReadings()` memakai isian tersimpan `operasi_pemakaian_bbm` lebih dulu, lalu mengisi tanggal yang kosong secara *read-only* dari **Stand Flow Meter BBM** (termasuk **Opname BBM** operator) untuk **TUG 9 BBM**, **SFC/SFC Netto**, **Ikhtisar Sentral**, **Data Kinerja Termal**, **Perincian/Rekap BBM**, **Persediaan BBM**, dan halaman laporan pembangkit.
 - Satu lembar per unit + tanggal + jenis (`operator_opnames.data` JSON); lembar
   dikosongkan seluruhnya = dihapus.
 
@@ -1015,7 +1012,8 @@ Aturan menu:
   2026-12-09, dari status mesin Logsheet Operator: tiap perubahan **ke FO** = 1
   gangguan (FO lanjutan dari hari sebelumnya tidak dihitung ulang); tanggal yang
   ada di keduanya memakai angka terbesar (tidak dijumlah).
-- **kWh/kCal** diisi manual, tidak ditautkan ke data lain.
+- **kWh/kCal (Tara Kalor)** (diperbarui 2026-12-28) dihitung otomatis per mesin per hari dari pemakaian BBM efektif (termasuk Opname BBM) × nilai kalor tertimbang (`Rekap Penerimaan BBM`, fallback `10.289 × 0,949`) ÷ kWh produksi harian (termasuk Opname kWh); koreksi manual disimpan di `params.overrides` tanpa mengubah data sumber.
+- Nama merk/mesin pada laporan Operasi diselesaikan melalui `Machine::resolveMerk()` (menghapus akhiran `#n`, *fallback* ke nama mesin bila kolom `merk` kosong; tidak lagi hardcode `M A K`); kolom `LOKASI KWH METER` pada Stand kWh Meter TP memakai nama master `kwh_meters` aktif (fallback nama mesin).
 - Halaman rekap (kWh Rekap, Energi, SFC, Ikhtisar, Kinerja, Kinerja Termal,
   Inventaris Mesin) dihitung otomatis; pengguna hanya menyimpan **koreksi**
   (sel ditandai dan bisa di-reset).
@@ -2756,6 +2754,7 @@ Aturan data:
 | 2026-12-28 | **Role tim Project & CBM PDM UP Kendari** (§4, §5). Empat role baru sesuai jabatan. Migrasi memindahkan 7 orang dari PLTD Wua-Wua (termasuk Agung Saputra), mencabut penugasan lamanya, dan membuat akun bagi yang belum punya; e-mail login dan kata sandi tidak berubah. PIC PDM PLTD Wua-Wua tetap di unitnya |
 | 2026-12-28 | **Kepala Berita Acara & TUG 9 berhias pita** (§8.3). Partial baru `operasi/partials/kop-pita` memakai gambar dari user; berlaku di PDF menu, Laporan Operasi, dan Excel laporan. Lebar tabel BA kWh Feeder dirapikan agar tidak melewati margin kanan |
 | 2026-12-28 | **Laporan K3 & KAM mengisi lembar yang belum disimpan** (§9.1, §8.7). `K3PengusahaanSheetSource` mengambil data bulan yang sama dari Input K3, Time Frame, dan sertifikat, lalu bulan terakhir yang tersimpan, lalu daftarnya tanpa hasil; asal datanya tertulis di lembar, Daftar Isi, dan Excel. `JamKerjaKaryawan` menghitung hari dan jam kerja dari Master Pegawai, Jadwal Shift, dan absensi. Halaman input dan datanya tidak berubah |
+| 2026-12-28 | **Normalisasi teks Unicode bergaya di PDF, fallback Buku Tamu, dan penyelarasan header K3 Pengusahaan** (§8.7, §9.1, §12.2). (1) `App\Support\PdfText::normalize()` melipat simbol Unicode *Mathematical Alphanumeric* (`U+1D400`–`U+1D7FF`), *letterlike*, dan *Fullwidth ASCII* menjadi ASCII biasa (tanpa mengubah data sumber DB dan menjaga `✓`, `—`, `–`, `°`, `²`, `³`, `&nbsp;`) agar DomPDF tidak mencetak kotak `▯▯▯` pada Laporan K3 & KAM (CCTV), Laporan Project K3 (tabel & caption foto bukti CCTV/Fire Alarm), serta seluruh PDF lainnya (`ReportPdf`, `SectionPdfRenderer` v4, `K3DocumentBuilder`, `K3ReportBuilder`, `PengusahaanProjectPull`, `K3PengusahaanReport`, dan partial tabel K3). (2) `buku-tamu` ditambahkan ke `K3PengusahaanSheetSource::DOCUMENTS` dan `list()` (format `SMT-FM-AK3-06.04`) agar tidak tampil merah `Belum diisi pada periode ini.` bila belum disimpan. (3) 22 halaman Akses 2 K3 (`pages/pengusahaan/k3/*`) diselaraskan dengan header Input Project K3: `ExportActions inline` (`size="sm"`, ikon PDF `Download`) berada di kanan atas `InputPageHeader.actions`, bar filter satu baris rapi tanpa strip lencana ringkasan atau ikon `Sparkles`, dan tata letak HP tetap utuh. |
 
 ## 17. Standar Teknis
 

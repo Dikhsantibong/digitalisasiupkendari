@@ -471,7 +471,6 @@ export default function PengusahaanHydrantPage({
 
     const tools = (
         <>
-            <ProjectPullButton onPull={applyPull} dirty={dirty || has_saved} />
             <div className="flex items-center gap-2">
                 <Input
                     type="date"
@@ -480,11 +479,12 @@ export default function PengusahaanHydrantPage({
                         setTanggalPeriksa(isoToDmy(e.target.value))
                     }
                     aria-label="Tanggal periksa untuk semua baris"
-                    className="w-40"
+                    className="h-8 w-40"
                 />
                 <Button
                     type="button"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                     onClick={() => setAll({ tanggal_periksa: tanggalPeriksa })}
                     title="Terapkan tanggal periksa ini ke seluruh baris"
                 >
@@ -493,9 +493,10 @@ export default function PengusahaanHydrantPage({
             </div>
             <Button
                 type="button"
+                size="sm"
                 variant="outline"
                 onClick={() => setAll(ALL_GOOD)}
-                className="gap-1.5 text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                className="gap-1.5"
             >
                 <CheckCircle2 className="size-4" />
                 Setel Semua Normal & Baik
@@ -544,6 +545,12 @@ export default function PengusahaanHydrantPage({
                     tone: 'good',
                 },
             ]}
+            headerActions={
+                <ProjectPullButton
+                    onPull={applyPull}
+                    dirty={dirty || has_saved}
+                />
+            }
             tools={tools}
             table={table}
             mobile={mobile}

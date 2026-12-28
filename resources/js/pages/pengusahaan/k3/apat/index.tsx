@@ -437,11 +437,12 @@ export default function PengusahaanApatPage({
                         setTanggalInspeksi(isoToDmy(e.target.value))
                     }
                     aria-label="Tanggal inspeksi untuk semua baris"
-                    className="w-40"
+                    className="h-8 w-40"
                 />
                 <Button
                     type="button"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                     onClick={() =>
                         setAll({ tanggal_inspeksi: tanggalInspeksi })
                     }
@@ -452,9 +453,10 @@ export default function PengusahaanApatPage({
             </div>
             <Button
                 type="button"
+                size="sm"
                 variant="outline"
                 onClick={() => setAll({ kondisi: 'Baik' })}
-                className="gap-1.5 text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                className="gap-1.5"
             >
                 <CheckCircle2 className="size-4" />
                 Setel Semua Baik

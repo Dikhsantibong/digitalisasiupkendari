@@ -12,6 +12,7 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Operasi\KwhOpname;
 use App\Services\Operasi\KwhSheet;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
@@ -52,6 +53,7 @@ class PengusahaanKwhController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly KwhSheet $sheet,
+        private readonly KwhOpname $kwhOpname,
     ) {}
 
     public function harian(Request $request): Response
@@ -62,6 +64,7 @@ class PengusahaanKwhController extends Controller
         return Inertia::render('pengusahaan/operasi/stand-kwh/index', [
             ...$this->shared($induk, $ulLabel, $units, $month, $year),
             'sheets' => $sheets,
+            'synced_from_opname' => collect($sheets)->contains('synced_from_opname', true),
             'can_write' => $this->canWrite($user),
         ]);
     }
@@ -92,18 +95,42 @@ class PengusahaanKwhController extends Controller
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $start = Carbon::create($year, $month, 1);
-        $machines = Machine::query()->whereIn('unit_id', $ulUnitIds)->where('is_active', true)->pluck('unit_id', 'id');
+        $machineModels = Machine::query()->whereIn('unit_id', $ulUnitIds)->where('is_active', true)->get(['id', 'unit_id']);
+        $machines = $machineModels->pluck('unit_id', 'id');
+        $opnameByMachine = $this->kwhOpname->forMachines($machineModels, $month, $year);
 
-        DB::transaction(function () use ($validated, $machines, $start, $induk, $user): void {
+        DB::transaction(function () use ($validated, $machines, $opnameByMachine, $start, $induk, $user): void {
             foreach ($validated['opening'] ?? [] as $machineId => $opening) {
                 $mId = (int) $machineId;
-                // The opening stand is only asked while the machine has no earlier reading.
-                $hasPrevious = DailyEngineReport::query()->where('engine_id', $mId)->where('report_date', '<', $start->toDateString())->exists();
-                if (! $machines->has($mId) || $hasPrevious) {
+                if (! $machines->has($mId)) {
+                    continue;
+                }
+                // The opening stand is only asked while the machine has no earlier kWh reading.
+                $hasPrevious = DailyEngineReport::query()
+                    ->where('engine_id', $mId)
+                    ->whereDate('report_date', '<', $start->toDateString())
+                    ->where(function ($q): void {
+                        $q->whereNotNull('kwh_produksi_stand_akhir')
+                            ->orWhereNotNull('kwh_pakai_sendiri_stand_akhir');
+                    })
+                    ->exists();
+                $opname = $opnameByMachine[$mId] ?? null;
+                $hasPrevOpname = $opname !== null
+                    && ($opname['prev_closing']['produksi'] !== null || $opname['prev_closing']['ps'] !== null);
+                if ($hasPrevious || $hasPrevOpname) {
                     continue;
                 }
 
-                $this->saveStand((int) $machines->get($mId, $induk->id), $user, $mId, $start->copy()->subDay(), $opening['produksi'] ?? null, $opening['ps'] ?? null);
+                $this->saveStand(
+                    (int) $machines->get($mId, $induk->id),
+                    $user,
+                    $mId,
+                    $start->copy()->subDay(),
+                    $opening['produksi'] ?? null,
+                    $opening['ps'] ?? null,
+                    $opname['first_awal']['produksi'] ?? null,
+                    $opname['first_awal']['ps'] ?? null,
+                );
             }
 
             foreach ($validated['stands'] ?? [] as $machineId => $days) {
@@ -114,11 +141,22 @@ class PengusahaanKwhController extends Controller
 
                 $machineUnitId = (int) $machines->get($mId, $induk->id);
                 foreach ($days as $day => $stand) {
-                    if ((int) $day < 1 || (int) $day > $start->daysInMonth) {
+                    $dayInt = (int) $day;
+                    if ($dayInt < 1 || $dayInt > $start->daysInMonth) {
                         continue;
                     }
 
-                    $this->saveStand($machineUnitId, $user, $mId, $start->copy()->day((int) $day), $stand['produksi'] ?? null, $stand['ps'] ?? null);
+                    $opDay = $opnameByMachine[$mId]['daily'][$dayInt] ?? null;
+                    $this->saveStand(
+                        $machineUnitId,
+                        $user,
+                        $mId,
+                        $start->copy()->day($dayInt),
+                        $stand['produksi'] ?? null,
+                        $stand['ps'] ?? null,
+                        $opDay['produksi_akhir'] ?? null,
+                        $opDay['ps_akhir'] ?? null,
+                    );
                 }
             }
         });
@@ -287,21 +325,53 @@ class PengusahaanKwhController extends Controller
      * DailyEngineReport (BBM, air, …) are left as they are; an empty day with
      * no report is not created.
      */
-    private function saveStand(int $unitId, User $user, int $machineId, Carbon $date, mixed $produksi, mixed $ps): void
-    {
-        $values = [
-            'kwh_produksi_stand_akhir' => blank($produksi) ? null : (float) $produksi,
-            'kwh_pakai_sendiri_stand_akhir' => blank($ps) ? null : (float) $ps,
-        ];
+    private function saveStand(
+        int $unitId,
+        User $user,
+        int $machineId,
+        Carbon $date,
+        mixed $produksi,
+        mixed $ps,
+        ?float $opnameProduksi = null,
+        ?float $opnamePs = null,
+    ): void {
+        $prodVal = blank($produksi) ? null : (float) $produksi;
+        $psVal = blank($ps) ? null : (float) $ps;
+        $sameProd = $this->sameStand($prodVal, $opnameProduksi);
+        $samePs = $this->sameStand($psVal, $opnamePs);
 
         // whereDate: SQLite keeps date columns with a time part.
         $report = DailyEngineReport::query()->where('engine_id', $machineId)->whereDate('report_date', $date->toDateString())->first();
 
         if ($report !== null) {
-            $report->fill([...$values, 'input_by' => $user->id])->save();
+            $nextProd = $report->kwh_produksi_stand_akhir === null && $sameProd ? null : $prodVal;
+            $nextPs = $report->kwh_pakai_sendiri_stand_akhir === null && $samePs ? null : $psVal;
+
+            $dirtyProd = ! $this->sameStand($report->kwh_produksi_stand_akhir === null ? null : (float) $report->kwh_produksi_stand_akhir, $nextProd);
+            $dirtyPs = ! $this->sameStand($report->kwh_pakai_sendiri_stand_akhir === null ? null : (float) $report->kwh_pakai_sendiri_stand_akhir, $nextPs);
+
+            if (! $dirtyProd && ! $dirtyPs) {
+                return;
+            }
+
+            $report->fill([
+                'kwh_produksi_stand_akhir' => $nextProd,
+                'kwh_pakai_sendiri_stand_akhir' => $nextPs,
+                'input_by' => $user->id,
+            ])->save();
 
             return;
         }
+
+        // Skip redundant rows that merely echo live Operator Opname values.
+        if ($sameProd && $samePs) {
+            return;
+        }
+
+        $values = [
+            'kwh_produksi_stand_akhir' => $sameProd ? null : $prodVal,
+            'kwh_pakai_sendiri_stand_akhir' => $samePs ? null : $psVal,
+        ];
 
         if ($values['kwh_produksi_stand_akhir'] === null && $values['kwh_pakai_sendiri_stand_akhir'] === null) {
             return;
@@ -314,6 +384,19 @@ class PengusahaanKwhController extends Controller
             'report_date' => $date->toDateString(),
             'input_by' => $user->id,
         ]);
+    }
+
+    private function sameStand(?float $a, ?float $b): bool
+    {
+        if ($a === null && $b === null) {
+            return true;
+        }
+
+        if ($a === null || $b === null) {
+            return false;
+        }
+
+        return abs($a - $b) < 0.0001;
     }
 
     private function canView(User $user): bool

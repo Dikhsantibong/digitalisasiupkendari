@@ -50,7 +50,7 @@
             @foreach ($rows as $index => $row)
                 <tr>
                     <td class="c">{{ $index + 1 }}</td>
-                    <td></td>
+                    <td class="l">{{ $row['machine']['name'] }}</td>
                     <td class="c">{{ $index + 1 }}</td>
                     <td class="c">{{ $row['machine']['merk'] ? strtoupper($row['machine']['merk']) : '-' }}</td>
                     <td class="c">{{ $row['machine']['type'] ?: '-' }}</td>

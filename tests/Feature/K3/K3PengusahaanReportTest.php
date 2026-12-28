@@ -176,9 +176,9 @@ class K3PengusahaanReportTest extends TestCase
             $this->assertStringContainsString('<a href="#bab-'.$key.'">', $html);
             $this->assertStringContainsString('id="bab-'.$key.'"', $html);
         }
-        // Cover, Daftar Isi and one lembar per form. Without a master, a saved month or a built-in list 12 forms stay empty.
+        // Cover, Daftar Isi and one lembar per form. Without a master, a saved month or a built-in list 11 forms stay empty.
         $this->assertSame(count(K3PengusahaanReport::SHEETS) + 2, substr_count($html, 'class="k3-p-section'));
-        $this->assertSame(12, substr_count($html, 'Belum diisi pada periode ini.'));
+        $this->assertSame(11, substr_count($html, 'Belum diisi pada periode ini.'));
         $this->assertStringContainsString('UNIT LAYANAN PUSAT LISTRIK TENAGA DIESEL UJI', $html);
         // Helvetica prints ✓ as "?".
         $this->assertStringContainsString('<span class="k3p-symbol">✓</span>', $html);

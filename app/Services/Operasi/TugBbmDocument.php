@@ -4,14 +4,13 @@ namespace App\Services\Operasi;
 
 use App\Enums\TugJenis;
 use App\Models\Machine;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\Unit;
-use App\Services\Reports\UlReportScope;
 
 /**
  * TUG 9 BBM — Bon Pemakaian Energi Primer (HSD/MFO/Batubara): one column per
  * jenis BBM the machine burns (material code from the Jenis BBM master), the
- * amounts from Pemakaian Bahan Bakar.
+ * amounts from Pemakaian Bahan Bakar (falling back to Stand Flow Meter /
+ * Operator Opname BBM when missing).
  */
 class TugBbmDocument extends TugDocument
 {
@@ -38,12 +37,13 @@ class TugBbmDocument extends TugDocument
 
     protected function source(Unit $unit, Machine $machine, int $month, int $year): array
     {
-        $sheet = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
-        $readings = $sheet?->raw_readings ?? [];
+        $effective = $this->sheet->effectiveReadings($unit, $month, $year);
 
         return [
-            'readings' => fn (string $key, int $day): float => (float) ($readings[$this->sheet->key($key, $machine->id)][$day] ?? 0),
-            'has_sheet' => $sheet !== null,
+            'readings' => fn (string $key, int $day): float => (float) ($effective['readings'][$this->sheet->key($key, $machine->id)][$day] ?? 0),
+            'has_sheet' => $effective['has_saved'] || $effective['from_source'],
+            'from_opname' => $effective['from_source'],
+            'note' => null,
         ];
     }
 }

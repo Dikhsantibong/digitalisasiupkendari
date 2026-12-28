@@ -1,13 +1,11 @@
 import { Head, router } from '@inertiajs/react';
 import {
+    CheckCheck,
     CheckCircle2,
     Filter,
     RotateCcw,
     Save,
-    Shield,
-    Sparkles,
     UserCheck,
-    Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
@@ -27,7 +25,6 @@ import {
 import { dmyToIso, isoToDmy } from '@/components/pengusahaan/k3-cells';
 import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import {
     Select,
     SelectContent,
@@ -412,7 +409,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 onClick={setStandardRegu}
                                 className="gap-1.5"
                             >
-                                <Sparkles className="size-3.5 text-amber-500" />
+                                <UserCheck className="size-3.5" />
                                 Rotasi Regu
                             </Button>
                             <Button
@@ -579,45 +576,9 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
-            />
-
-            {/* Filter Card & Summary Stats */}
-            <Card className="no-print p-3">
-                <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', val)
-                            }
-                        />
-
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) => handleFilterChange('month', val)}
-                        />
-
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) => handleFilterChange('year', val)}
-                        />
-                    </div>
+                actions={
                     <ExportActions
+                        inline
                         pdfUrl={
                             k3PengusahaanPdf('apel-keamanan', {
                                 query: {
@@ -632,7 +593,8 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                     >
                         {dirty && can_write && (
                             <Button
-                                variant="ghost"
+                                size="sm"
+                                variant="outline"
                                 onClick={resetChanges}
                                 className="gap-1.5 text-muted-foreground"
                             >
@@ -643,6 +605,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
 
                         {can_write && (
                             <Button
+                                size="sm"
                                 onClick={handleSubmit}
                                 disabled={saving}
                                 className="gap-1.5"
@@ -654,43 +617,52 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                             </Button>
                         )}
                     </ExportActions>
+                }
+            />
 
-                    {/* Quick summary badges */}
-                    <div className="flex w-full flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Shield className="size-3.5 text-muted-foreground" />
-                            <span>
-                                {stats.totalDays} Hari ({stats.totalApel} Sesi
-                                Apel)
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                            <span>
-                                Atribut: {stats.lengkapPercent}% Lengkap
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Users className="size-3.5 text-muted-foreground" />
-                            <span>
-                                Rerata: {stats.avgPersonil} Personil/Shift
-                            </span>
-                        </div>
-                    </div>
-                </div>
+            {/* Filter bar */}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) => handleFilterChange('unit_id', val)}
+                />
 
-                {/* Quick actions for Security Commander / Safety Officer */}
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', val)}
+                />
+
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', val)}
+                />
+
                 {can_write && (
-                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                         <Button
                             type="button"
-                            variant="secondary"
+                            variant="outline"
                             size="sm"
                             onClick={setAllStandard}
-                            className="gap-1.5 text-xs"
+                            className="gap-1.5"
                             title="Setel personil 2 dan atribut lengkap untuk seluruh shift dalam satu klik"
                         >
-                            <Sparkles className="size-3.5 text-amber-500" />
+                            <CheckCheck className="size-4" />
                             <span>Setel 2 Personil & Lengkap</span>
                         </Button>
 
@@ -699,68 +671,68 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                             variant="outline"
                             size="sm"
                             onClick={setStandardRegu}
-                            className="gap-1.5 text-xs"
+                            className="gap-1.5"
                             title="Setel tim regu standar (Pagi: A, Sore: B, Malam: C)"
                         >
-                            <UserCheck className="size-3.5 text-sky-600" />
+                            <UserCheck className="size-4" />
                             <span>Setel Regu Standar (A-B-C)</span>
                         </Button>
-
-                        {/* Page / Range Navigation Tabs for Screen View */}
-                        <div className="ml-auto flex items-center gap-1.5 text-xs">
-                            <span className="flex items-center gap-1 text-muted-foreground">
-                                <Filter className="size-3" /> Tampilkan:
-                            </span>
-                            <div className="inline-flex rounded-md border bg-muted/30 p-0.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setDayRangeFilter('all')}
-                                    className={`rounded px-2 py-0.5 text-xs transition-colors ${
-                                        dayRangeFilter === 'all'
-                                            ? 'bg-background font-bold text-foreground shadow-xs'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Semua ({stats.totalDays} Tgl)
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setDayRangeFilter('1-10')}
-                                    className={`rounded px-2 py-0.5 text-xs transition-colors ${
-                                        dayRangeFilter === '1-10'
-                                            ? 'bg-background font-bold text-foreground shadow-xs'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Tgl 1–10
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setDayRangeFilter('11-20')}
-                                    className={`rounded px-2 py-0.5 text-xs transition-colors ${
-                                        dayRangeFilter === '11-20'
-                                            ? 'bg-background font-bold text-foreground shadow-xs'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Tgl 11–20
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setDayRangeFilter('21-end')}
-                                    className={`rounded px-2 py-0.5 text-xs transition-colors ${
-                                        dayRangeFilter === '21-end'
-                                            ? 'bg-background font-bold text-foreground shadow-xs'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Tgl 21–{stats.totalDays}
-                                </button>
-                            </div>
-                        </div>
                     </div>
                 )}
-            </Card>
+
+                {/* Page / Range Navigation Tabs for Screen View */}
+                <div className="flex w-full items-center gap-1.5 border-t border-border pt-2.5 text-xs">
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                        <Filter className="size-3" /> Tampilkan:
+                    </span>
+                    <div className="inline-flex rounded-md border bg-muted/30 p-0.5">
+                        <button
+                            type="button"
+                            onClick={() => setDayRangeFilter('all')}
+                            className={`rounded px-2 py-0.5 text-xs transition-colors ${
+                                dayRangeFilter === 'all'
+                                    ? 'bg-background font-bold text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Semua ({stats.totalDays} Tgl)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setDayRangeFilter('1-10')}
+                            className={`rounded px-2 py-0.5 text-xs transition-colors ${
+                                dayRangeFilter === '1-10'
+                                    ? 'bg-background font-bold text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Tgl 1–10
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setDayRangeFilter('11-20')}
+                            className={`rounded px-2 py-0.5 text-xs transition-colors ${
+                                dayRangeFilter === '11-20'
+                                    ? 'bg-background font-bold text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Tgl 11–20
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setDayRangeFilter('21-end')}
+                            className={`rounded px-2 py-0.5 text-xs transition-colors ${
+                                dayRangeFilter === '21-end'
+                                    ? 'bg-background font-bold text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Tgl 21–{stats.totalDays}
+                        </button>
+                    </div>
+                </div>
+            </div>
 
             {/* Printable Container (A4 Portrait matches original scan) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

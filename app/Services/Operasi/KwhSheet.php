@@ -5,9 +5,7 @@ namespace App\Services\Operasi;
 use App\Enums\CalibrationFactorType;
 use App\Models\DailyEngineReport;
 use App\Models\Machine;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\Unit;
-use App\Services\Reports\UlReportScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
@@ -33,6 +31,8 @@ class KwhSheet
     public function __construct(
         private readonly OperasiCalculator $calculator,
         private readonly UnitFuelTypes $fuels,
+        private readonly KwhOpname $kwhOpname,
+        private readonly PemakaianBbmSheet $bbm,
     ) {}
 
     /**
@@ -51,7 +51,7 @@ class KwhSheet
         return [
             'id' => $machine->id,
             'name' => $machine->name,
-            'merk' => $machine->merk,
+            'merk' => Machine::resolveMerk($machine->merk, $machine->name),
             'type' => $machine->type,
             'serial_number' => $machine->serial_number,
         ];
@@ -73,30 +73,87 @@ class KwhSheet
     public function harian(Unit $unit, int $month, int $year): array
     {
         $startOfMonth = Carbon::create($year, $month, 1)->startOfDay();
+        $machines = $this->machines($unit);
+        $opnameByMachine = $this->kwhOpname->forMachines($machines, $month, $year);
 
-        return $this->machines($unit)->map(function (Machine $machine) use ($month, $year, $startOfMonth): array {
+        return $machines->map(function (Machine $machine) use ($month, $year, $startOfMonth, $opnameByMachine): array {
             $grid = $this->calculator->buildDailyEngineGrid($machine, $month, $year);
+            $opname = $opnameByMachine[$machine->id] ?? [
+                'prev_closing' => ['produksi' => null, 'ps' => null],
+                'first_awal' => ['produksi' => null, 'ps' => null],
+                'daily' => [],
+                'lokasi' => ['produksi' => null, 'ps' => null],
+            ];
+
+            $faktorKoreksi = $this->calculator->factorFor($machine, CalibrationFactorType::Kwh, $year, $month);
+            $fkProduksi = (float) $machine->kwh_faktor_kali_produksi ?: 1.0;
+            $fkPs = (float) $machine->kwh_faktor_kali_ps ?: 1.0;
+
+            $prevReportProd = $this->previousKwhStand($machine->id, $startOfMonth->toDateString(), 'kwh_produksi_stand_akhir');
+            $prevReportPs = $this->previousKwhStand($machine->id, $startOfMonth->toDateString(), 'kwh_pakai_sendiri_stand_akhir');
+            $hasPrevReport = $prevReportProd !== null || $prevReportPs !== null;
+            $hasPrevOpname = $opname['prev_closing']['produksi'] !== null || $opname['prev_closing']['ps'] !== null;
+
+            $prevProduksi = $prevReportProd ?? $opname['prev_closing']['produksi'] ?? $opname['first_awal']['produksi'];
+            $prevPs = $prevReportPs ?? $opname['prev_closing']['ps'] ?? $opname['first_awal']['ps'];
+            $syncedFromOpname = ($prevReportProd === null && ($opname['prev_closing']['produksi'] !== null || $opname['first_awal']['produksi'] !== null))
+                || ($prevReportPs === null && ($opname['prev_closing']['ps'] !== null || $opname['first_awal']['ps'] !== null));
+
             $rows = [];
             $lastProduksi = null;
             $lastPs = null;
 
             foreach ($grid['rows'] as $row) {
-                $produksiAkhir = $this->number($row['kwh_produksi_stand_akhir']);
-                $psAkhir = $this->number($row['kwh_pakai_sendiri_stand_akhir']);
-                $produksi = $produksiAkhir === null || $row['kwh_produksi_stand_awal'] === null ? null : round((float) $row['kwh_produksi'], 2);
-                $ps = $psAkhir === null || $row['kwh_pakai_sendiri_stand_awal'] === null ? null : round((float) $row['kwh_pakai_sendiri'], 2);
+                $day = (int) $row['day'];
+                $opDay = $opname['daily'][$day] ?? null;
+
+                $reportProdAkhir = $this->number($row['kwh_produksi_stand_akhir']);
+                $reportPsAkhir = $this->number($row['kwh_pakai_sendiri_stand_akhir']);
+
+                $produksiAkhir = $reportProdAkhir;
+                if ($produksiAkhir === null && $opDay !== null && $opDay['produksi_akhir'] !== null) {
+                    $produksiAkhir = $opDay['produksi_akhir'];
+                    $syncedFromOpname = true;
+                }
+
+                $psAkhir = $reportPsAkhir;
+                if ($psAkhir === null && $opDay !== null && $opDay['ps_akhir'] !== null) {
+                    $psAkhir = $opDay['ps_akhir'];
+                    $syncedFromOpname = true;
+                }
+
+                $produksiAwal = $prevProduksi;
+                if ($produksiAwal === null && $reportProdAkhir === null && $opDay !== null && $opDay['produksi_awal'] !== null) {
+                    $produksiAwal = $opDay['produksi_awal'];
+                    $syncedFromOpname = true;
+                }
+
+                $psAwal = $prevPs;
+                if ($psAwal === null && $reportPsAkhir === null && $opDay !== null && $opDay['ps_awal'] !== null) {
+                    $psAwal = $opDay['ps_awal'];
+                    $syncedFromOpname = true;
+                }
+
+                $produksi = $produksiAkhir === null || $produksiAwal === null
+                    ? null
+                    : round(($produksiAkhir - $produksiAwal) * $faktorKoreksi * $fkProduksi, 2);
+                $ps = $psAkhir === null || $psAwal === null
+                    ? null
+                    : round(($psAkhir - $psAwal) * $faktorKoreksi * $fkPs, 2);
 
                 $rows[] = [
-                    'day' => (int) $row['day'],
-                    'produksi_awal' => $this->number($row['kwh_produksi_stand_awal']),
+                    'day' => $day,
+                    'produksi_awal' => $produksiAwal,
                     'produksi_akhir' => $produksiAkhir,
                     'produksi' => $produksi,
-                    'ps_awal' => $this->number($row['kwh_pakai_sendiri_stand_awal']),
+                    'ps_awal' => $psAwal,
                     'ps_akhir' => $psAkhir,
                     'ps' => $ps,
                     'nett' => $produksi === null && $ps === null ? null : round(($produksi ?? 0) - ($ps ?? 0), 2),
                 ];
 
+                $prevProduksi = $produksiAkhir ?? $prevProduksi;
+                $prevPs = $psAkhir ?? $prevPs;
                 $lastProduksi = $produksiAkhir ?? $lastProduksi;
                 $lastPs = $psAkhir ?? $lastPs;
             }
@@ -107,14 +164,17 @@ class KwhSheet
 
             return [
                 'machine' => $this->machineInfo($machine),
-                'faktor_koreksi' => $this->calculator->factorFor($machine, CalibrationFactorType::Kwh, $year, $month),
-                'faktor_kali_produksi' => (float) $machine->kwh_faktor_kali_produksi ?: 1.0,
-                'faktor_kali_ps' => (float) $machine->kwh_faktor_kali_ps ?: 1.0,
+                'faktor_koreksi' => $faktorKoreksi,
+                'faktor_kali_produksi' => $fkProduksi,
+                'faktor_kali_ps' => $fkPs,
                 'stand_awal_produksi' => $first['produksi_awal'] ?? null,
                 'stand_awal_ps' => $first['ps_awal'] ?? null,
                 'stand_akhir_produksi' => $lastProduksi ?? ($first['produksi_awal'] ?? null),
                 'stand_akhir_ps' => $lastPs ?? ($first['ps_awal'] ?? null),
-                'has_previous' => DailyEngineReport::query()->where('engine_id', $machine->id)->where('report_date', '<', $startOfMonth->toDateString())->exists(),
+                'has_previous' => $hasPrevReport || $hasPrevOpname,
+                'synced_from_opname' => $syncedFromOpname,
+                'lokasi_produksi' => $opname['lokasi']['produksi'],
+                'lokasi_ps' => $opname['lokasi']['ps'],
                 'rows' => $rows,
                 'totals' => ['produksi' => $produksiTotal, 'ps' => $psTotal, 'nett' => round($produksiTotal - $psTotal, 2)],
             ];
@@ -135,6 +195,7 @@ class KwhSheet
         // Hasil akhir = (stand akhir − stand awal) × faktor kali of the meter; no kalibrasi factor.
         $line = fn (array $sheet, string $meter): array => [
             ...$sheet['machine'],
+            'lokasi' => $sheet["lokasi_{$meter}"] ?? $sheet['machine']['name'],
             'stand_awal' => $sheet["stand_awal_{$meter}"],
             'stand_akhir' => $sheet["stand_akhir_{$meter}"],
             'faktor_kali' => $sheet["faktor_kali_{$meter}"],
@@ -276,7 +337,7 @@ class KwhSheet
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $energi = $this->energi($unit, $month, $year, $basis);
         $fuels = array_map(fn (array $fuel): array => ['code' => $fuel['code'], 'name' => $fuel['name']], $this->fuels->forUnit($unit));
-        $readings = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
+        $readings = $this->bbm->effectiveReadings($unit, $month, $year)['readings'];
         $machineIds = array_merge(...array_map(fn (array $group): array => array_column($group['machines'], 'id'), $energi['groups'] ?: [['machines' => []]]));
         $ratio = fn (float $liter, float $kwh): float => $kwh > 0 ? round($liter / $kwh, 4) : 0.0;
 
@@ -311,6 +372,18 @@ class KwhSheet
             'grand_total' => $ratio(array_sum(array_map('array_sum', $liters)), (float) $energi['grand_total']),
             'days_in_month' => $daysInMonth,
         ];
+    }
+
+    private function previousKwhStand(int $machineId, string $beforeDate, string $column): ?float
+    {
+        $value = DailyEngineReport::query()
+            ->where('engine_id', $machineId)
+            ->whereDate('report_date', '<', $beforeDate)
+            ->whereNotNull($column)
+            ->orderByDesc('report_date')
+            ->value($column);
+
+        return $value === null ? null : (float) $value;
     }
 
     private function number(mixed $value): ?float

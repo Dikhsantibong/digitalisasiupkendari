@@ -51,7 +51,7 @@ class InventarisMesinSheet
                 'machine' => [
                     'id' => $machine->id,
                     'name' => $machine->name,
-                    'merk' => $machine->merk,
+                    'merk' => Machine::resolveMerk($machine->merk, $machine->name),
                     'type' => $machine->type,
                     'serial_number' => $machine->serial_number,
                     'engine_hp' => $machine->engine_hp,

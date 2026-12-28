@@ -53,6 +53,8 @@ export type MesinHarianPageProps = {
     from_logsheet?: boolean;
     /** Jumlah Kali Gangguan: the gangguan stops of Start Stop Engine, read-only. */
     from_start_stop?: boolean;
+    /** Tara Kalor: auto-calculated from BBM × kalor ÷ kWh produksi, overridable. */
+    from_tara_kalor?: boolean;
 };
 
 type Config = {
@@ -77,8 +79,29 @@ const toNumber = (value: number | string | null | undefined): number => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const merkOf = (machine: Machine) =>
-    machine.merk?.trim().toUpperCase() || 'M A K';
+const merkOf = (machine: Machine) => {
+    const raw = machine.merk?.trim();
+
+    if (raw) {
+        return (
+            raw
+                .replace(/\s*#\S+.*$/, '')
+                .trim()
+                .toUpperCase() || raw.toUpperCase()
+        );
+    }
+
+    const fallback = machine.name.trim();
+
+    return (
+        fallback
+            .replace(/(?:\s*#\S+.*|\s+no\.?\s*\d+.*|\s+\d+)$/i, '')
+            .trim()
+            .toUpperCase() ||
+        fallback.toUpperCase() ||
+        'MESIN'
+    );
+};
 
 /**
  * Beban Tertinggi / Jumlah Kali Gangguan / Tara Kalor per mesin per tanggal, in the layout
@@ -101,10 +124,11 @@ export function MesinHarianPage({
     can_write,
     from_logsheet = false,
     from_start_stop = false,
+    from_tara_kalor = false,
     config,
 }: MesinHarianPageProps & { config: Config }) {
     const compact = useCompactLayout();
-    const automatic = from_logsheet || from_start_stop;
+    const automatic = from_logsheet || from_start_stop || from_tara_kalor;
     const cellsEditable = can_write;
     const machines = useMemo(
         () =>
@@ -482,6 +506,19 @@ export function MesinHarianPage({
                                         . Nilai dapat dikoreksi langsung di sini
                                         tanpa mengubah data Logsheet Operator.
                                     </span>
+                                ) : from_tara_kalor ? (
+                                    <span className="flex-1">
+                                        Tara kalor tiap mesin per hari dihitung
+                                        otomatis dari
+                                        <b>
+                                            {' '}
+                                            pemakaian BBM (termasuk Opname BBM)
+                                            × nilai kalor ÷ kWh produksi
+                                            (termasuk Opname kWh)
+                                        </b>
+                                        . Nilai dapat dikoreksi langsung di sini
+                                        tanpa mengubah data sumber.
+                                    </span>
                                 ) : (
                                     <span className="flex-1">
                                         Jumlah gangguan tiap mesin per hari
@@ -580,7 +617,9 @@ export function MesinHarianPage({
                                             <p className="text-[12px] text-sky-700 dark:text-sky-300">
                                                 {from_logsheet
                                                     ? 'Beban otomatis dari LOAD tertinggi Logsheet Operator.'
-                                                    : 'Jumlah otomatis dari stop gangguan di Start Stop Engine.'}
+                                                    : from_tara_kalor
+                                                      ? 'Tara kalor otomatis dari BBM × nilai kalor ÷ kWh produksi.'
+                                                      : 'Jumlah otomatis dari stop gangguan di Start Stop Engine.'}
                                             </p>
                                             {machines.map((machine) => {
                                                 const beban = toNumber(
@@ -645,7 +684,9 @@ export function MesinHarianPage({
                                                 <p className="text-[12px] text-sky-700 dark:text-sky-300">
                                                     {from_logsheet
                                                         ? 'Otomatis dari Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'
-                                                        : 'Otomatis dari Start Stop Engine / Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'}
+                                                        : from_tara_kalor
+                                                          ? 'Otomatis dari BBM × nilai kalor ÷ kWh produksi (dapat dikoreksi tanpa mengubah data sumber).'
+                                                          : 'Otomatis dari Start Stop Engine / Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'}
                                                 </p>
                                             )}
                                             <div className="grid grid-cols-2 gap-2">

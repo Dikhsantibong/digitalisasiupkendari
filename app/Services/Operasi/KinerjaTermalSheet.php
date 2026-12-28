@@ -3,7 +3,6 @@
 namespace App\Services\Operasi;
 
 use App\Enums\MesinHarianJenis;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
@@ -158,9 +157,9 @@ class KinerjaTermalSheet
      */
     private function litersByMachine(Unit $unit, int $month, int $year): array
     {
-        $record = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
+        $readings = $this->bbm->effectiveReadings($unit, $month, $year)['readings'];
         $liters = [];
-        foreach ($record?->raw_readings ?? [] as $key => $days) {
+        foreach ($readings as $key => $days) {
             $machineId = (int) substr((string) $key, (int) strrpos((string) $key, '_') + 1);
             $liters[$machineId] = ($liters[$machineId] ?? 0) + array_sum(array_map('floatval', (array) $days));
         }

@@ -27,7 +27,7 @@
         $isBeban = $jenis === \App\Enums\MesinHarianJenis::BebanTinggi;
         $decimals = $jenis === \App\Enums\MesinHarianJenis::KaliGangguan ? 2 : 0;
         $fmt = fn (float $value): string => $value == 0.0 ? '' : number_format($value, 0, ',', '.');
-        $merkOf = fn (array $m): string => strtoupper(trim((string) $m['merk'])) ?: 'M A K';
+        $merkOf = fn (array $m): string => strtoupper(\App\Models\Machine::resolveMerk($m['merk'] ?? null, (string) ($m['name'] ?? ''))) ?: 'MESIN';
         // Machines in merk order, so each MERK header spans its own columns.
         $machines = collect($machines)->groupBy($merkOf)->flatten(1)->values()->all();
         // More mesin than fit on the page go on in a next table; the TOTAL is in the last one.

@@ -5,6 +5,7 @@ namespace App\Services\K3;
 use App\Enums\ReportModule;
 use App\Models\Unit;
 use App\Services\Reports\ReportWorkflowService;
+use App\Support\PdfText;
 use Illuminate\Support\Facades\View;
 
 /**
@@ -64,7 +65,7 @@ class K3DocumentBuilder
      */
     public function bodyHtml(array $data): string
     {
-        return View::make('k3.laporan.document-body', ['data' => $data, 'resumeCharts' => $this->resume->charts($data['report'])])->render();
+        return PdfText::normalize(View::make('k3.laporan.document-body', ['data' => $data, 'resumeCharts' => $this->resume->charts($data['report'])])->render());
     }
 
     /**
@@ -85,7 +86,7 @@ class K3DocumentBuilder
      */
     public function pengusahaanBodyHtml(array $data): string
     {
-        return View::make('k3.laporan.pengusahaan-body', ['data' => $data])->render();
+        return PdfText::normalize(View::make('k3.laporan.pengusahaan-body', ['data' => $data])->render());
     }
 
     public function pengusahaanStyles(): string

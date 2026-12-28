@@ -566,10 +566,50 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
                     dirty={dirty}
+                    actions={
+                        <ExportActions
+                            inline
+                            pdfUrl={
+                                k3PengusahaanPdf('jam-kerja', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Laporan Hari Kerja dan Jam Kerja Karyawan"
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={resetChanges}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    size="sm"
+                                    onClick={save}
+                                    disabled={saving || !dirty}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
+                    }
                 />
 
                 {/* Filters */}
-                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
                         label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
@@ -603,41 +643,6 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                             label: String(y),
                         }))}
                     />
-                    <ExportActions
-                        pdfUrl={
-                            k3PengusahaanPdf('jam-kerja', {
-                                query: {
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                },
-                            }).url
-                        }
-                        name="Laporan Hari Kerja dan Jam Kerja Karyawan"
-                        dirty={dirty}
-                    >
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-muted-foreground"
-                            >
-                                <RotateCcw className="size-4" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <Button
-                                onClick={save}
-                                disabled={saving || !dirty}
-                                className="gap-1.5"
-                            >
-                                <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
-                            </Button>
-                        )}
-                    </ExportActions>
                 </div>
 
                 {/* KPI Summary Tiles */}

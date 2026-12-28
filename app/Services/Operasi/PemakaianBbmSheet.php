@@ -3,8 +3,10 @@
 namespace App\Services\Operasi;
 
 use App\Models\Machine;
+use App\Models\OperasiPemakaianBbm;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
+use Illuminate\Support\Carbon;
 
 /**
  * The monthly Pemakaian Bahan Bakar sheet of a unit, laid out like Pemakaian
@@ -130,6 +132,48 @@ class PemakaianBbmSheet
         }
 
         return $this->sanitize($readings, $columns, $daysInMonth);
+    }
+
+    /**
+     * Effective daily BBM readings: saved Pemakaian Bahan Bakar first, filling
+     * missing (fuel_machine, day) cells read-only from Stand Flow Meter (which
+     * itself pulls Operator Opname BBM and DailyEngineReport). Manual entries
+     * always take precedence and source records are never mutated.
+     *
+     * @param  list<array{code: string, name: string, machines: list<array{id: int}>}>|null  $columns
+     * @return array{readings: array<string, array<int, float>>, has_saved: bool, from_source: bool}
+     */
+    public function effectiveReadings(Unit $unit, int $month, int $year, ?array $columns = null): array
+    {
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $columns ??= $this->columns($unit);
+        $record = UlReportScope::first(
+            OperasiPemakaianBbm::query()
+                ->where('unit_id', $unit->id)
+                ->where('month', $month)
+                ->where('year', $year)
+        );
+        $readings = $this->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+        $source = $this->fromStandMeter($unit, $month, $year, $columns, $daysInMonth);
+        $fromSource = false;
+
+        foreach ($source as $key => $days) {
+            foreach ($days as $day => $amount) {
+                if (! isset($readings[$key][$day])) {
+                    $readings[$key][$day] = $amount;
+                    $fromSource = true;
+                }
+            }
+            if (isset($readings[$key])) {
+                ksort($readings[$key]);
+            }
+        }
+
+        return [
+            'readings' => $readings,
+            'has_saved' => $record !== null,
+            'from_source' => $fromSource,
+        ];
     }
 
     public function key(string $fuelCode, int $machineId): string

@@ -72,7 +72,7 @@
                 @foreach ($page['rows'] as $index => $row)
                     <tr>
                         <td class="c">{{ $index + 1 }}</td>
-                        <td></td>
+                        <td class="l">{{ $row['lokasi'] ?? $row['name'] ?? '' }}</td>
                         <td class="c">{{ $index + 1 }}</td>
                         <td class="c">{{ $row['merk'] ? strtoupper($row['merk']) : '-' }}</td>
                         <td class="c">{{ $row['type'] ?: '-' }}</td>

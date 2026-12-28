@@ -1,15 +1,12 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    Cctv,
     CheckCircle2,
-    Eye,
     Plus,
     RotateCcw,
     Save,
-    Sparkles,
     Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
 import { InputPageHeader } from '@/components/input-page-header';
 import {
@@ -29,7 +26,6 @@ import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
@@ -277,33 +273,6 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
         );
     };
 
-    // Calculate CCTV summary statistics
-    const stats = useMemo(() => {
-        const totalEntries = items.length;
-        let amanCount = 0;
-
-        for (const item of items) {
-            if (
-                item.kondisi_pantau.trim().toLowerCase() === 'aman' ||
-                item.kondisi_pantau.trim().toLowerCase() === 'baik'
-            ) {
-                amanCount++;
-            }
-        }
-
-        const amanPercent =
-            totalEntries > 0
-                ? Math.round((amanCount / totalEntries) * 100)
-                : 100;
-
-        return {
-            totalEntries,
-            amanCount,
-            amanPercent,
-            cctvPointsCount: 8,
-        };
-    }, [items]);
-
     if (compact) {
         return (
             <>
@@ -504,45 +473,9 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                 period={`${monthName} ${filters.year}`}
                 saved={has_saved}
                 dirty={dirty}
-            />
-
-            {/* Filter Card & Summary Stats */}
-            <Card className="no-print p-3">
-                <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', val)
-                            }
-                        />
-
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) => handleFilterChange('month', val)}
-                        />
-
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) => handleFilterChange('year', val)}
-                        />
-                    </div>
+                actions={
                     <ExportActions
+                        inline
                         pdfUrl={
                             k3PengusahaanPdf('laporan-cctv', {
                                 query: {
@@ -557,14 +490,15 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                     >
                         {can_write && (
                             <ProjectPullButton
-                                size="default"
+                                size="sm"
                                 onPull={applyPull}
                                 dirty={dirty || has_saved}
                             />
                         )}
                         {dirty && can_write && (
                             <Button
-                                variant="ghost"
+                                size="sm"
+                                variant="outline"
                                 onClick={resetChanges}
                                 className="gap-1.5 text-muted-foreground"
                             >
@@ -572,68 +506,82 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                                 <span>Reset</span>
                             </Button>
                         )}
-
                         {can_write && (
-                            <Button
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5"
-                            >
-                                <Save className="size-4" />
-                                <span>
-                                    {saving ? 'Menyimpan...' : 'Simpan'}
-                                </span>
-                            </Button>
+                            <>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addItem}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    <span>Tambah Baris</span>
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    <span>
+                                        {saving ? 'Menyimpan...' : 'Simpan'}
+                                    </span>
+                                </Button>
+                            </>
                         )}
                     </ExportActions>
+                }
+            />
 
-                    {/* Quick summary badges */}
-                    <div className="flex w-full flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Cctv className="size-3.5 text-muted-foreground" />
-                            <span>8 Titik CCTV Terpantau</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                            <span>
-                                Kondisi: {stats.amanPercent}% Aman / Normal
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-                            <Eye className="size-3.5 text-muted-foreground" />
-                            <span>Pemantauan: Setiap Saat</span>
-                        </div>
-                    </div>
-                </div>
+            {/* Filter bar */}
+            <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                <OperasiSelect
+                    label="Unit Layanan (UL)"
+                    value={String(filters.unit_id)}
+                    options={options.units.map((u) => ({
+                        value: String(u.id),
+                        label: u.name,
+                    }))}
+                    onChange={(val) => handleFilterChange('unit_id', val)}
+                />
 
-                {/* Quick actions for Security Commander */}
+                <OperasiSelect
+                    label="Bulan"
+                    value={String(filters.month)}
+                    options={OPERASI_MONTHS.map((label, idx) => ({
+                        value: String(idx + 1),
+                        label,
+                    }))}
+                    onChange={(val) => handleFilterChange('month', val)}
+                />
+
+                <OperasiSelect
+                    label="Tahun"
+                    value={String(filters.year)}
+                    options={options.years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                    }))}
+                    onChange={(val) => handleFilterChange('year', val)}
+                />
+
                 {can_write && (
-                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={setAllAman}
-                            className="gap-1.5 text-xs"
-                            title="Setel kondisi pantau ke 'Aman'"
-                        >
-                            <Sparkles className="size-3.5 text-amber-500" />
-                            <span>Setel Kondisi Aman</span>
-                        </Button>
-
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={addItem}
-                            className="gap-1.5 text-xs"
+                            onClick={setAllAman}
+                            className="gap-1.5"
+                            title="Setel kondisi pantau ke 'Aman'"
                         >
-                            <Plus className="size-3.5" />
-                            <span>Tambah Catatan Pantau</span>
+                            <CheckCircle2 className="size-4" />
+                            <span>Setel Kondisi Aman</span>
                         </Button>
                     </div>
                 )}
-            </Card>
+            </div>
 
             {/* Printable Container (A4 Portrait matches original scan) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">

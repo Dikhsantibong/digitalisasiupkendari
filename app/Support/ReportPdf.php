@@ -14,6 +14,6 @@ class ReportPdf extends PDF
 {
     public function loadHTML(string $string, ?string $encoding = null): PDF
     {
-        return parent::loadHTML(EmployeePosition::reportText($string), $encoding);
+        return parent::loadHTML(PdfText::normalize(EmployeePosition::reportText($string)), $encoding);
     }
 }

@@ -7,7 +7,6 @@ use App\Enums\MesinHarianJenis;
 use App\Models\Feeder;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
-use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperatorMutasi;
 use App\Models\Unit;
@@ -128,7 +127,7 @@ class LaporanPembangkitPages
             return [
                 'name' => $machine->name,
                 'serial_number' => (string) $machine->serial_number,
-                'merk' => (string) $machine->merk,
+                'merk' => Machine::resolveMerk($machine->merk, $machine->name),
                 'type' => (string) $machine->type,
                 'tahun_operasi' => $machine->tahun_operasi,
                 'jumlah' => 1,
@@ -512,8 +511,7 @@ class LaporanPembangkitPages
     {
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $fuels = $this->bbm->columns($unit);
-        $record = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
-        $readings = $this->bbm->sanitize($record?->raw_readings ?? [], $fuels, $daysInMonth);
+        $readings = $this->bbm->effectiveReadings($unit, $month, $year, $fuels)['readings'];
 
         return $this->daily($fuels, fn (string $code, int $machineId): string => $this->bbm->key($code, $machineId), 'code', $readings, $month, $year, $daysInMonth);
     }
@@ -770,9 +768,7 @@ class LaporanPembangkitPages
     private function bbmLitersByMachine(Unit $unit, int $month, int $year): array
     {
         $columns = $this->bbm->columns($unit);
-        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $record = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
-        $readings = $this->bbm->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+        $readings = $this->bbm->effectiveReadings($unit, $month, $year, $columns)['readings'];
 
         $liters = [];
         foreach ($columns as $fuel) {
