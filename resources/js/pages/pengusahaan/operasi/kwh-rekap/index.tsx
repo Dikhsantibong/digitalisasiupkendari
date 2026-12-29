@@ -235,6 +235,10 @@ export default function KwhRekapIndex({
                                     <table
                                         className="excel-sheet w-full border-collapse text-[13px]"
                                         data-keep-table
+                                        data-sheet-source="Stand kWh Harian"
+                                        data-sheet-source-url={
+                                            standKwh.index({ query }).url
+                                        }
                                     >
                                         <thead className="text-[12px]">
                                             <tr className="bg-secondary">

@@ -146,9 +146,8 @@ export function EnergiPage({
                         }))}
                     />
                     <Button
-                        variant="ghost"
-                        size="sm"
-                        className="ml-auto self-center md:ml-0"
+                        variant="outline"
+                        className="ml-auto md:ml-0"
                         asChild
                     >
                         <a href={standKwh.index({ query }).url}>
@@ -266,6 +265,10 @@ export function EnergiPage({
                                     <table
                                         className="excel-sheet w-full border-collapse text-[13px]"
                                         data-keep-table
+                                        data-sheet-source="Stand kWh Harian"
+                                        data-sheet-source-url={
+                                            standKwh.index({ query }).url
+                                        }
                                     >
                                         <thead>
                                             <tr className="bg-secondary text-[12px] text-foreground">

@@ -5,7 +5,12 @@ import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { isNumberField } from '@/lib/copy-table-excel';
 import { parseSheetClipboard } from '@/lib/input-sheet';
-import type { PastedBlock, Rect, TableGrid } from '@/lib/sheet-clipboard';
+import type {
+    BlockStart,
+    PastedBlock,
+    Rect,
+    TableGrid,
+} from '@/lib/sheet-clipboard';
 import {
     cellsIn,
     editableControl,
@@ -17,7 +22,9 @@ import {
     readTargets,
     rectSize,
     rectToClipboard,
+    startBeside,
     startByLabels,
+    startInRect,
     tableGrid,
     writeControl,
 } from '@/lib/sheet-clipboard';
@@ -613,6 +620,41 @@ export function SheetClipboard({
         }, 0);
     };
 
+    /**
+     * Nothing could be pasted: say so instead of staying silent (user,
+     * 2026-12-29). A table worked out from another page names that page with
+     * data-sheet-source and data-sheet-source-url.
+     */
+    const explain = (table: HTMLTableElement) => {
+        const { sheetSource, sheetSourceUrl } = table.dataset;
+        const options = { id: 'sheet-paste-info', duration: 8000 };
+
+        if (firstEditable(tableGrid(table)) !== null) {
+            toast.info('Sel ini tidak bisa diisi.', {
+                ...options,
+                description: 'Klik kolom yang bisa diisi, lalu tekan Ctrl+V.',
+            });
+        } else if (sheetSource) {
+            toast.info(
+                'Tabel ini dihitung otomatis, jadi tidak bisa ditempel di sini.',
+                {
+                    ...options,
+                    description: `Isi atau tempel datanya di ${sheetSource}.`,
+                    action: sheetSourceUrl
+                        ? {
+                              label: 'Buka',
+                              onClick: () => router.visit(sheetSourceUrl),
+                          }
+                        : undefined,
+                },
+            );
+        } else {
+            toast.info('Tabel ini hanya bisa dilihat, tidak bisa ditempel.', {
+                ...options,
+            });
+        }
+    };
+
     /** Where a block goes when no cell is chosen: the one table that can be filled, or the one with its row labels. */
     const openTable = (
         matrix: string[][],
@@ -627,7 +669,7 @@ export function SheetClipboard({
         );
         const sheets = tables.flatMap((table) => {
             const sheet = tableGrid(table);
-            const first = firstEditable(sheet);
+            const first = startInRect(sheet, matrix);
 
             return first ? [{ sheet, first }] : [];
         });
@@ -648,12 +690,27 @@ export function SheetClipboard({
                 ? placeBlock(only.sheet, matrix, only.first)
                 : null;
 
-        if (placed && placed.cells.length + placed.unread.length >= cells / 2) {
+        if (
+            placed &&
+            (placed.cells.length + placed.unread.length >= cells / 2 ||
+                // As wide as the table: a copy of it, computed columns included.
+                (placed.cells.length > 0 &&
+                    matrix[0].length > 2 &&
+                    [only.sheet.cols, only.sheet.cols - 1].includes(
+                        matrix[0].length,
+                    )))
+        ) {
             return { sheet: only.sheet, start: only.first };
         }
 
         if (sheets.length > 0) {
             toast.info('Klik dulu sel tujuannya, lalu tekan Ctrl+V.');
+        } else {
+            const computed = tables.find((table) => table.dataset.sheetSource);
+
+            if (computed) {
+                explain(computed);
+            }
         }
 
         return null;
@@ -715,22 +772,26 @@ export function SheetClipboard({
                   ? [activeCell]
                   : [];
 
-            if (targets.length === 0) {
+            const fields = targets.flatMap((cell) => {
+                const field = editableControl(cell);
+
+                return field
+                    ? [{ cell, control: field, raw: matrix[0][0] }]
+                    : [];
+            });
+
+            if (fields.length === 0) {
                 // One value into one field: the browser's own paste.
+                if (selection && !typing && !isChoice(active)) {
+                    explain(selection.table);
+                }
+
                 return;
             }
 
             prevent();
             fill({
-                ...readTargets(
-                    targets.flatMap((cell) => {
-                        const field = editableControl(cell);
-
-                        return field
-                            ? [{ cell, control: field, raw: matrix[0][0] }]
-                            : [];
-                    }),
-                ),
+                ...readTargets(fields),
                 rowsOutside: 0,
                 columnsOutside: 0,
             });
@@ -745,7 +806,7 @@ export function SheetClipboard({
 
         const table = selection?.table ?? activeTable;
         let sheet: TableGrid;
-        let start: { row: number; col: number } | null;
+        let start: BlockStart | null;
 
         if (table) {
             sheet = tableGrid(table);
@@ -754,6 +815,11 @@ export function SheetClipboard({
                 : sheet.position(activeCell ?? selection!.anchor);
             const cell = at && sheet.at(at.row, at.col);
             const labelled = startByLabels(sheet, matrix);
+            /** Copied with its TGL column, for the columns of the chosen cell. */
+            const beside =
+                labelled && at
+                    ? startBeside(sheet, matrix, labelled, at)
+                    : null;
 
             if (cell && editableControl(cell)) {
                 // The TGL column was copied along: it goes on TGL, not in the first field.
@@ -763,13 +829,19 @@ export function SheetClipboard({
                     left: 0,
                     right: sheet.cols - 1,
                 });
-                start = labelled && firstOfRow?.col === at.col ? labelled : at;
+                start =
+                    labelled &&
+                    firstOfRow?.col === at.col &&
+                    placeBlock(sheet, matrix, labelled).cells.length > 0
+                        ? labelled
+                        : (beside ?? labelled ?? at);
             } else {
                 // A row label, a heading or a total: the first field of what is selected.
                 start =
+                    beside ??
                     labelled ??
                     (block
-                        ? firstEditable(sheet, selection.rect)
+                        ? startInRect(sheet, matrix, selection.rect)
                         : (at ?? null));
             }
         } else if (fromSheet) {
@@ -787,6 +859,10 @@ export function SheetClipboard({
         const placed = start && placeBlock(sheet, matrix, start);
 
         if (!placed || placed.cells.length + placed.unread.length === 0) {
+            if (table && !typing) {
+                explain(table);
+            }
+
             return;
         }
 

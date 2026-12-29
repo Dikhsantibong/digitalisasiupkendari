@@ -236,6 +236,7 @@ export function SfcPage({
                                     <table
                                         className="excel-sheet w-full border-collapse text-[13px]"
                                         data-keep-table
+                                        data-sheet-source="Pemakaian Bahan Bakar dan Stand kWh Harian"
                                     >
                                         <thead className="text-[12px]">
                                             <tr className="bg-secondary">

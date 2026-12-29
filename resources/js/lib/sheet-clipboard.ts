@@ -416,6 +416,9 @@ export type PastedBlock = {
     columnsOutside: number;
 };
 
+/** The cell of the block's top-left; `labels` = its first columns that are not written. */
+export type BlockStart = { row: number; col: number; labels?: number };
+
 /** The title of a group of rows: one cell across the table. */
 function groupTitle(grid: TableGrid, row: number): string | null {
     const cell = grid.at(row, 0);
@@ -442,13 +445,43 @@ function isTitleLine(cells: string[], title: string): boolean {
 }
 
 /**
+ * The block was copied with its group titles but without the column they stand
+ * in: every title of the table meets an empty line of the block. A block of
+ * just the numbered rows (TGL 1 to 31) has none, whatever days are empty.
+ */
+function carriesTitles(
+    grid: TableGrid,
+    matrix: string[][],
+    start: BlockStart,
+): boolean {
+    const titles: number[] = [];
+    let numbered = 0;
+
+    for (let row = start.row; row < grid.rows; row++) {
+        const label = grid.at(row, 0)?.textContent?.trim() ?? '';
+        numbered += /^\d+$/.test(label) ? 1 : 0;
+
+        if (row < start.row + matrix.length && groupTitle(grid, row) !== null) {
+            titles.push(row - start.row);
+        }
+    }
+
+    return (
+        titles.length > 0 &&
+        matrix.length > numbered &&
+        titles.every((index) => matrix[index].every(isBlank))
+    );
+}
+
+/**
  * A block laid over the table with its top-left cell at `start`. A group title
  * the Excel does not have is stepped over, so no line of data gets lost on it.
+ * The first `labels` columns only named the rows: they are not written.
  */
 export function placeBlock(
     grid: TableGrid,
     matrix: string[][],
-    start: { row: number; col: number },
+    start: BlockStart,
 ): PastedBlock {
     const targets: {
         cell: HTMLTableCellElement;
@@ -458,12 +491,13 @@ export function placeBlock(
     let rowsOutside = 0;
     const columnsOutside = new Set<number>();
     let titles = 0;
+    const carried = carriesTitles(grid, matrix, start);
 
     matrix.forEach((cells, down) => {
         for (;;) {
             const title = groupTitle(grid, start.row + down + titles);
 
-            if (title === null || isTitleLine(cells, title)) {
+            if (carried || title === null || isTitleLine(cells, title)) {
                 break;
             }
 
@@ -479,6 +513,10 @@ export function placeBlock(
         }
 
         cells.forEach((raw, right) => {
+            if (right < (start.labels ?? 0)) {
+                return;
+            }
+
             const col = start.col + right;
 
             if (col >= grid.cols && !isBlank(raw)) {
@@ -607,6 +645,148 @@ export function startByLabels(
     const named = labels.filter((label) => label !== '').length;
 
     return hits >= 3 && hits >= named * 0.6 ? { row: start, col: 0 } : null;
+}
+
+/**
+ * Where a block without row labels starts in a selection (or the table): its
+ * first field. A block as long as the numbered rows (TGL 1 to 31) starts at
+ * number 1, not in a row above it (stand bulan lalu), and one as wide as the
+ * selection at its left edge, computed column or not.
+ */
+export function startInRect(
+    grid: TableGrid,
+    matrix: string[][],
+    rect: Rect = {
+        top: 0,
+        left: 0,
+        bottom: grid.rows - 1,
+        right: grid.cols - 1,
+    },
+): { row: number; col: number } | null {
+    const field = firstEditable(grid, rect);
+
+    if (!field) {
+        return null;
+    }
+
+    const numbered: number[] = [];
+
+    for (let row = rect.top; row <= rect.bottom; row++) {
+        const label = grid.at(row, 0)?.textContent?.trim();
+
+        if (label === String(numbered.length + 1)) {
+            numbered.push(row);
+        }
+    }
+
+    const width = rect.right - rect.left + 1;
+    const beside = rect.left === 0 && width - 1 === matrix[0].length ? 1 : 0;
+
+    return {
+        row:
+            numbered.length > 1 && numbered.length === matrix.length
+                ? numbered[0]
+                : field.row,
+        col:
+            width - beside === matrix[0].length
+                ? rect.left + beside
+                : field.col,
+    };
+}
+
+/** How many first columns of the block repeat the first columns of the table (TGL, or No + Uraian). */
+function repeatedColumns(
+    grid: TableGrid,
+    matrix: string[][],
+    start: { row: number; col: number },
+): number {
+    let count = 1;
+
+    for (; count < matrix[0].length - 1; count++) {
+        let filled = 0;
+        let same = 0;
+
+        matrix.forEach((cells, index) => {
+            const cell = grid.at(start.row + index, count);
+            const text = bare(cells[count] ?? '');
+
+            if (cell && text !== '' && !cell.closest('thead')) {
+                filled++;
+                same +=
+                    editableControl(cell) === null &&
+                    bare(cell.textContent ?? '') === text
+                        ? 1
+                        : 0;
+            }
+        });
+
+        if (filled < 3 || same < filled * 0.6) {
+            break;
+        }
+    }
+
+    return count;
+}
+
+/**
+ * Where a block copied with its TGL column starts when a cell further right
+ * was chosen: the rows by their labels, the figures in the columns that were
+ * chosen. Under a heading that spans several columns (one machine) a block
+ * chosen by its first field, or too wide to fit from there, starts at the
+ * first column of that heading. Null when the block has no room there: then
+ * it is a copy of the whole table.
+ */
+export function startBeside(
+    grid: TableGrid,
+    matrix: string[][],
+    labelled: { row: number; col: number },
+    chosen: { row: number; col: number },
+): BlockStart | null {
+    const labels = repeatedColumns(grid, matrix, labelled);
+    const width = matrix[0].length - labels;
+
+    if (chosen.col <= labels) {
+        return null;
+    }
+
+    let group = { left: chosen.col, right: chosen.col };
+
+    for (let row = 0; row < grid.rows; row++) {
+        const cell = grid.at(row, chosen.col);
+        const pos = cell ? grid.position(cell) : undefined;
+
+        if (!cell?.closest('thead')) {
+            break;
+        }
+
+        if (pos && pos.colSpan > 1) {
+            group = { left: pos.col, right: pos.col + pos.colSpan - 1 };
+            break;
+        }
+    }
+
+    const field = firstEditable(grid, {
+        top: chosen.row,
+        bottom: chosen.row,
+        ...group,
+    });
+    const starts =
+        field?.col === chosen.col || chosen.col + width - 1 > group.right
+            ? [group.left, chosen.col]
+            : [chosen.col];
+
+    for (const left of starts) {
+        const start = { row: labelled.row, col: left - labels, labels };
+
+        if (
+            left + width <= grid.cols &&
+            placeBlock(grid, matrix, start).cells.length > 0
+        ) {
+            return start;
+        }
+    }
+
+    return null;
 }
 
 /** A number with more decimals than this, so a field that refused it may take it rounded. */

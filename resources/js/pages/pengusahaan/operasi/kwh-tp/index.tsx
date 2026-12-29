@@ -130,9 +130,8 @@ export default function KwhTransferPricingIndex({
                         }))}
                     />
                     <Button
-                        variant="ghost"
-                        size="sm"
-                        className="ml-auto self-center md:ml-0"
+                        variant="outline"
+                        className="ml-auto md:ml-0"
                         asChild
                     >
                         <a href={standKwh.index({ query }).url}>
@@ -195,6 +194,10 @@ export default function KwhTransferPricingIndex({
                             <table
                                 className="excel-sheet w-full border-collapse text-[13px]"
                                 data-keep-table={compact ? undefined : true}
+                                data-sheet-source="Stand kWh Harian"
+                                data-sheet-source-url={
+                                    standKwh.index({ query }).url
+                                }
                             >
                                 <thead>
                                     <tr className="border-b border-border bg-secondary text-left text-[12px] whitespace-nowrap text-muted-foreground">
