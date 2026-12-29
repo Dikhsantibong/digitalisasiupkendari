@@ -10,7 +10,7 @@ use App\Models\FireExtinguisherCheck;
 use App\Models\HarBatteryVoltage;
 use App\Models\HarCombustionPressure;
 use App\Models\HarDailyMeeting;
-use App\Models\HarInspeksiP0p5;
+use App\Models\HarInspeksiP0P5;
 use App\Models\HarInstruksiKerja;
 use App\Models\HarLaporanGangguan;
 use App\Models\HarLembarRow;
@@ -620,7 +620,7 @@ class JadwalRealisasiSync
             ],
             'har' => [
                 ['match' => ['baterai'], 'days' => $dated(HarBatteryVoltage::class, 'test_date')],
-                ['match' => ['pemeliharaan periodik', 'overhaul'], 'days' => $dated(HarInspeksiP0p5::class, 'inspection_date')],
+                ['match' => ['pemeliharaan periodik', 'overhaul'], 'days' => $dated(HarInspeksiP0P5::class, 'inspection_date')],
                 ['match' => $ik, 'days' => $dated(HarInstruksiKerja::class, 'tanggal')],
             ],
             'pdm' => [
