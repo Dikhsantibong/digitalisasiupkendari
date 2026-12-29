@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 export type ReportSubmissionAlert = {
     /** The day (Y-m-d): a panel closed today is back tomorrow. */
     key: string;
+    phase?: 'prepare' | 'submit';
     period_label: string;
     last_day: boolean;
     /** The words of Pengaturan Notifikasi; {jumlah} is filled in here. */
@@ -66,9 +67,11 @@ export function ReportSubmissionBanner({
         return null;
     }
 
-    // The list is part of the key: another account in the same tab, or a report
-    // that is rejected later, shows the panel again.
-    const storageKey = `report-submission-alert:${alert.key}:${alert.reports
+    // The phase and list are part of the key: dismissing H-2/H-1 review does
+    // not hide the last-day submit banner, and a report rejected later shows again.
+    const phase = alert.phase ?? 'submit';
+    const isPrepare = phase === 'prepare';
+    const storageKey = `report-submission-alert:${alert.key}:${phase}:${alert.reports
         .map((r) => `${r.module}-${r.unit_id}-${r.status}`)
         .join()}`;
     let hidden = dismissedKey === storageKey;
@@ -96,8 +99,26 @@ export function ReportSubmissionBanner({
     const counted = (text: string) =>
         text.replaceAll('{jumlah}', String(reports.length));
 
+    const tone = isPrepare
+        ? {
+              box: 'border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100',
+              icon: 'text-sky-700 dark:text-sky-300',
+              divide: 'divide-sky-300/60 dark:divide-sky-800',
+              close: 'hover:bg-sky-200/60 active:bg-sky-200/60 dark:hover:bg-sky-900/60',
+              action: 'Review',
+              closeLabel: 'Tutup pengingat persiapan laporan',
+          }
+        : {
+              box: 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100',
+              icon: 'text-amber-700 dark:text-amber-300',
+              divide: 'divide-amber-300/60 dark:divide-amber-800',
+              close: 'hover:bg-amber-200/60 active:bg-amber-200/60 dark:hover:bg-amber-900/60',
+              action: 'Buka',
+              closeLabel: 'Tutup pengingat pengajuan laporan',
+          };
+
     const list = (
-        <ul className="divide-y divide-amber-300/60 dark:divide-amber-800">
+        <ul className={cn('divide-y', tone.divide)}>
             {reports.map((report) => (
                 <li key={`${report.module}:${report.unit_id}`}>
                     <Link
@@ -113,7 +134,7 @@ export function ReportSubmissionBanner({
                             </span>
                         </span>
                         <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
-                            Buka
+                            {tone.action}
                             <ArrowRight className="size-3.5" />
                         </span>
                     </Link>
@@ -126,8 +147,11 @@ export function ReportSubmissionBanner({
         <button
             type="button"
             onClick={dismiss}
-            aria-label="Tutup pengingat pengajuan laporan"
-            className="-mr-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg opacity-70 hover:bg-amber-200/60 active:bg-amber-200/60 sm:size-6 sm:rounded dark:hover:bg-amber-900/60"
+            aria-label={tone.closeLabel}
+            className={cn(
+                '-mr-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg opacity-70 sm:size-6 sm:rounded',
+                tone.close,
+            )}
         >
             <X className="size-4" />
         </button>
@@ -138,10 +162,13 @@ export function ReportSubmissionBanner({
         return (
             <div
                 role="alert"
-                className="mx-4 mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 text-[12.5px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+                className={cn(
+                    'mx-4 mt-3 rounded-xl border px-3 text-[12.5px]',
+                    tone.box,
+                )}
             >
                 <div className="flex min-h-11 items-center gap-1">
-                    <FileClock className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                    <FileClock className={cn('size-4 shrink-0', tone.icon)} />
                     <button
                         type="button"
                         onClick={() => setExpanded((value) => !value)}
@@ -169,11 +196,12 @@ export function ReportSubmissionBanner({
         <div
             role="alert"
             className={cn(
-                'mx-4 mt-3 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-[13px] text-amber-950 sm:rounded-md sm:px-3 sm:py-2.5 md:mx-6 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100',
+                'mx-4 mt-3 flex items-start gap-3 rounded-xl border px-3.5 py-3 text-[13px] sm:rounded-md sm:px-3 sm:py-2.5 md:mx-6',
+                tone.box,
                 className,
             )}
         >
-            <FileClock className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+            <FileClock className={cn('mt-0.5 size-4 shrink-0', tone.icon)} />
             <div className="min-w-0 flex-1">
                 <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">

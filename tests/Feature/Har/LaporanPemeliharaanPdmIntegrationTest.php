@@ -4,6 +4,7 @@ namespace Tests\Feature\Har;
 
 use App\Enums\RoleName;
 use App\Models\HarDailyMeeting;
+use App\Models\HarDocumentRecord;
 use App\Models\HarLaporanGangguan;
 use App\Models\HarLogbookMutasi;
 use App\Models\HarPrelubeTest;
@@ -30,10 +31,11 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * Laporan Pemeliharaan (Akses 2 / Pengusahaan, per UL) mengonsolidasikan
- * seluruh inputan formulir PdM (13 formulir), formulir Pemeliharaan (Daily
- * Meeting, Logbook Mutasi, LH-05), serta seluruh Jadwal & Input PdM (termasuk
- * IK PdM tersimpan) dengan penggabungan PDF Portrait + Landscape.
+ * Laporan Pemeliharaan (Akses 2 / non-project, per UL) tetap memuat 13
+ * formulir teknis lintas unit dalam satu UL, tanpa menyisipkan bagian Laporan
+ * Project (Formulir Project HAR: Daily Meeting, Logbook Mutasi, LH-05; maupun
+ * Jadwal & Input PdM). Bagian project tersebut tetap berada di Laporan Project
+ * Pemeliharaan dan Laporan Project PdM masing-masing.
  */
 class LaporanPemeliharaanPdmIntegrationTest extends TestCase
 {
@@ -252,54 +254,34 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
             'judul' => 'IK PENGAMBILAN SAMPEL PELUMAS PDM UJI',
         ]);
 
-        // Open Laporan Pemeliharaan (Akses 2 / Pengusahaan) for the UL.
+        // Stale v10 saved document containing embedded project HTML must be ignored and rebuilt cleanly.
+        HarDocumentRecord::query()->create([
+            'unit_id' => $this->induk->id,
+            'type' => 'pengusahaan',
+            'month' => 8,
+            'year' => 2026,
+            'format' => 'html',
+            'content_version' => 10,
+            'content_html' => '<div id="pdm-part-jadwal-harian">Old embedded project HTML</div>',
+        ]);
+
+        // Open Laporan Pemeliharaan (Akses 2 / non-project) for the UL.
         $tlHar = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->induk);
         $this->actingAs($tlHar)
             ->get(route('har.laporan.pengusahaan.edit', ['service_unit_id' => $this->ul->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('har/laporan/pengusahaan')
+                ->where('has_saved', false)
                 ->loadDeferredProps('document', fn ($page) => $page
                     ->where('content', function (string $content): bool {
                         $expectedStrings = [
-                            // Formulir PdM: both entries on Machine 1 & Unit 2's Vibration.
+                            // 13 Formulir Teknis: both entries on Machine 1 & Unit 2's Vibration.
                             'Formulir Checklist Prelube Test — MAK #1 (05/08/2026)',
                             'Formulir Checklist Prelube Test — MAK #1 (21/08/2026)',
                             'Prelube awal bulan aman',
                             'Prelube akhir bulan aman',
                             'Vibrasi CUMMINS #2 dalam batas standar',
-                            // HAR Formulirs.
-                            'id="har-formulir-daily-meeting"',
-                            'Briefing Pemeliharaan Gabungan UL',
-                            'id="har-formulir-logbook-mutasi"',
-                            'Pembersihan AVR Unit 2',
-                            'id="har-formulir-laporan-gangguan-lh05-',
-                            'Gangguan LH05 Sensor Suhu Unit 2',
-                            // PdM Jadwal (4).
-                            'id="pdm-part-jadwal-harian"',
-                            'Monitoring Vibrasi Rutin PdM',
-                            'id="pdm-part-jadwal-patrol-check"',
-                            'Petugas Patrol PdM Unit 2',
-                            'id="pdm-part-jadwal-5s5r"',
-                            'Penerapan 5S5R Area PdM',
-                            'id="pdm-part-jadwal-meeting"',
-                            'Evaluasi Bulanan PdM KIT',
-                            // PdM Input (including merged multi-unit Sample Monitoring & IK PdM).
-                            'id="pdm-part-kesiapan-apd"',
-                            'Earplug Ruang Mesin PdM',
-                            'id="pdm-part-sample-monitoring"',
-                            'Sampel Unit Induk MAK #1',
-                            'Sampel Unit Kedua CUMMINS #2',
-                            'id="pdm-part-permit-to-work"',
-                            'PTW Pengambilan Sample Oli Panas',
-                            'id="pdm-part-checklist-5s5r"',
-                            'Alat vibrasi tertata rapi',
-                            // Vibrasi PdM = one recap of the month's Formulir PdM (user, 2026-12-11), not a part per machine.
-                            'id="pdm-part-vibrasi"',
-                            'id="pdm-part-realisasi-prediktif"',
-                            'Thermography Panel Kubikel',
-                            'id="pdm-part-instruksi-kerja"',
-                            'IK PENGAMBILAN SAMPEL PELUMAS PDM UJI',
                         ];
 
                         foreach ($expectedStrings as $needle) {
@@ -308,27 +290,71 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
                             }
                         }
 
-                        // Unsaved Formulir PdM (e.g. Hydrotest) renders 1 blank sheet instead of 1 per machine.
+                        $excludedProjectStrings = [
+                            'Old embedded project HTML',
+                            'id="har-formulir-daily-meeting"',
+                            'Briefing Pemeliharaan Gabungan UL',
+                            'id="har-formulir-logbook-mutasi"',
+                            'Pembersihan AVR Unit 2',
+                            'id="har-formulir-laporan-gangguan-lh05-',
+                            'Gangguan LH05 Sensor Suhu Unit 2',
+                            'id="pdm-part-jadwal-harian"',
+                            'Monitoring Vibrasi Rutin PdM',
+                            'id="pdm-part-jadwal-patrol-check"',
+                            'Petugas Patrol PdM Unit 2',
+                            'id="pdm-part-jadwal-5s5r"',
+                            'id="pdm-part-jadwal-meeting"',
+                            'id="pdm-part-kesiapan-apd"',
+                            'Earplug Ruang Mesin PdM',
+                            'id="pdm-part-sample-monitoring"',
+                            'id="pdm-part-permit-to-work"',
+                            'id="pdm-part-checklist-5s5r"',
+                            'id="pdm-part-vibrasi"',
+                            'id="pdm-part-realisasi-prediktif"',
+                            'id="pdm-part-instruksi-kerja"',
+                            'IK PENGAMBILAN SAMPEL PELUMAS PDM UJI',
+                        ];
+
+                        foreach ($excludedProjectStrings as $needle) {
+                            if (str_contains($content, $needle)) {
+                                return false;
+                            }
+                        }
+
+                        // Unsaved Formulir Teknis (e.g. Hydrotest) renders 1 blank sheet instead of 1 per machine.
                         return substr_count($content, 'Formulir Checklist Hydrotest —') === 1;
                     })
-                    ->where('content_styles', fn (string $styles): bool => str_contains($styles, '.har-v-')
-                        && str_contains($styles, '.pdm-v-')),
+                    ->where('content_styles', fn (string $styles): bool => ! str_contains($styles, '.pdm-v-')
+                        && ! str_contains($styles, '.har-v-')),
                 ),
             );
 
-        // Laporan Project Pemeliharaan stays completely separate (no PdM jadwal embedded).
+        // Laporan Project Pemeliharaan still carries its HAR project formulirs (Daily Meeting, etc.).
         $koordinatorHar = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->induk);
         $this->actingAs($koordinatorHar)
             ->get(route('har.laporan.document.edit', ['unit_id' => $this->induk->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->loadDeferredProps('document', fn ($page) => $page
-                    ->where('content', fn (string $content): bool => ! str_contains($content, 'id="pdm-part-jadwal-harian"')),
+                    ->where('content', fn (string $content): bool => str_contains($content, 'Briefing Pemeliharaan Gabungan UL')
+                        && ! str_contains($content, 'id="pdm-part-jadwal-harian"')),
+                ),
+            );
+
+        // Laporan Project PdM still carries its own PdM schedules and inputs.
+        $koordinatorPdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->induk);
+        $this->actingAs($koordinatorPdm)
+            ->get(route('pdm.laporan.document.edit', ['unit_id' => $this->induk->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', fn (string $content): bool => str_contains($content, 'Monitoring Vibrasi Rutin PdM')
+                        && str_contains($content, 'Earplug Ruang Mesin PdM')),
                 ),
             );
     }
 
-    public function test_laporan_pemeliharaan_pdf_merges_portrait_and_landscape_pages(): void
+    public function test_laporan_pemeliharaan_pdf_exports_cleanly(): void
     {
         $tlHar = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->induk);
 
@@ -351,6 +377,6 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
             ->map(fn (int $page): string => $reader->getTemplateSize($reader->importPage($page))['orientation']);
 
         $this->assertSame('P', $orientations->first(), 'cover page must be portrait');
-        $this->assertEqualsCanonicalizing(['P', 'L'], $orientations->unique()->values()->all());
+        $this->assertSame(['P'], $orientations->unique()->values()->all());
     }
 }

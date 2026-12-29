@@ -224,8 +224,8 @@ class PdmFormulirTest extends TestCase
     {
         $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
 
-        // Akses 1 (Koordinator), Akses 2 (TL & Staf) and the Harmes / Harlist field staff (user, 2026-12-08).
-        foreach ([RoleName::KoordinatorPemeliharaan, RoleName::TeamLeaderPemeliharaan, RoleName::StafPemeliharaan, RoleName::Harmes, RoleName::Harlist] as $role) {
+        // Akses 1 (Koordinator), Akses 2 (TL, TL Ophar & Staf) and the Harmes / Harlist field staff (user, 2026-12-08 & 2026-12-30).
+        foreach ([RoleName::KoordinatorPemeliharaan, RoleName::TeamLeaderPemeliharaan, RoleName::TeamLeaderOphar, RoleName::StafPemeliharaan, RoleName::Harmes, RoleName::Harlist] as $role) {
             $user = $this->userWithRole($role, $this->unit);
             $this->actingAs($user)->get(route('pdm.formulir.index'))->assertOk();
 
@@ -243,6 +243,28 @@ class PdmFormulirTest extends TestCase
             'checklist_items' => [['cylinder' => 1, 'camshaft' => 'v', 'conrod' => 'v', 'piston' => 'v', 'rocker_arm' => 'v', 'notes' => '']],
         ])->assertSessionHasNoErrors();
         $this->assertSame(1, HarPrelubeTest::query()->count());
+
+        // Harmes & Harlist can also save and export PDF on the PdM formulirs (vibration, combustion-pressure, lube-quality).
+        foreach ([RoleName::Harmes, RoleName::Harlist] as $role) {
+            $field = $this->userWithRole($role, $this->unit);
+            foreach (['vibration', 'combustion-pressure', 'lube-quality'] as $slug) {
+                $form = null;
+                $this->actingAs($field)->get(route("pdm.formulir.{$slug}.index", $query))
+                    ->assertOk()
+                    ->assertInertia(function (AssertableInertia $page) use (&$form): void {
+                        $page->where('can_write', true);
+                        $form = $page->toArray()['props']['form'];
+                    });
+
+                $photo = $slug === 'lube-quality' ? ['photo' => UploadedFile::fake()->image('sampel.jpg')] : [];
+                $this->actingAs($field)->post(route("pdm.formulir.{$slug}.store"), [...$query, ...$form, ...$photo])
+                    ->assertSessionHasNoErrors();
+
+                $this->actingAs($field)->get(route("pdm.formulir.{$slug}.pdf", $query))
+                    ->assertOk()
+                    ->assertHeader('Content-Type', 'application/pdf');
+            }
+        }
 
         // A record saved from Pemeliharaan is the same PdM record.
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);

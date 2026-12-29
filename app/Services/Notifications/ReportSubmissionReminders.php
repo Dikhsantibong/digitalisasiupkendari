@@ -75,6 +75,7 @@ class ReportSubmissionReminders
      *
      * @return array{
      *     key: string,
+     *     phase: 'prepare'|'submit',
      *     period_label: string,
      *     last_day: bool,
      *     title: string,
@@ -128,6 +129,14 @@ class ReportSubmissionReminders
         }
 
         $today = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+        $isPrepare = $period->isSameMonth($today) && ! $today->isLastOfMonth();
+        $phase = $isPrepare ? 'prepare' : 'submit';
+        $panelKey = match (true) {
+            $isPrepare => 'panel_siapkan',
+            $today->isLastOfMonth() => 'panel_akhir',
+            default => 'panel',
+        };
+        $mobileKey = $isPrepare ? 'panel_hp_siapkan' : 'panel_hp';
         $about = [
             'nama' => $user->name,
             'laporan' => implode(', ', array_unique(array_column($reports, 'label'))),
@@ -137,16 +146,17 @@ class ReportSubmissionReminders
             // The panel counts the reports itself: it leaves out the one whose page is open.
             'jumlah' => '{jumlah}',
         ];
-        $text = $this->settings->text(ReminderSettings::REPORT, $today->isLastOfMonth() ? 'panel_akhir' : 'panel', $about);
+        $text = $this->settings->text(ReminderSettings::REPORT, $panelKey, $about);
 
         return [
             // One day: a panel closed today is back tomorrow.
             'key' => $today->toDateString(),
+            'phase' => $phase,
             'period_label' => $about['periode'],
             'last_day' => $today->isLastOfMonth(),
             'title' => $text['title'],
             'message' => $text['body'],
-            'mobile_title' => $this->settings->text(ReminderSettings::REPORT, 'panel_hp', $about)['title'],
+            'mobile_title' => $this->settings->text(ReminderSettings::REPORT, $mobileKey, $about)['title'],
             'reports' => $reports,
         ];
     }
@@ -171,10 +181,11 @@ class ReportSubmissionReminders
         $sent = 0;
         foreach ($users as $user) {
             $pending = $this->pendingFor($user, $now);
+            $messageKey = ($pending['phase'] ?? 'submit') === 'prepare' ? 'siapkan' : 'ajukan';
 
             foreach ($pending['reports'] ?? [] as $report) {
                 $sent += $this->sender->send($user, $this->settings->compose(
-                    ReminderSettings::REPORT, 'ajukan',
+                    ReminderSettings::REPORT, $messageKey,
                     [
                         'laporan' => $report['label'],
                         'unit' => $report['unit_name'],
@@ -185,7 +196,7 @@ class ReportSubmissionReminders
                     NotificationCategory::Laporan,
                     $report['base'],
                     $report['url'],
-                    "laporan-ajukan:{$report['module']}:{$report['unit_id']}:{$pending['key']}",
+                    "laporan-{$messageKey}:{$report['module']}:{$report['unit_id']}:{$pending['key']}",
                     $report['unit_id'],
                 )) ? 1 : 0;
             }

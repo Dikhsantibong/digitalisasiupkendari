@@ -116,6 +116,7 @@ class FormulirHubController extends Controller
             PermissionName::PdmInputWrite,
             PermissionName::HarInputView,
             PermissionName::HarPengusahaanView,
+            PermissionName::HarLapanganAirPendingin,
         ])->contains(fn (PermissionName $permission): bool => $user->hasPermissionTo($permission))) {
             return true;
         }

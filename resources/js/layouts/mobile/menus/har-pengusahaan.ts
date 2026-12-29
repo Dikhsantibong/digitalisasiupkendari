@@ -1,5 +1,8 @@
 import { FileBarChart } from 'lucide-react';
-import { harPdmFormulirMenus } from '@/layouts/mobile/menus/pemeliharaan';
+import {
+    harPdmFormulirMenus,
+    harPdmMeasurementMenus,
+} from '@/layouts/mobile/menus/pemeliharaan';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import {
     PENGUSAHAAN_MENUS,
@@ -40,6 +43,11 @@ export const HAR_PENGUSAHAAN_MENUS: MobileMenu[] = [
     })),
     // Formulir PdM, also opened from Pemeliharaan (user, 2026-12-08).
     ...harPdmFormulirMenus('har.pengusahaan.view', 'har-pengusahaan-pdm'),
+    // Formulir & pengukuran PdM/MATLEV, also opened from Pemeliharaan (user, 2026-12-30).
+    ...harPdmMeasurementMenus(
+        'har.pengusahaan.view',
+        'har-pengusahaan-pdm-ukur',
+    ),
     {
         key: 'har-pengusahaan-laporan',
         group: 'har-laporan',

@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Machine;
 use App\Models\PdmFormDocument;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Pdm\PdmFormDocuments;
 use App\Services\Pdm\PdmFormulirRecap;
@@ -47,7 +48,7 @@ class FormInputController extends Controller
     public function index(Request $request, string $form): Response
     {
         $definition = $this->definition($form);
-        [$units, $unit, $month, $year] = $this->pdmReadTarget($request);
+        [$units, $unit, $month, $year] = $this->pdmFormReadTarget($request, $definition);
 
         if ($definition->recapOf() !== null) {
             return $this->recapPage($request, $definition, $units, $unit, $month, $year);
@@ -64,7 +65,7 @@ class FormInputController extends Controller
                 'machines' => $machines->map(fn (Machine $m): array => ['id' => $m->id, 'name' => $m->name])->values()->all(),
             ],
             'document' => $this->documents->load($definition, $unit, $month, $year, $this->subject($machine), $machine),
-            'can_write' => $request->user()->hasPermissionTo(PermissionName::PdmInputWrite),
+            'can_write' => $this->canWriteForm($request->user(), $definition),
         ]);
     }
 
@@ -73,7 +74,7 @@ class FormInputController extends Controller
         $definition = $this->definition($form);
         // A recap is read-only: its numbers are saved in the Formulir PdM.
         abort_if($definition->recapOf() !== null, 404);
-        [$unit, $month, $year] = $this->pdmWriteTarget($request);
+        [$unit, $month, $year] = $this->pdmFormWriteTarget($request, $definition);
         [, $machine] = $this->machine($definition, $unit, $request);
 
         $rules = [
@@ -147,7 +148,7 @@ class FormInputController extends Controller
     public function pdf(Request $request, string $form): HttpResponse
     {
         $definition = $this->definition($form);
-        [, $unit, $month, $year] = $this->pdmReadTarget($request);
+        [, $unit, $month, $year] = $this->pdmFormReadTarget($request, $definition);
         [, $machine] = $definition->recapOf() !== null
             ? [null, $this->recapMachine($unit, $request)]
             : $this->machine($definition, $unit, $request);
@@ -285,7 +286,7 @@ class FormInputController extends Controller
             ],
             'recap' => app(PdmFormulirRecap::class)->build($source, $unit, $month, $year, $machine?->id),
             'formulir_url' => route("pdm.formulir.{$source}.index", ['unit_id' => $unit->id], false),
-            'can_write_formulir' => $request->user()->hasPermissionTo(PermissionName::PdmInputWrite),
+            'can_write_formulir' => $this->canWriteRecapSource($request->user(), $source),
         ]);
     }
 
@@ -295,5 +296,96 @@ class FormInputController extends Controller
         $id = $request->integer('machine_id');
 
         return $id > 0 ? Machine::query()->where('unit_id', $unit->id)->find($id) : null;
+    }
+
+    /**
+     * Gate a read (page or PDF) for generic PdM forms, also opening the PdM
+     * measurement forms (air-pendingin) and monthly recaps (pelumas, vibrasi)
+     * to Pemeliharaan roles.
+     *
+     * @return array{0: Collection<int, Unit>, 1: Unit, 2: int, 3: int}
+     */
+    private function pdmFormReadTarget(Request $request, PdmForm $definition): array
+    {
+        $user = $request->user();
+        abort_unless($this->canViewForm($user, $definition), 403);
+
+        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'service_unit_id']);
+        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+
+        $unit = Unit::query()->with('serviceUnit')->findOrFail((int) ($request->integer('unit_id') ?: $units->first()->id));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        [$month, $year] = $this->pdmPeriod($request);
+
+        return [$units, $unit, $month, $year];
+    }
+
+    /**
+     * Gate a write for generic PdM forms, also allowing Pemeliharaan roles to
+     * save air-pendingin measurements.
+     *
+     * @return array{0: Unit, 1: int, 2: int}
+     */
+    private function pdmFormWriteTarget(Request $request, PdmForm $definition): array
+    {
+        $user = $request->user();
+        abort_unless($this->canWriteForm($user, $definition), 403);
+
+        $request->validate([
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        return [$unit, (int) $request->integer('month'), (int) $request->integer('year')];
+    }
+
+    private function canViewForm(User $user, PdmForm $definition): bool
+    {
+        if ($user->hasPermissionTo(PermissionName::PdmInputView) || $user->hasPermissionTo(PermissionName::PdmLaporanView)) {
+            return true;
+        }
+
+        return match ($definition->key()) {
+            'air-pendingin' => $user->hasPermissionTo(PermissionName::HarInputView)
+                || $user->hasPermissionTo(PermissionName::HarPengusahaanView)
+                || $this->canWriteForm($user, $definition),
+            'pelumas' => $user->hasPermissionTo(PermissionName::HarInputView)
+                || $user->hasPermissionTo(PermissionName::HarPengusahaanView)
+                || $user->hasPermissionTo(PermissionName::HarLapanganLubeQuality)
+                || $this->canWriteRecapSource($user, 'lube-quality'),
+            'vibrasi' => $user->hasPermissionTo(PermissionName::HarInputView)
+                || $user->hasPermissionTo(PermissionName::HarPengusahaanView)
+                || $user->hasPermissionTo(PermissionName::HarLapanganVibration)
+                || $this->canWriteRecapSource($user, 'vibration'),
+            default => false,
+        };
+    }
+
+    private function canWriteForm(User $user, PdmForm $definition): bool
+    {
+        if ($user->hasPermissionTo(PermissionName::PdmInputWrite)) {
+            return true;
+        }
+
+        if ($definition->key() === 'air-pendingin') {
+            return $user->hasPermissionTo(PermissionName::HarInputWrite)
+                || $user->hasPermissionTo(PermissionName::HarPengusahaanWrite)
+                || $user->hasPermissionTo(PermissionName::HarLapanganAirPendingin);
+        }
+
+        return false;
+    }
+
+    private function canWriteRecapSource(User $user, string $source): bool
+    {
+        return $user->hasPermissionTo(PermissionName::PdmInputWrite)
+            || $user->hasPermissionTo(PermissionName::HarInputWrite)
+            || $user->hasPermissionTo(PermissionName::HarPengusahaanWrite)
+            || $user->hasPermissionTo('har.lapangan.'.str_replace('-', '_', $source));
     }
 }

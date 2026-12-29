@@ -153,6 +153,7 @@ enum PermissionName: string
     case HarLapanganVibration = 'har.lapangan.vibration';
     case HarLapanganLubeQuality = 'har.lapangan.lube_quality';
     case HarLapanganBatteryVoltage = 'har.lapangan.battery_voltage';
+    case HarLapanganAirPendingin = 'har.lapangan.air_pendingin';
     case HarLapanganLaporanGangguan = 'har.lapangan.laporan_gangguan';
     case HarLapanganDailyMeeting = 'har.lapangan.daily_meeting';
     case HarLapanganLogbookMutasi = 'har.lapangan.logbook_mutasi';
@@ -375,6 +376,7 @@ enum PermissionName: string
             self::HarLapanganVibration,
             self::HarLapanganLubeQuality,
             self::HarLapanganBatteryVoltage,
+            self::HarLapanganAirPendingin,
             self::HarLapanganLaporanGangguan,
             self::HarLapanganDailyMeeting,
             self::HarLapanganLogbookMutasi => PermissionGroup::PemeliharaanLapangan,
@@ -578,6 +580,7 @@ enum PermissionName: string
             self::HarLapanganVibration => 'Input lapangan: Formulir Tekanan Vibrasi',
             self::HarLapanganLubeQuality => 'Input lapangan: Formulir Kualitas Pelumas',
             self::HarLapanganBatteryVoltage => 'Input lapangan: Formulir Tegangan Baterai',
+            self::HarLapanganAirPendingin => 'Input lapangan: Pengukuran Kualitas Air Pendingin',
             self::HarLapanganLaporanGangguan => 'Input lapangan: Formulir Laporan Gangguan (LH-05)',
             self::HarLapanganDailyMeeting => 'Input lapangan: Formulir Daily Meeting',
             self::HarLapanganLogbookMutasi => 'Input lapangan: Form Logbook Mutasi Harian',

@@ -34,8 +34,8 @@ class LaporanPengusahaanController extends Controller
     use RendersReportPdf;
     use ResolvesUlReport;
 
-    /** v8 = Lembar Pengesahan removed; v9 = one report per UL; v10 = embeds Formulir PdM, Formulir HAR, Jadwal & Input PdM. */
-    private const BODY_VERSION = 10;
+    /** v8 = Lembar Pengesahan removed; v9 = one report per UL; v10 = embeds Formulir PdM, Formulir HAR, Jadwal & Input PdM; v11 = remove Laporan Project parts (Formulir Project HAR, Jadwal & Input PdM) so Laporan Pemeliharaan non-project stays separate from Laporan Project. */
+    private const BODY_VERSION = 11;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN';
 

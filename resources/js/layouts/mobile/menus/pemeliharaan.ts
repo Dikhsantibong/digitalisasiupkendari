@@ -1,8 +1,10 @@
 import {
+    Activity,
     AlertTriangle,
     CalendarRange,
     ClipboardCheck,
     ClipboardList,
+    Droplets,
     FileText,
     Gauge,
     Image,
@@ -15,7 +17,10 @@ import {
     Wrench,
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
-import { HAR_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
+import {
+    HAR_FORMULIR_MENUS,
+    PDM_FORMULIR_MENUS,
+} from '@/lib/pdm-formulir-menus';
 import { HAR_PENGUSAHAAN_INPUT_PERMISSIONS } from '@/lib/pengusahaan-menus';
 import flmOperasi from '@/routes/har/flm-operasi';
 import dailyMeeting from '@/routes/har/formulir/daily-meeting';
@@ -34,6 +39,7 @@ import inputLogistik from '@/routes/har/pengusahaan/input-logistik';
 import laporanKegiatan from '@/routes/har/pengusahaan/laporan-kegiatan';
 import rencanaRealisasi from '@/routes/har/pengusahaan/rencana-realisasi';
 import operasiPtw from '@/routes/operasi/input/permit-to-work';
+import pdmForms from '@/routes/pdm/input/forms';
 
 type Entry = [
     key: string,
@@ -243,6 +249,82 @@ export const harPdmFormulirMenus = (
         ...(permission ? {} : { coveredBy: 'har.input.view' }),
     }));
 
+/**
+ * Formulir PdM & seluruh pengukuran PdM/MATLEV (Tekanan Pembakaran, Vibrasi,
+ * Kualitas Pelumas, Kualitas Air Pendingin, serta rekap bulanan Pelumas &
+ * Vibrasi) yang dibuka juga untuk personel Pemeliharaan (user, 2026-12-30).
+ */
+export const harPdmMeasurementMenus = (
+    permission?: string,
+    keyPrefix = 'har-pdm-ukur',
+): MobileMenu[] => {
+    const coveredBy = permission
+        ? {}
+        : {
+              coveredBy: [
+                  'pdm.input.view',
+                  'har.input.view',
+                  'har.pengusahaan.view',
+              ],
+          };
+
+    return [
+        ...PDM_FORMULIR_MENUS.map((menu) => ({
+            key: `${keyPrefix}-${menu.slug}`,
+            group: 'pdm-formulir' as const,
+            title: menu.title,
+            short: menu.short,
+            description: 'Formulir PdM — per mesin & tanggal uji',
+            icon: menu.icon,
+            tone: menu.tone,
+            href: menu.href,
+            component: `pdm/formulir/${menu.slug}/index`,
+            permission:
+                permission ?? `har.lapangan.${menu.slug.replace(/-/g, '_')}`,
+            ...coveredBy,
+        })),
+        {
+            key: `${keyPrefix}-air-pendingin`,
+            group: 'pdm-formulir',
+            title: 'Pengukuran Kualitas Air Pendingin',
+            short: 'Air Pendingin',
+            description: 'Parameter kualitas air pendingin mesin',
+            icon: Droplets,
+            tone: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400',
+            href: pdmForms.index('air-pendingin').url,
+            component: 'pdm/input/air-pendingin/index',
+            permission: permission ?? 'har.lapangan.air_pendingin',
+            ...coveredBy,
+        },
+        {
+            key: `${keyPrefix}-pelumas`,
+            group: 'pdm-formulir',
+            title: 'Rekap Pengukuran Kualitas Pelumas',
+            short: 'Rekap Pelumas',
+            description: 'Rekap bulanan Kualitas Pelumas per mesin',
+            icon: Gauge,
+            tone: 'bg-lime-500/10 text-lime-700 dark:text-lime-400',
+            href: pdmForms.index('pelumas').url,
+            component: 'pdm/input/pelumas/index',
+            permission: permission ?? 'har.lapangan.lube_quality',
+            ...coveredBy,
+        },
+        {
+            key: `${keyPrefix}-vibrasi`,
+            group: 'pdm-formulir',
+            title: 'Rekap Pengukuran Vibrasi',
+            short: 'Rekap Vibrasi',
+            description: 'Rekap bulanan Vibrasi mesin & generator',
+            icon: Activity,
+            tone: 'bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400',
+            href: pdmForms.index('vibrasi').url,
+            component: 'pdm/input/vibrasi/index',
+            permission: permission ?? 'har.lapangan.vibration',
+            ...coveredBy,
+        },
+    ];
+};
+
 /** HAR Pengusahaan inputs also opened to Harmes, Harlist & Koordinator Pemeliharaan. */
 export const HAR_PENGUSAHAAN_INPUT_MENUS: MobileMenu[] = toMenus(
     INPUT_PENGUSAHAAN,
@@ -255,6 +337,7 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     ...toMenus(INPUT, 'har-input'),
     ...toMenus(FORMULIR, 'har-formulir'),
     ...harPdmFormulirMenus(),
+    ...harPdmMeasurementMenus(),
     ...HAR_PENGUSAHAAN_INPUT_MENUS,
     // Laporan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5.
     {

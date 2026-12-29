@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, setLayoutProps } from '@inertiajs/react';
 import {
     Check,
     Download,
@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { usePermissions } from '@/hooks/use-permissions';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
@@ -53,6 +54,7 @@ import type {
 } from '@/lib/pdm-input-excel';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
+import pdmFormulir from '@/routes/pdm/formulir';
 import pdmInput from '@/routes/pdm/input';
 import forms from '@/routes/pdm/input/forms';
 import type { IdName } from '@/types';
@@ -128,7 +130,23 @@ export function PdmFormInputPage({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const { can } = usePermissions();
     const compact = useCompactLayout();
+    const hasPdmInput = can('pdm.input.view');
+    const backHref = hasPdmInput
+        ? pdmInput.index().url
+        : pdmFormulir.index().url;
+
+    setLayoutProps({
+        breadcrumbs: [
+            { title: 'Dashboard', href: dashboard() },
+            hasPdmInput
+                ? { title: 'Input PdM & Maturity Level', href: pdmInput.index() }
+                : { title: 'Formulir PdM', href: pdmFormulir.index() },
+            { title: form.title, href: forms.index(form.key) },
+        ],
+    });
+
     // Phone: the row just added opens in the compact list (flat index across sections).
     const [focus, setFocus] = useState<{ index: number; nonce: number } | null>(
         null,
@@ -1169,7 +1187,7 @@ export function PdmFormInputPage({
                         <div className="flex flex-wrap gap-2">
                             <Button
                                 variant="outline"
-                                onClick={() => router.get(pdmInput.index().url)}
+                                onClick={() => router.get(backHref)}
                             >
                                 Kembali
                             </Button>

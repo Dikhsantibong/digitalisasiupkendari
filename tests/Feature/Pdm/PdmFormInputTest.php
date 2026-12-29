@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Machine;
 use App\Models\PdmFormDocument;
 use App\Models\PdmFormItem;
+use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Support\PdmForms\ChecklistPatrolCheckPdmForm;
 use App\Support\PdmForms\PatrolCheckPdmForm;
@@ -436,5 +437,128 @@ class PdmFormInputTest extends TestCase
         $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
             ->post(route('pdm.input.forms.store', ['form' => 'kontrol-material']), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026])
             ->assertForbidden();
+    }
+
+    public function test_pemeliharaan_roles_can_access_pdm_measurement_forms_and_recaps_only(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        Machine::factory()->forUnit($unit)->create();
+        $roles = [
+            RoleName::KoordinatorPemeliharaan,
+            RoleName::TeamLeaderPemeliharaan,
+            RoleName::TeamLeaderOphar,
+            RoleName::StafPemeliharaan,
+            RoleName::Harmes,
+            RoleName::Harlist,
+        ];
+
+        foreach ($roles as $role) {
+            $user = $this->userWithRole($role, $unit);
+
+            $this->actingAs($user)
+                ->get(route('pdm.input.forms.index', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('pdm/input/air-pendingin/index')
+                    ->where('can_write', true));
+
+            $this->actingAs($user)
+                ->post(route('pdm.input.forms.store', ['form' => 'air-pendingin']), [
+                    'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                    'header' => [],
+                    'rows' => [
+                        'pengukuran' => [
+                            ['tanggal' => '2026-08-05', 'process' => 'Air Baku', 'ph' => '7.1'],
+                        ],
+                    ],
+                ])
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
+
+            $this->actingAs($user)
+                ->get(route('pdm.input.forms.pdf', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+
+            foreach (['pelumas', 'vibrasi'] as $recap) {
+                $this->actingAs($user)
+                    ->get(route('pdm.input.forms.index', ['form' => $recap, 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                    ->assertOk()
+                    ->assertInertia(fn ($page) => $page
+                        ->component("pdm/input/{$recap}/index")
+                        ->where('can_write_formulir', true));
+
+                $this->actingAs($user)
+                    ->get(route('pdm.input.forms.pdf', ['form' => $recap, 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                    ->assertOk()
+                    ->assertHeader('content-type', 'application/pdf');
+            }
+
+            // Non-measurement PdM forms & hub stay restricted.
+            $this->actingAs($user)->get(route('pdm.input.index'))->assertForbidden();
+            foreach (['checklist-5s5r', 'kontrol-material', 'patrol-check-pdm', 'checklist-patrol-check'] as $restricted) {
+                $this->actingAs($user)
+                    ->get(route('pdm.input.forms.index', ['form' => $restricted, 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                    ->assertForbidden();
+            }
+        }
+    }
+
+    public function test_read_only_pemeliharaan_roles_can_view_pdm_measurements_without_saving(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create();
+        $unit = Unit::factory()->create(['is_active' => true, 'service_unit_id' => $serviceUnit->id]);
+        Machine::factory()->forUnit($unit)->create();
+
+        foreach ([RoleName::AsmanPemeliharaan, RoleName::ManagerUl] as $role) {
+            $scope = $role === RoleName::ManagerUl ? $serviceUnit : $unit;
+            $user = $this->userWithRole($role, $scope);
+
+            $this->actingAs($user)
+                ->get(route('pdm.input.forms.index', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page->where('can_write', false));
+
+            $this->actingAs($user)
+                ->post(route('pdm.input.forms.store', ['form' => 'air-pendingin']), [
+                    'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                    'header' => [],
+                    'rows' => ['pengukuran' => []],
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($user)
+                ->get(route('pdm.input.forms.pdf', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+
+            foreach (['pelumas', 'vibrasi'] as $recap) {
+                $this->actingAs($user)
+                    ->get(route('pdm.input.forms.index', ['form' => $recap, 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                    ->assertOk()
+                    ->assertInertia(fn ($page) => $page->where('can_write_formulir', false));
+
+                $this->actingAs($user)
+                    ->get(route('pdm.input.forms.pdf', ['form' => $recap, 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                    ->assertOk()
+                    ->assertHeader('content-type', 'application/pdf');
+            }
+        }
+    }
+
+    public function test_other_roles_cannot_open_pdm_measurement_forms(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        Machine::factory()->forUnit($unit)->create();
+
+        foreach ([RoleName::Operator, RoleName::KoordinatorK3] as $role) {
+            $user = $this->userWithRole($role, $unit);
+
+            foreach (['air-pendingin', 'pelumas', 'vibrasi'] as $form) {
+                $this->actingAs($user)
+                    ->get(route('pdm.input.forms.index', ['form' => $form, 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                    ->assertForbidden();
+            }
+        }
     }
 }

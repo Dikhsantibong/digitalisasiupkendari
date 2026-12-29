@@ -50,7 +50,7 @@ class ReminderSettingsTest extends TestCase
             'jadwal_tugas' => ['before_shift_minutes' => 30, 'repeat_minutes' => 120, 'until_time' => '22:00'],
             'jadwal_koordinator' => [],
             'flm' => ['after_days' => 3, 'from_time' => '07:00'],
-            'laporan' => ['before_end_days' => 0, 'grace_days' => 5],
+            'laporan' => ['before_end_days' => 2, 'grace_days' => 5],
             'profil' => [],
         ], $this->valuesOf($settings));
 

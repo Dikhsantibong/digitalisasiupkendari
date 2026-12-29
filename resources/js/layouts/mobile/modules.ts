@@ -176,7 +176,12 @@ export const MOBILE_MODULES: MobileModule[] = [
                 ...LOGISTIK_MENUS,
                 ...PDM_MENUS,
                 ...FUEL_FACILITY_MENUS,
-            ].filter((menu) => !MODULE_LAPORAN_PAGES.has(menu.component)),
+            ].filter(
+                (menu) =>
+                    !MODULE_LAPORAN_PAGES.has(menu.component) &&
+                    !menu.key.startsWith('harp-pdm-ukur-') &&
+                    !menu.key.startsWith('har-pdm-ukur-'),
+            ),
         ),
     },
     {

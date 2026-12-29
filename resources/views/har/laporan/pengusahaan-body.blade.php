@@ -270,12 +270,9 @@
         'WO Waiting Material dan Jasa',
     ];
     $formulirList = $report['formulir'] ?? [];
-    $harFormulirParts = $data['har_formulir_parts'] ?? collect($data['parts'] ?? [])->where('group', 'formulir')->values()->all();
-    $pdmJadwalParts = $data['pdm_jadwal_parts'] ?? [];
-    $pdmInputParts = $data['pdm_input_parts'] ?? [];
     $secIndex = 19;
     $lampiranSecId = 'sec-' . ($secIndex + count($formulirList));
-    $lampiranNum = 18 + count($formulirList) + count($harFormulirParts) + count($pdmJadwalParts) + count($pdmInputParts);
+    $lampiranNum = 18 + count($formulirList);
 @endphp
 
 {{-- 1. COVER (sampul yang sama dengan Laporan K3 & Operasi) --}}
@@ -501,27 +498,9 @@
             collect($baseSections)->map(fn ($t, $i): array => [$t, $sectionIds[$i] ?? 'sec-'.($i + 3), false])->all(),
         );
         if ($formulirList !== []) {
-            $toc[] = ['Formulir Teknis PdM', null, true];
+            $toc[] = ['Formulir Teknis Pemeliharaan & Pengukuran', null, true];
             foreach ($formulirList as $fIdx => $form) {
                 $toc[] = [$form['title'], 'sec-'.($secIndex + $fIdx), false];
-            }
-        }
-        if ($harFormulirParts !== []) {
-            $toc[] = ['Formulir Pemeliharaan', null, true];
-            foreach ($harFormulirParts as $part) {
-                $toc[] = [$part['title'], 'har-formulir-'.$part['key'], false];
-            }
-        }
-        if ($pdmJadwalParts !== []) {
-            $toc[] = ['Jadwal PdM', null, true];
-            foreach ($pdmJadwalParts as $part) {
-                $toc[] = [$part['title'], 'pdm-part-'.$part['key'], false];
-            }
-        }
-        if ($pdmInputParts !== []) {
-            $toc[] = ['Input PdM', null, true];
-            foreach ($pdmInputParts as $part) {
-                $toc[] = [$part['title'], 'pdm-part-'.$part['key'], false];
             }
         }
         $toc[] = ['Lampiran Foto Kegiatan', $lampiranSecId, false];
@@ -1941,7 +1920,7 @@
     @include('har.laporan.partials.wo-keterangan')
 </div>
 
-{{-- 18. FORMULIR TEKNIS PdM (13 FORMULIR) --}}
+{{-- 18. FORMULIR TEKNIS PEMELIHARAAN & PENGUKURAN (13 FORMULIR) --}}
 @php
     $formNumber = 18;
 @endphp
@@ -1962,33 +1941,6 @@
             </div>
         </div>
     @endforeach
-@endforeach
-
-{{-- FORMULIR PEMELIHARAAN (Daily Meeting, Logbook Mutasi Harian, Laporan Gangguan LH-05) --}}
-@foreach($harFormulirParts as $part)
-    <div class="break-before har-section{{ $part['orientation'] === 'landscape' ? ' har-landscape' : '' }}" id="har-formulir-{{ $part['key'] }}">
-        <div class="{{ $part['scope'] }}">
-            {!! $part['body'] !!}
-        </div>
-    </div>
-@endforeach
-
-{{-- JADWAL PdM (Jadwal Harian, Piket Patrol Check, 5S5R, Meeting PdM) --}}
-@foreach($pdmJadwalParts as $part)
-    <div class="break-before har-section{{ $part['orientation'] === 'landscape' ? ' har-landscape' : '' }}" id="pdm-part-{{ $part['key'] }}">
-        <div class="{{ $part['scope'] }}">
-            {!! $part['body'] !!}
-        </div>
-    </div>
-@endforeach
-
-{{-- INPUT PdM (Kesiapan APD, Sample Monitoring, PTW, Checklist, Realisasi Prediktif, IK PdM) --}}
-@foreach($pdmInputParts as $part)
-    <div class="break-before har-section{{ $part['orientation'] === 'landscape' ? ' har-landscape' : '' }}" id="pdm-part-{{ $part['key'] }}">
-        <div class="{{ $part['scope'] }}">
-            {!! $part['body'] !!}
-        </div>
-    </div>
 @endforeach
 
 {{-- LAMPIRAN FOTO KEGIATAN --}}

@@ -22,7 +22,6 @@ use App\Models\HarTabelRow;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\Unit;
-use App\Services\Pdm\PdmDocumentBuilder;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\HarLembar\HarLembar;
@@ -50,7 +49,6 @@ class HarDocumentBuilder
         private readonly HarReportBuilder $reports,
         private readonly ReportWorkflowService $workflows,
         private readonly ScopedHtmlFragment $fragments,
-        private readonly PdmDocumentBuilder $pdm,
     ) {}
 
     /**
@@ -77,9 +75,10 @@ class HarDocumentBuilder
     }
 
     /**
-     * Payload for Laporan Pemeliharaan (Akses 2 / Pengusahaan): monthly metrics,
-     * 13 Formulir PdM, HAR formulirs (Daily Meeting, Logbook Mutasi Harian,
-     * LH-05), and all PdM schedules, input forms & saved Instruksi Kerja (IK).
+     * Payload for Laporan Pemeliharaan (Akses 2 / Pengusahaan) without Laporan
+     * Project parts (HAR Formulir Project or PdM Jadwal & Input): monthly
+     * metrics, WO/SR summaries, Rencana vs Realisasi, Log Kegiatan HARMES,
+     * 13 technical formulir sheets, and photo attachments.
      *
      * @return array<string, mixed>
      */
@@ -88,18 +87,6 @@ class HarDocumentBuilder
         $report = $this->reports->monthly($unit, $month, $year);
         $numbers = (array) config('har.document.numbers', []);
         $signatories = $report['signatories'] ?? $this->reports->resolveSignatories($unit);
-
-        $harFormulir = $this->renderSources($this->formulirSources($unit, $month, $year));
-        $pdm = $this->pdm->embeddableParts($unit, $month, $year);
-
-        $pdmJadwalParts = array_values(array_filter(
-            $pdm['parts'],
-            fn (array $part): bool => $part['group'] === 'jadwal',
-        ));
-        $pdmInputParts = array_values(array_filter(
-            $pdm['parts'],
-            fn (array $part): bool => $part['group'] !== 'jadwal',
-        ));
 
         return [
             'document' => [
@@ -111,11 +98,8 @@ class HarDocumentBuilder
                 'signature_blocks' => $this->workflows->signatureBlocks(ReportModule::HarPengusahaan, $unit, $month, $year),
             ],
             'report' => $report,
-            'har_formulir_parts' => $harFormulir['parts'],
-            'pdm_jadwal_parts' => $pdmJadwalParts,
-            'pdm_input_parts' => $pdmInputParts,
-            'parts' => [...$harFormulir['parts'], ...$pdm['parts']],
-            'styles' => trim($harFormulir['styles']."\n".$pdm['styles']),
+            'parts' => [],
+            'styles' => '',
         ];
     }
 

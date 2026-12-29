@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, setLayoutProps } from '@inertiajs/react';
 import {
     ClipboardList,
     Download,
@@ -14,6 +14,7 @@ import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { usePermissions } from '@/hooks/use-permissions';
 import {
     buildDocumentHeader,
     createSheet,
@@ -24,6 +25,8 @@ import {
     SPECS,
 } from '@/lib/jadwal-excel';
 import { cn } from '@/lib/utils';
+import { dashboard } from '@/routes';
+import pdmFormulir from '@/routes/pdm/formulir';
 import pdmInput from '@/routes/pdm/input';
 import forms from '@/routes/pdm/input/forms';
 import type { IdName } from '@/types';
@@ -88,7 +91,23 @@ export function PdmRecapPage({
     formulir_url,
     can_write_formulir,
 }: PdmRecapPageProps) {
+    const { can } = usePermissions();
     const compact = useCompactLayout();
+    const hasPdmInput = can('pdm.input.view');
+    const backHref = hasPdmInput
+        ? pdmInput.index().url
+        : pdmFormulir.index().url;
+
+    setLayoutProps({
+        breadcrumbs: [
+            { title: 'Dashboard', href: dashboard() },
+            hasPdmInput
+                ? { title: 'Input PdM & Maturity Level', href: pdmInput.index() }
+                : { title: 'Formulir PdM', href: pdmFormulir.index() },
+            { title: form.title, href: forms.index(form.key) },
+        ],
+    });
+
     const [exporting, setExporting] = useState(false);
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
     const machineName =
@@ -298,9 +317,7 @@ export function PdmRecapPage({
                             {!compact && (
                                 <Button
                                     variant="outline"
-                                    onClick={() =>
-                                        router.get(pdmInput.index().url)
-                                    }
+                                    onClick={() => router.get(backHref)}
                                 >
                                     Kembali
                                 </Button>

@@ -668,6 +668,13 @@ export function AppSidebar() {
                     href: formulirPemeliharaan.index(),
                     icon: ClipboardList,
                 },
+                // Formulir & pengukuran PdM/MATLEV opened to Pemeliharaan roles without the full PdM group.
+                !can('pdm.input.view') &&
+                    can(['har.input.view', 'har.pengusahaan.view']) && {
+                        title: 'Formulir PdM',
+                        href: pdmFormulir.index(),
+                        icon: ClipboardCheck,
+                    },
                 // The operators' FLM findings, closed by Pemeliharaan (user, 2026-11-24).
                 can([
                     'har.input.view',

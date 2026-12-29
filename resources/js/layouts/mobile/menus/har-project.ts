@@ -2,6 +2,7 @@ import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart,
 import type { LucideIcon } from 'lucide-react';
 import {
     HAR_PENGUSAHAAN_INPUT_MENUS,
+    harPdmMeasurementMenus,
     PEMELIHARAAN_MENUS,
 } from '@/layouts/mobile/menus/pemeliharaan';
 import type { MobileMenu } from '@/layouts/mobile/types';
@@ -64,6 +65,8 @@ export const HAR_PROJECT_MENUS: MobileMenu[] = [
     ...HAR_PENGUSAHAAN_INPUT_MENUS.map(
         (menu): MobileMenu => ({ ...menu, key: `harp-${menu.key}`, coveredBy: undefined }),
     ),
+    // Formulir & pengukuran PdM/MATLEV opened to Koordinator Pemeliharaan (user, 2026-12-30).
+    ...harPdmMeasurementMenus('har.input.view', 'harp-pdm-ukur'),
     {
         key: 'harp-instruksi-kerja',
         group: 'har-input',

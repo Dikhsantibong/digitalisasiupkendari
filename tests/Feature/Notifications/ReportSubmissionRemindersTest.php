@@ -74,10 +74,20 @@ class ReportSubmissionRemindersTest extends TestCase
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'service_unit_id' => ServiceUnit::factory()]);
         $user = $this->userWithRole($role, $unit);
 
-        $this->assertNull($this->pending($user, '2026-12-30 23:59'));
+        $this->assertNull($this->pending($user, '2026-12-28 23:59'));
+
+        // H-2 & H-1: persiapan dan review ulang data inputan sebelum diajukan.
+        foreach (['2026-12-29 09:00', '2026-12-30 09:00'] as $wita) {
+            $prepare = $this->pending($user, $wita);
+            $this->assertSame('prepare', $prepare['phase']);
+            $this->assertFalse($prepare['last_day']);
+            $this->assertStringContainsString('Review data inputan & siapkan laporan Desember 2026', $prepare['title']);
+            $this->assertStringContainsString('Siapkan & review', $prepare['mobile_title']);
+        }
 
         $this->at('2026-12-31 09:00');
         $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('reportSubmissionAlert.phase', 'submit')
             ->where('reportSubmissionAlert.period_label', 'Desember 2026')
             ->where('reportSubmissionAlert.last_day', true)
             ->where('reportSubmissionAlert.reports', fn ($reports): bool => collect($reports)
@@ -125,8 +135,11 @@ class ReportSubmissionRemindersTest extends TestCase
         $this->assertNotNull($this->pending($user, '2027-01-05 23:59'));
         $this->assertNull($this->pending($user, '2027-01-06 00:00'));
         // February ends on the 28th, and a day starts by the clock of the unit (WITA).
-        $this->assertSame('Februari 2027', $this->pending($user, '2027-02-28 00:30')['period_label']);
-        $this->assertNull($this->pending($user, '2027-02-27 23:30'));
+        $this->assertNull($this->pending($user, '2027-02-25 23:30'));
+        $febPrepare = $this->pending($user, '2027-02-26 00:30');
+        $this->assertSame(['Februari 2027', 'prepare', false], [$febPrepare['period_label'], $febPrepare['phase'], $febPrepare['last_day']]);
+        $febSubmit = $this->pending($user, '2027-02-28 00:30');
+        $this->assertSame(['Februari 2027', 'submit', true], [$febSubmit['period_label'], $febSubmit['phase'], $febSubmit['last_day']]);
     }
 
     public function test_the_days_and_the_switch_follow_pengaturan_notifikasi(): void
@@ -166,17 +179,41 @@ class ReportSubmissionRemindersTest extends TestCase
     {
         $ul = ServiceUnit::factory()->create();
         $unit = Unit::factory()->create(['service_unit_id' => $ul]);
+        $nonKoordinatorRoles = [
+            RoleName::SuperAdmin,
+            RoleName::ManagerUl,
+            RoleName::TeamLeaderOperasi,
+            RoleName::TeamLeaderPemeliharaan,
+            RoleName::TeamLeaderOphar,
+            RoleName::TeamLeaderK3,
+            RoleName::StafOperasi,
+            RoleName::StafPemeliharaan,
+            RoleName::StafK3,
+            RoleName::ProjectLeaderOperasi,
+            RoleName::Operator,
+            RoleName::Harmes,
+            RoleName::Harlist,
+            RoleName::AkunUnit,
+            RoleName::AdminUl,
+        ];
 
-        foreach ([RoleName::SuperAdmin, RoleName::ManagerUl, RoleName::TeamLeaderOperasi, RoleName::TeamLeaderK3, RoleName::StafOperasi, RoleName::StafPemeliharaan, RoleName::StafK3, RoleName::ProjectLeaderOperasi, RoleName::Operator, RoleName::Harmes] as $role) {
+        foreach ($nonKoordinatorRoles as $role) {
             $scope = match ($role) {
                 RoleName::SuperAdmin => null,
-                RoleName::ManagerUl => $ul,
+                RoleName::ManagerUl, RoleName::AdminUl => $ul,
                 default => $unit,
             };
-            $this->assertNull($this->pending($this->userWithRole($role, $scope), '2026-12-31 09:00'), $role->value);
+            $user = $this->userWithRole($role, $scope);
+            $this->assertNull($this->pending($user, '2026-12-29 09:00'), "{$role->value} (H-2)");
+            $this->assertNull($this->pending($user, '2026-12-31 09:00'), "{$role->value} (last day)");
         }
 
+        $service = app(ReportSubmissionReminders::class);
+        $this->assertSame(0, $service->run($this->at('2026-12-29 09:00')));
+        $this->assertSame(0, $service->run($this->at('2026-12-31 09:00')));
+
         $closed = Unit::factory()->create(['is_active' => false]);
+        $this->assertNull($this->pending($this->userWithRole(RoleName::KoordinatorK3, $closed), '2026-12-29 09:00'));
         $this->assertNull($this->pending($this->userWithRole(RoleName::KoordinatorK3, $closed), '2026-12-31 09:00'));
     }
 
@@ -190,21 +227,32 @@ class ReportSubmissionRemindersTest extends TestCase
         $muted->forceFill(['notification_settings' => ['disabled' => [NotificationCategory::Laporan->value]]])->save();
         $service = app(ReportSubmissionReminders::class);
 
-        $this->assertSame(0, $service->run($this->at('2026-12-30 09:00')));
-        $this->assertSame(0, $service->run($this->at('2026-12-31 05:00')));
+        $this->assertSame(0, $service->run($this->at('2026-12-28 09:00')));
+        $this->assertSame(0, $service->run($this->at('2026-12-29 05:00')));
+
+        // H-2: prepare & review ulang data inputan reminder, once a day.
+        $this->assertSame(2, $service->run($this->at('2026-12-29 09:00')));
+        $this->assertSame(0, $service->run($this->at('2026-12-29 09:05')));
+        $this->assertSame(0, $muted->notifications()->count());
+
+        $prepareData = $koordinator->notifications()->latest()->firstOrFail()->data;
+        $this->assertSame('laporan', $prepareData['category']);
+        $this->assertSame('Siapkan & review Laporan Pemeliharaan · PLTD Wua-Wua', $prepareData['title']);
+        $this->assertStringContainsString('Review ulang seluruh data inputan', $prepareData['body']);
+
+        // Last day: submit reminder, once a day.
         $this->assertSame(2, $service->run($this->at('2026-12-31 09:00')));
         $this->assertSame(0, $service->run($this->at('2026-12-31 09:05')));
         $this->assertSame(0, $muted->notifications()->count());
 
-        $data = $koordinator->notifications()->sole()->data;
-        $this->assertSame('laporan', $data['category']);
-        $this->assertSame('Laporan Pemeliharaan belum diajukan · PLTD Wua-Wua', $data['title']);
-        $this->assertStringContainsString('Desember 2026 belum dibuat', $data['body']);
-        $this->assertStringNotContainsStringIgnoringCase('pengusahaan', $data['title'].$data['body']);
+        $submitData = $koordinator->notifications()->where('data->title', 'Laporan Pemeliharaan belum diajukan · PLTD Wua-Wua')->sole()->data;
+        $this->assertSame('laporan', $submitData['category']);
+        $this->assertStringContainsString('Desember 2026 belum dibuat', $submitData['body']);
+        $this->assertStringNotContainsStringIgnoringCase('pengusahaan', $submitData['title'].$submitData['body']);
 
         // The next morning again, but only for the report that is still open.
         $this->workflow(ReportModule::Pdm, $unit, ReportStatus::Diajukan);
         $this->assertSame(1, $service->run($this->at('2027-01-01 09:00')));
-        $this->assertSame(1, $pdm->notifications()->count());
+        $this->assertSame(2, $pdm->notifications()->count());
     }
 }

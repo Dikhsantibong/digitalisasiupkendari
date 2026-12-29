@@ -372,12 +372,12 @@ class NotificationCatalog
         ],
         ReminderSettings::REPORT => [
             'group' => 'Laporan & profil',
-            'label' => 'Pengajuan laporan akhir bulan',
-            'description' => 'Koordinator yang Laporan Project atau laporan non project bidangnya belum diajukan. Notifikasi sekali sehari.',
+            'label' => 'Persiapan & pengajuan laporan akhir bulan',
+            'description' => 'Khusus Koordinator bidang yang Laporan Project atau laporan non project-nya belum diajukan: 2 hari sebelum akhir bulan mengingatkan review data inputan & persiapan laporan, lalu pada akhir bulan hingga awal bulan berikutnya mengingatkan pengajuan laporan. Sekali sehari.',
             'panel' => true,
             'push' => true,
             'fields' => [
-                'before_end_days' => ['label' => 'Mulai sebelum tanggal terakhir', 'unit' => 'hari', 'default' => 0, 'min' => 0, 'max' => 10],
+                'before_end_days' => ['label' => 'Review & siapkan sebelum tanggal terakhir', 'unit' => 'hari', 'default' => 2, 'min' => 0, 'max' => 10],
                 'grace_days' => ['label' => 'Berlanjut di bulan berikutnya selama', 'unit' => 'hari', 'default' => 5, 'min' => 0, 'max' => 10],
             ],
             'codes' => [
@@ -388,11 +388,23 @@ class NotificationCatalog
                 'jumlah' => ['Jumlah laporan (panel)', '2'],
             ],
             'messages' => [
+                'siapkan' => [
+                    'label' => 'Notifikasi persiapan & review (sebelum akhir bulan)',
+                    'on' => 'push',
+                    'title' => 'Siapkan & review {laporan} · {unit}',
+                    'body' => 'Menjelang akhir bulan {periode} ({status}). Review ulang seluruh data inputan bidang Anda dan siapkan dokumen laporan sebelum diajukan.',
+                ],
                 'ajukan' => [
                     'label' => 'Notifikasi',
                     'on' => 'push',
                     'title' => '{laporan} belum diajukan · {unit}',
                     'body' => 'Laporan {periode} {status}. Buka laporan, simpan dokumennya, lalu tekan Ajukan.',
+                ],
+                'panel_siapkan' => [
+                    'label' => 'Panel persiapan & review (sebelum akhir bulan)',
+                    'on' => 'panel',
+                    'title' => 'Review data inputan & siapkan laporan {periode}',
+                    'body' => 'Menjelang akhir bulan, review ulang seluruh data inputan bidang Anda dan siapkan dokumen laporan sebelum diajukan pada akhir bulan.',
                 ],
                 'panel_akhir' => [
                     'label' => 'Panel di hari terakhir',
@@ -405,6 +417,11 @@ class NotificationCatalog
                     'on' => 'panel',
                     'title' => 'Laporan {periode} belum diajukan',
                     'body' => 'Buka laporan, simpan dokumennya, lalu tekan Ajukan.',
+                ],
+                'panel_hp_siapkan' => [
+                    'label' => 'Panel satu baris di HP (persiapan & review)',
+                    'on' => 'panel',
+                    'title' => 'Siapkan & review {jumlah} laporan {periode}',
                 ],
                 'panel_hp' => [
                     'label' => 'Panel satu baris di HP',
