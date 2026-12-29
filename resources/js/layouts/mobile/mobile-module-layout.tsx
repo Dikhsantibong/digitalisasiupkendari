@@ -13,6 +13,7 @@ import { BerandaSummary } from '@/components/mobile/beranda-summary';
 import { HeroMascot, STILL_SRC } from '@/components/mobile/hero-mascot';
 import { ReviewPeriodBar } from '@/components/mobile/review-period-bar';
 import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
+import { CustomNotificationPanels } from '@/components/notifications/custom-notification-panels';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { ProfileCompletionBanner } from '@/components/notifications/profile-completion-banner';
 import { ReportSubmissionBanner } from '@/components/notifications/report-submission-banner';
@@ -406,6 +407,12 @@ function useViewEntrance(): string {
 function HomeAlerts() {
     return (
         <>
+            {/* What the Super Admin wrote himself on Pengaturan Notifikasi (user, 2026-12-29). */}
+            <CustomNotificationPanels
+                full
+                className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm"
+            />
+
             {/* The absen still owed by the user's Jadwal Shift: visible right on the mobile home screen. */}
             <AttendanceAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
 

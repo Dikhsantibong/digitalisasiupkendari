@@ -33,6 +33,12 @@ return [
     'database_connection' => env('WEBPUSH_DB_CONNECTION', env('DB_CONNECTION', 'mysql')),
 
     /**
+     * "Kirim sekarang" of Pengaturan Notifikasi runs in a process of its own, so
+     * the page does not wait for every phone. Off: it is sent after the response.
+     */
+    'detached' => (bool) env('NOTIFICATION_DETACHED', env('APP_ENV') !== 'testing'),
+
+    /**
      * The HTTP client options used to deliver push notifications.
      */
     'client_options' => [],

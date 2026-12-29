@@ -92,7 +92,7 @@ class UnitAccessTest extends TestCase
         foreach ([
             'dashboard', 'admin.machines.index', 'admin.employees.index', 'admin.users.index', 'admin.activity-logs.index',
             'admin.attendance-locations.index', 'admin.master-import.index', 'admin.report-signers.index', 'admin.feedback.index',
-            'admin.users.create', 'admin.employees.create', 'admin.machines.create', 'admin.broadcast.index', 'monitoring.index',
+            'admin.users.create', 'admin.employees.create', 'admin.machines.create', 'admin.broadcast.index', 'admin.reminder-settings.index', 'monitoring.index',
             'monitoring.input', 'monitoring.laporan', 'monitoring.kehadiran', 'laporan-ul.index', 'approvals.index', 'operator.logsheet.index',
             'operasi.input.index', 'har.input.index', 'k3.input.index', 'logistik.input.index', 'pdm.input.index', 'keuangan.cash-card.index',
             'up-kendari.koordinator.absensi.index', 'up-kendari.koordinator.tenaga-kerja.index', 'sla.combined.index',

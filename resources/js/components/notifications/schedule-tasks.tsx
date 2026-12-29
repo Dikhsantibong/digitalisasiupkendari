@@ -73,6 +73,11 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
     const tasks = ((props.scheduleTasks ?? []) as ScheduleTaskItem[]).filter(
         (task) => task.requires_input && !task.completed,
     );
+    // The words of Pengaturan Notifikasi; null when its panel is switched off.
+    const text = (props.scheduleTaskPanel ?? null) as {
+        title: string;
+        message: string;
+    } | null;
     const [snoozedUntil, setSnoozedUntil] = useState<number>(() => {
         try {
             const raw = window.sessionStorage.getItem(SNOOZE_STORAGE_KEY);
@@ -89,18 +94,16 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
             setNowMs(Date.now());
 
             if (document.visibilityState === 'visible') {
-                router.reload({ only: ['scheduleTasks'] });
+                router.reload({
+                    only: ['scheduleTasks', 'scheduleTaskPanel'],
+                });
             }
         }, REFRESH_MS);
 
         return () => window.clearInterval(timer);
     }, []);
 
-    if (
-        tasks.length === 0 ||
-        component === 'dashboard' ||
-        props.scheduleTaskReminder === false
-    ) {
+    if (tasks.length === 0 || component === 'dashboard' || !text) {
         return null;
     }
 
@@ -119,11 +122,6 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
     }
 
     const primary = tasks[0];
-    const labels = tasks
-        .slice(0, 3)
-        .map((t) => (t.regu ? `${t.label} (Regu ${t.regu})` : t.label))
-        .join(', ');
-    const extraCount = tasks.length > 3 ? ` +${tasks.length - 3} lainnya` : '';
 
     const dismiss = () => {
         const until = Date.now() + SNOOZE_MS;
@@ -150,15 +148,9 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
                     <BellRing className="size-4 shrink-0" />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <p className="leading-snug font-semibold">
-                        {tasks.length === 1
-                            ? `Jadwal hari ini belum diinput: ${primary.label}`
-                            : `${tasks.length} jadwal hari ini belum diinput`}
-                    </p>
-                    <p className="mt-0.5 leading-snug opacity-90">
-                        {labels}
-                        {extraCount} · {primary.unit_name}. Pemberitahuan akan
-                        terus muncul hingga penginputan selesai.
+                    <p className="leading-snug font-semibold">{text.title}</p>
+                    <p className="mt-0.5 leading-snug whitespace-pre-line opacity-90">
+                        {text.message}
                     </p>
                 </div>
                 <button

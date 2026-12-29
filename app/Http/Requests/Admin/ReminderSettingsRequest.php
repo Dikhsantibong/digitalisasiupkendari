@@ -21,7 +21,7 @@ class ReminderSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ReminderSettings::rules();
+        return ReminderSettings::rules(array_map(strval(...), array_keys((array) $this->input('reminders'))));
     }
 
     /**

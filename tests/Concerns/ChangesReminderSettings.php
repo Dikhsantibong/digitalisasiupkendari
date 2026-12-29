@@ -13,10 +13,11 @@ trait ChangesReminderSettings
 {
     /**
      * @param  array<string, int|string>  $values
+     * @param  array{texts?: array<string, array<string, string>>, channels?: array<string, bool>, audience?: array<string, list<int|string>>}  $more
      */
-    protected function setReminder(string $reminder, array $values = [], bool $active = true): void
+    protected function setReminder(string $reminder, array $values = [], bool $active = true, array $more = []): void
     {
-        ReminderSetting::query()->updateOrCreate(['reminder' => $reminder], ['is_active' => $active, 'values' => $values ?: null]);
+        ReminderSetting::query()->updateOrCreate(['reminder' => $reminder], ['is_active' => $active, 'values' => $values ?: null, ...$more]);
         $this->app->forgetInstance(ReminderSettings::class);
     }
 }

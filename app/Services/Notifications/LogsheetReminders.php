@@ -47,7 +47,7 @@ class LogsheetReminders
      */
     public function run(Carbon $now): int
     {
-        if (! $this->settings->active(ReminderSettings::LOGSHEET)) {
+        if (! $this->settings->through(ReminderSettings::LOGSHEET, 'bell')) {
             return 0;
         }
 
@@ -74,29 +74,13 @@ class LogsheetReminders
 
             // One push per reading hour (the newest one due), whatever lembar are in it.
             $slotAt = $pending['items'][0]['due_at'];
-            $reminder = new ReminderNotification(
-                NotificationCategory::Jadwal,
-                'operator',
-                $pending['title'],
-                $pending['message'],
-                $pending['url'],
-                "logsheet:{$slotAt}",
-            );
-
-            if ($this->sender->send($user, $reminder)) {
+            if ($this->sender->send($user, $this->reminder($pending, "logsheet:{$slotAt}"))) {
                 $sent++;
             }
 
             // One more push per hour about to lock: fill it or update the status mesin.
             $closing = $pending['closing'];
-            if ($closing !== null && $this->sender->send($user, new ReminderNotification(
-                NotificationCategory::Jadwal,
-                'operator',
-                $closing['title'],
-                $closing['message'],
-                $closing['url'],
-                "logsheet-closing:{$closing['due_at']}",
-            ))) {
+            if ($closing !== null && $this->sender->send($user, $this->reminder([...$closing, 'unit_id' => $pending['unit_id']], "logsheet-closing:{$closing['due_at']}"))) {
                 $sent++;
             }
         }
@@ -105,10 +89,31 @@ class LogsheetReminders
     }
 
     /**
+     * The push of a panel: the same words.
+     *
+     * @param  array{title: string, message: string, url: string, unit_id: int}  $panel
+     */
+    private function reminder(array $panel, string $key): ReminderNotification
+    {
+        return new ReminderNotification(
+            NotificationCategory::Jadwal,
+            'operator',
+            $panel['title'],
+            $panel['message'],
+            $panel['url'],
+            $key,
+            setting: ReminderSettings::LOGSHEET,
+            unitId: $panel['unit_id'],
+            personal: true,
+        );
+    }
+
+    /**
      * The logsheet readings the user should fill right now, newest hour first;
      * null when none is due (not on duty, no write permission, all filled).
      *
      * @return array{
+     *     unit_id: int,
      *     title: string,
      *     message: string,
      *     url: string,
@@ -125,7 +130,7 @@ class LogsheetReminders
             return null;
         }
 
-        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->first(['id', 'unit_id']);
+        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->with('unit:id,name')->first(['id', 'unit_id']);
 
         if ($employee === null || $employee->unit_id === null) {
             return null;
@@ -248,14 +253,23 @@ class LogsheetReminders
         $newest = $items[0];
         $machinesDue = collect($items)->pluck('machine')->unique()->values();
         $late = collect($items)->contains('late', true);
+        $about = ['nama' => $user->name, 'unit' => $employee->unit?->name];
+        $text = $this->settings->text(ReminderSettings::LOGSHEET, 'jam', [
+            ...$about,
+            'jam' => $newest['slot'],
+            'jumlah' => count($items),
+            'mesin' => $machinesDue->implode(', '),
+            'batas' => $newest['deadline'],
+        ]);
 
         return [
-            'title' => "Waktunya isi logsheet jam {$newest['slot']}",
-            'message' => count($items).' lembar belum diisi ('.$machinesDue->implode(', ').'). Isi sebelum pukul '.$newest['deadline'].' WITA, setelah itu jam tersebut terkunci.',
+            'unit_id' => (int) $employee->unit_id,
+            'title' => $text['title'],
+            'message' => $text['body'],
             'url' => $newest['url'],
             'late' => $late,
             'key' => $newest['due_at'],
-            'closing' => $this->closingWarning($items),
+            'closing' => $this->closingWarning($items, $about),
             'items' => $items,
         ];
     }
@@ -264,9 +278,10 @@ class LogsheetReminders
      * The warning for the hour that locks first, when it is about to lock.
      *
      * @param  list<array{machine: string, slot: string, due_at: string, deadline: string, closing: bool, url: string}>  $items
+     * @param  array{nama: string, unit: string|null}  $about
      * @return array{title: string, message: string, url: string, slot: string, due_at: string, deadline: string}|null
      */
-    private function closingWarning(array $items): ?array
+    private function closingWarning(array $items, array $about): ?array
     {
         $closing = collect($items)->where('closing', true)->sortBy('due_at')->values();
         if ($closing->isEmpty()) {
@@ -275,11 +290,17 @@ class LogsheetReminders
 
         $first = $closing->first();
         $sameHour = $closing->where('due_at', $first['due_at']);
+        $text = $this->settings->text(ReminderSettings::LOGSHEET, 'terkunci', [
+            ...$about,
+            'jam' => $first['slot'],
+            'jumlah' => $sameHour->count(),
+            'mesin' => $sameHour->pluck('machine')->unique()->implode(', '),
+            'batas' => $first['deadline'],
+        ]);
 
         return [
-            'title' => "Logsheet jam {$first['slot']} segera terkunci pukul {$first['deadline']}",
-            'message' => $sameHour->count().' lembar jam '.$first['slot'].' belum diisi ('.$sameHour->pluck('machine')->unique()->implode(', ').'). '
-                .'Isi logsheet-nya, atau perbarui status mesin (RSH / FO / MO / PO / MB) bila mesin tidak beroperasi, sebelum pukul '.$first['deadline'].' WITA.',
+            'title' => $text['title'],
+            'message' => $text['body'],
             'url' => $first['url'],
             'slot' => $first['slot'],
             'due_at' => $first['due_at'],

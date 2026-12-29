@@ -45,7 +45,7 @@ class NotificationCenterTest extends TestCase
                 ->where('items.data.0.read', false)
                 ->where('unread_by_module.operator', 1)
                 ->where('settings.digest_time', '06:30')
-                ->has('settings.categories', count(NotificationCategory::cases())));
+                ->has('settings.categories', count(NotificationCategory::choices())));
     }
 
     public function test_the_page_filters_by_module_and_unread(): void

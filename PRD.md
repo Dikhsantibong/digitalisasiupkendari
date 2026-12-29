@@ -524,8 +524,17 @@ Aturan tambahan:
 - Kategori: Jadwal, Absensi, Kejadian, Pekerjaan, Laporan — masing-masing
   permission `notifikasi.*` dan dapat dimatikan per user.
 - **Pengaturan Notifikasi** (2026-12-29, Administrasi → `/admin/pengaturan-notifikasi`, izin `setting.manage`; di HP
-  Super Admin: Semua Menu → *Atur Notifikasi*): saklar dan waktu setiap pengingat otomatis untuk semua akun. Mematikan
-  satu pengingat menghilangkan **panel dan notifikasinya**. Angka waktu di bagian ini adalah **nilai bawaan**.
+  Super Admin: Semua Menu → *Atur Notifikasi*), tiga tab: **Pengingat otomatis**, **Kejadian & persetujuan**, dan
+  **Buatan sendiri**. Setiap notifikasi bawaan diatur sendiri-sendiri untuk semua akun:
+  - **Saklar**: mematikan satu notifikasi menghilangkan **panel dan notifikasinya**.
+  - **Waktu** pengingat otomatis (tabel di bawah). Angka waktu di bagian ini adalah **nilai bawaan**.
+  - **Saluran**: panel di aplikasi, lonceng, notifikasi HP (HP hanya bersama lonceng).
+  - **Narasi**: judul dan isi setiap teksnya, dengan data yang terisi sendiri (`{nama}`, `{unit}`, `{jam}`, …; daftarnya
+    berbeda per notifikasi), contoh hasil, *Kirim contoh ke saya*, dan *Pakai teks bawaan*. Bagian dalam `[kurung siku]`
+    hilang bila datanya kosong; kode yang tidak dikenal ditolak.
+  - **Penerima**: hanya role / hanya unit / kecuali akun **mempersempit** penerima bawaan, tidak pernah menambah.
+    Menambah orang lain memakai **tembusan** (role di unit yang sama, atau akun tertentu) ke lonceng dan HP. Pesan pribadi
+    diberi awalan "Tembusan untuk <nama>", tanpa tautan.
 
   | Pengingat | Yang bisa diatur (bawaan) |
   |---|---|
@@ -545,7 +554,19 @@ Aturan tambahan:
     Notifikasi (kategori, jam sendiri) tetap berlaku.
   - Hanya nilai yang berbeda dari bawaan yang disimpan (tabel `reminder_settings`); perubahan langsung berlaku dan tercatat
     di Log Aktivitas. Halaman memberi tahu bila penjadwal server (cron) tidak berjalan.
-  - Pemberitahuan kejadian (abnormal, WO/SR, kecelakaan, persetujuan) dikirim saat terjadi, jadi tidak ada di halaman ini.
+  - Kejadian (abnormal, gangguan, unsafe, kecelakaan, WO, SR, pengajuan absensi, lembur, serah terima, persetujuan laporan,
+    jadwal baru) dikirim saat terjadi, jadi punya saklar, saluran, narasi, dan penerima tetapi tidak punya waktu.
+  - **Buatan sendiri** (tabel `custom_notifications`): Super Admin menulis judul, isi, dan tautan (halaman aplikasi, atau situs
+    lain dengan https), lalu memilih:
+    - penerima: semua akun, atau gabungan role dan unit ditambah akun tertentu; kecuali akun; hanya yang masuk kerja hari itu
+      menurut Jadwal Shift. Jumlah dan nama penerima tampil sebelum disimpan;
+    - tempat tampil: lonceng, HP, dan/atau **panel di setiap halaman** (biru / kuning / merah, 1 jam sampai 1 minggu, boleh
+      ditutup atau tidak; yang ditutup tampil lagi pada pengiriman berikutnya, dan hanya tertutup untuk akun itu);
+    - waktu (WITA): hanya saat ditekan *Kirim*, sekali, setiap hari, setiap minggu (pilih hari), atau setiap bulan (pilih
+      tanggal, termasuk tanggal terakhir), dengan satu jam atau lebih dan masa berlaku.
+    Aksi: kirim sekarang, ubah, salin jadi baru, matikan, hapus. Yang terjadwal dikirim cron paling lambat 5 menit setelah
+    jamnya; bila cron sempat mati, yang lewat lebih dari 6 jam tidak dikirim lagi. Jenisnya *Pengumuman*: tidak bergantung
+    `notifikasi.*` dan tidak bisa dimatikan tiap akun. Berbeda dari *Banner Pemberitahuan* (gambar modal, §7.5).
 - **Pengingat terjadwal** (`notifications:send-reminders`, tiap 5 menit, butuh
   cron `schedule:run`):
   - Absensi — dari Jadwal Shift + presensi (zona WITA), hanya akun
@@ -671,7 +692,7 @@ Aturan:
   Delegasi dapat memberi role unit-scope penanda tangan di unit itu dan
   mencabutnya kembali saat delegasi dihapus.
 - **Lokasi Absensi** — titik koordinat & radius per unit (`setting.manage`). Titik ini juga dipakai untuk cuaca di Broadcast WhatsApp.
-- **Pengaturan Notifikasi** — saklar & waktu setiap pengingat otomatis (`setting.manage`), lihat §7.3.
+- **Pengaturan Notifikasi** — saklar, waktu, saluran, narasi & penerima setiap notifikasi, serta notifikasi buatan sendiri (`setting.manage`), lihat §7.3.
 - **Log Aktivitas** — daftar & ekspor aktivitas (dibatasi scope); mencatat
   `impersonated_by` bila aksi dilakukan saat impersonasi.
 - **Banner Pemberitahuan** (`/admin/banner-pemberitahuan`, khusus **Super Admin**,
@@ -2470,7 +2491,8 @@ cash_card_reports (+ cash_card_entries)  Laporan Realisasi Cash Card per UL/bula
 keuangan_documents                       Dokumen Laporan Administrasi Keuangan tersimpan per UL/bulan (html/grid)
 sla_documents                        dokumen SLA yang diedit (per divisi/gabungan, unit, bulan)
 notifications, push_subscriptions, reminder_logs
-reminder_settings                    Pengaturan Notifikasi: saklar & waktu pengingat yang berbeda dari bawaan
+reminder_settings                    Pengaturan Notifikasi: saklar, waktu, saluran, narasi & penerima yang berbeda dari bawaan
+custom_notifications                 Notifikasi buatan sendiri: teks, penerima, saluran, panel, jadwal, pengiriman terakhir
 ```
 
 Tabel modul (ringkas, semua ber-`unit_id`):
@@ -2939,6 +2961,7 @@ Aturan data:
 | 2026-12-29 | **Dashboard membaca data yang sama dengan laporan** (§7.2, §8.10). Pemakaian dan Persediaan BBM, Pelumas, Tara Kalor, dan BA tampil 0% serta grafiknya kosong walau laporannya terisi, karena dashboard hanya membaca lembar yang diketik manual. Kini Opname Operator, Stand Flow Meter, dan Fuel Facility ikut dibaca, juga di Kelengkapan Input, Portal, dan SLA. Ikut dibetulkan: Kurva S dan kepatuhan K3 (membaca halaman yang sudah dihapus), sertifikat K3 & Keamanan, penerimaan BBM/pelumas, level tangki, unit UP Kendari yang menahan persentase di 80%, stand flow meter salah ketik (tidak dihitung dan disebutkan), dan CF ribuan persen akibat daya mesin tertulis MW. Tara kalor Laporan UL ikut otomatis. Biaya Pemeliharaan belum punya halaman isian. Tanpa migrasi; perlu `npm run build`. Tes `Dashboard\DashboardSourcesTest` |
 | 2026-12-29 | **Peringatan akhir bulan untuk mengajukan laporan** (§7.3, §9.3). Pada tanggal terakhir bulan, Koordinator (Laporan Project) dan Staf (laporan non project) melihat panel berisi laporan yang belum diajukan beserta tautannya, di desktop dan HP, ditambah notifikasi sekali sehari. Berlanjut sampai tanggal 5 bulan berikutnya bila belum diajukan, dan hilang begitu diajukan. Tanpa migrasi. |
 | 2026-12-29 | **Pengaturan Notifikasi** (§6, §7.3, §7.5). Halaman baru di Administrasi untuk menyalakan, mematikan, dan mengatur waktu sebelas pengingat otomatis beserta jam pengingat harian, yang sebelumnya tertulis di kode. Panel di aplikasi, lonceng, dan notifikasi HP memakai nilai yang sama. Nilai bawaannya sama dengan perilaku lama, jadi tidak ada yang berubah sebelum diatur. Migrasi `2026_12_29_110000_create_reminder_settings_table`. |
+| 2026-12-29 | **Notifikasi yang bisa diatur sepenuhnya** (§7.3, §7.5). Pengaturan Notifikasi kini juga mengatur narasi, penerima, tembusan, dan saluran setiap notifikasi, termasuk kejadian & persetujuan yang sebelumnya tidak ada di sana. Tab baru *Buatan sendiri* untuk menulis notifikasi ke siapa pun: kirim langsung atau terjadwal, lewat lonceng, HP, dan panel. Bawaannya sama dengan perilaku lama. Migrasi `2026_12_29_120000_add_flexible_notifications`. |
 
 ## 17. Standar Teknis
 

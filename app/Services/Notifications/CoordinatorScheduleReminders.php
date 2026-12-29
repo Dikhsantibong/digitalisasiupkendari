@@ -6,13 +6,11 @@ use App\Enums\NotificationCategory;
 use App\Enums\RoleName;
 use App\Models\Unit;
 use App\Models\User;
-use App\Notifications\ReminderNotification;
 use App\Services\Dashboard\SuperAdminOversight;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 
 /**
  * Mengingatkan akun Koordinator (Operasi, Pemeliharaan, K3, Logistik, PdM)
@@ -76,6 +74,7 @@ class CoordinatorScheduleReminders
      *     total_missing: int,
      *     title: string,
      *     message: string,
+     *     mobile_title: string,
      *     groups: list<array{
      *         unit_id: int,
      *         unit_name: string,
@@ -133,16 +132,26 @@ class CoordinatorScheduleReminders
                 }
             }
         }
-        $preview = implode(', ', array_keys($sampleNames));
+        $about = [
+            'nama' => $user->name,
+            'bidang' => implode(', ', array_unique(array_column($groups, 'module_label'))),
+            'unit' => implode(', ', array_unique(array_column($groups, 'unit_name'))),
+            'periode' => $periodLabel,
+            'jumlah' => $totalMissing,
+            'daftar' => implode(', ', array_keys($sampleNames)),
+            'rangkuman' => $unitCount > 1
+                ? "Ada {$totalMissing} jadwal bulanan yang belum disusun di {$unitCount} unit"
+                : "Anda masih memiliki {$totalMissing} jadwal bulanan yang belum diinput",
+        ];
+        $text = $this->settings->text(ReminderSettings::COORDINATOR, 'panel', $about);
 
         return [
             'period_key' => $localNow->format('Y-m'),
             'period_label' => $periodLabel,
             'total_missing' => $totalMissing,
-            'title' => "Jadwal {$periodLabel} Belum Diinput ({$totalMissing} jadwal)",
-            'message' => $unitCount > 1
-                ? "Ada {$totalMissing} jadwal bulanan yang belum disusun di {$unitCount} unit (a.l. {$preview}). Segera lengkapi penjadwalan Anda."
-                : "Anda masih memiliki {$totalMissing} jadwal bulanan yang belum diinput (a.l. {$preview}). Segera lengkapi penjadwalan Anda.",
+            'title' => $text['title'],
+            'message' => $text['body'],
+            'mobile_title' => $this->settings->text(ReminderSettings::COORDINATOR, 'panel_hp', $about)['title'],
             'groups' => $groups,
         ];
     }
@@ -153,7 +162,7 @@ class CoordinatorScheduleReminders
     public function run(Carbon $now): int
     {
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
-        if (! $this->settings->active(ReminderSettings::COORDINATOR)
+        if (! $this->settings->through(ReminderSettings::COORDINATOR, 'bell')
             || $local->format('H:i') >= $this->settings->time(ReminderSettings::GENERAL, 'digest_until')) {
             return 0;
         }
@@ -191,18 +200,21 @@ class CoordinatorScheduleReminders
                     }
                 }
 
-                $body = Str::limit(
-                    "{$group['missing_count']} jadwal {$pending['period_label']} belum diinput: ".implode(', ', $labels),
-                    240,
-                );
-
-                $reminder = new ReminderNotification(
+                $reminder = $this->settings->compose(
+                    ReminderSettings::COORDINATOR, 'harian',
+                    [
+                        'bidang' => $group['module_label'],
+                        'unit' => $group['unit_name'],
+                        'periode' => $pending['period_label'],
+                        'jumlah' => $group['missing_count'],
+                        'daftar' => implode(', ', $labels),
+                        'rangkuman' => "Anda masih memiliki {$group['missing_count']} jadwal bulanan yang belum diinput",
+                    ],
                     NotificationCategory::Jadwal,
                     $group['module'],
-                    "Jadwal {$group['module_label']} belum diinput · {$group['unit_name']}",
-                    $body,
                     $hubUrl ?? $firstUrl,
                     "koordinator-jadwal:{$group['module']}:{$group['unit_id']}:{$dateStr}",
+                    $group['unit_id'],
                 );
 
                 $sent += $this->sender->send($user, $reminder) ? 1 : 0;

@@ -33,7 +33,7 @@ class MutasiHandoverReminders
      */
     public function run(Carbon $now): int
     {
-        if (! $this->settings->active(ReminderSettings::MUTASI)) {
+        if (! $this->settings->through(ReminderSettings::MUTASI, 'bell')) {
             return 0;
         }
 
@@ -61,6 +61,9 @@ class MutasiHandoverReminders
                 $pending['message'],
                 $pending['url'],
                 "mutasi-serah:{$pending['unit_id']}:{$pending['tanggal']}:{$pending['shift']}",
+                setting: ReminderSettings::MUTASI,
+                unitId: $pending['unit_id'],
+                personal: true,
             ))) {
                 $sent++;
             }
@@ -82,7 +85,7 @@ class MutasiHandoverReminders
         }
 
         $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)
-            ->orderByDesc('is_shift_leader')->orderBy('id')->first(['id', 'unit_id', 'regu', 'is_shift_leader']);
+            ->orderByDesc('is_shift_leader')->orderBy('id')->with('unit:id,name')->first(['id', 'unit_id', 'regu', 'is_shift_leader']);
 
         if ($employee === null || $employee->unit_id === null) {
             return null;
@@ -122,7 +125,13 @@ class MutasiHandoverReminders
 
             $late = $local->greaterThanOrEqualTo($end);
             $shiftLabel = ucfirst($shift);
-            $standIn = $employee->is_shift_leader ? '' : ' Anda bukan Leader Shift: serah terima tercatat mewakili Leader Shift'.($employee->regu ? " Regu {$employee->regu}" : '').'.';
+            $text = $this->settings->text(ReminderSettings::MUTASI, $late ? 'terlambat' : 'siap', [
+                'nama' => $user->name,
+                'unit' => $employee->unit?->name,
+                'shift' => $shiftLabel,
+                'jam_selesai' => $end->format('H:i'),
+                'mewakili' => $employee->is_shift_leader ? null : 'Anda bukan Leader Shift: serah terima tercatat mewakili Leader Shift'.($employee->regu ? " Regu {$employee->regu}" : '').'.',
+            ]);
 
             return [
                 'unit_id' => (int) $employee->unit_id,
@@ -132,10 +141,8 @@ class MutasiHandoverReminders
                 'ends_at' => $end->format('H:i'),
                 'late' => $late,
                 'saved' => $mutasi !== null,
-                'title' => $late ? "Lembar Mutasi shift {$shiftLabel} belum diserahkan" : "Siapkan serah terima Lembar Mutasi shift {$shiftLabel}",
-                'message' => $late
-                    ? "Shift Anda selesai pukul {$end->format('H:i')}. Segera isi dan serahkan Lembar Mutasi ke regu berikutnya.{$standIn}"
-                    : "Shift Anda selesai pukul {$end->format('H:i')} WITA. Isi Lembar Mutasi lalu tekan Serahkan sebelum pulang.{$standIn}",
+                'title' => $text['title'],
+                'message' => $text['body'],
                 'url' => route('operator.mutasi.index', ['unit_id' => $employee->unit_id, 'tanggal' => $tanggal, 'shift' => $shift, 'form' => 1], false),
             ];
         }

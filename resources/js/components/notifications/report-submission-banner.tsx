@@ -9,6 +9,10 @@ export type ReportSubmissionAlert = {
     key: string;
     period_label: string;
     last_day: boolean;
+    /** The words of Pengaturan Notifikasi; {jumlah} is filled in here. */
+    title: string;
+    message: string;
+    mobile_title: string;
     reports: {
         module: string;
         label: string;
@@ -89,6 +93,9 @@ export function ReportSubmissionBanner({
         setDismissedKey(storageKey);
     };
 
+    const counted = (text: string) =>
+        text.replaceAll('{jumlah}', String(reports.length));
+
     const list = (
         <ul className="divide-y divide-amber-300/60 dark:divide-amber-800">
             {reports.map((report) => (
@@ -142,7 +149,7 @@ export function ReportSubmissionBanner({
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 px-1.5 text-left font-medium"
                     >
                         <span className="truncate">
-                            Ajukan {reports.length} laporan {alert.period_label}
+                            {counted(alert.mobile_title)}
                         </span>
                         <ChevronDown
                             className={cn(
@@ -171,12 +178,10 @@ export function ReportSubmissionBanner({
                 <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                         <p className="leading-snug font-semibold">
-                            {alert.last_day
-                                ? `Hari terakhir bulan ini: ajukan laporan ${alert.period_label}`
-                                : `Laporan ${alert.period_label} belum diajukan`}
+                            {counted(alert.title)}
                         </p>
-                        <p className="mt-0.5 leading-snug opacity-90">
-                            Buka laporan, simpan dokumennya, lalu tekan Ajukan.
+                        <p className="mt-0.5 leading-snug whitespace-pre-line opacity-90">
+                            {counted(alert.message)}
                         </p>
                     </div>
                     {close}

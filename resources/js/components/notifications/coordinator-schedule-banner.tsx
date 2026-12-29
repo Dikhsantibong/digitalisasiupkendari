@@ -10,6 +10,7 @@ export type CoordinatorScheduleAlert = {
     total_missing: number;
     title: string;
     message: string;
+    mobile_title: string;
     groups: {
         unit_id: number;
         unit_name: string;
@@ -133,10 +134,7 @@ export function CoordinatorScheduleBanner({
                         aria-expanded={expanded}
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 px-1.5 text-left text-[12.5px] font-medium"
                     >
-                        <span className="truncate">
-                            {alert.total_missing} jadwal {alert.period_label}{' '}
-                            belum diinput
-                        </span>
+                        <span className="truncate">{alert.mobile_title}</span>
                         <ChevronDown
                             className={cn(
                                 'size-4 shrink-0 opacity-70 transition-transform',

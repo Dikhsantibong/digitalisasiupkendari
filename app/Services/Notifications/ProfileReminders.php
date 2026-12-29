@@ -33,16 +33,19 @@ class ProfileReminders
     /** Not every pegawai has these: "Tidak punya" counts as filled in. */
     public const MAY_BE_ABSENT = ['npwp', 'bpjs_kpj', 'bpjs_member_code', 'bpjs_health_number', 'dplk_account_number'];
 
+    /** How many of the missing fields the panel names. */
+    private const SHOWN_FIELDS = 4;
+
     public function __construct(private ReminderSettings $settings) {}
 
     /**
      * What the account still has to fill in (null = complete, not asked, or switched off).
      *
-     * @return array{filled: int, total: int, missing: list<string>, url: string}|null
+     * @return array{filled: int, total: int, missing: list<string>, title: string, message: string, mobile_title: string, url: string}|null
      */
     public function pendingFor(User $user): ?array
     {
-        if (! $this->settings->active(ReminderSettings::PROFILE)
+        if (! $this->settings->shows(ReminderSettings::PROFILE, $user)
             || ! $user->is_active || $user->hasRole(RoleName::ManagerUl) || $user->isTeamLeaderAccount()) {
             return null;
         }
@@ -57,8 +60,25 @@ class ProfileReminders
 
         $status = self::status($employee);
 
-        return $status['missing'] === [] ? null : [
+        if ($status['missing'] === []) {
+            return null;
+        }
+
+        $left = count($status['missing']);
+        $about = [
+            'nama' => $user->name,
+            'terisi' => $status['filled'],
+            'total' => $status['total'],
+            'jumlah' => $left,
+            'daftar' => implode(', ', array_slice($status['missing'], 0, self::SHOWN_FIELDS)).($left > self::SHOWN_FIELDS ? ', dan '.($left - self::SHOWN_FIELDS).' lainnya' : ''),
+        ];
+        $text = $this->settings->text(ReminderSettings::PROFILE, 'panel', $about);
+
+        return [
             ...$status,
+            'title' => $text['title'],
+            'message' => $text['body'],
+            'mobile_title' => $this->settings->text(ReminderSettings::PROFILE, 'panel_hp', $about)['title'],
             'url' => route('profile.edit', absolute: false).'#data-pegawai',
         ];
     }

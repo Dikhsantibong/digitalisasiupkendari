@@ -10,7 +10,6 @@ use App\Enums\UnitType;
 use App\Models\ReportWorkflow;
 use App\Models\Unit;
 use App\Models\User;
-use App\Notifications\ReminderNotification;
 use App\Services\Operator\PresenceRecorder;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\UlReportScope;
@@ -80,6 +79,9 @@ class ReportSubmissionReminders
      *     key: string,
      *     period_label: string,
      *     last_day: bool,
+     *     title: string,
+     *     message: string,
+     *     mobile_title: string,
      *     reports: list<array{module: string, base: string, label: string, unit_id: int, unit_name: string, status: string, status_label: string, url: string}>,
      * }|null
      */
@@ -123,13 +125,30 @@ class ReportSubmissionReminders
             }
         }
 
-        $today = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+        if ($reports === []) {
+            return null;
+        }
 
-        return $reports === [] ? null : [
+        $today = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+        $about = [
+            'nama' => $user->name,
+            'laporan' => implode(', ', array_unique(array_column($reports, 'label'))),
+            'unit' => implode(', ', array_unique(array_column($reports, 'unit_name'))),
+            'periode' => Indonesian::monthName($period->month).' '.$period->year,
+            'status' => implode(', ', array_unique(array_column($reports, 'status_label'))),
+            // The panel counts the reports itself: it leaves out the one whose page is open.
+            'jumlah' => '{jumlah}',
+        ];
+        $text = $this->settings->text(ReminderSettings::REPORT, $today->isLastOfMonth() ? 'panel_akhir' : 'panel', $about);
+
+        return [
             // One day: a panel closed today is back tomorrow.
             'key' => $today->toDateString(),
-            'period_label' => Indonesian::monthName($period->month).' '.$period->year,
+            'period_label' => $about['periode'],
             'last_day' => $today->isLastOfMonth(),
+            'title' => $text['title'],
+            'message' => $text['body'],
+            'mobile_title' => $this->settings->text(ReminderSettings::REPORT, 'panel_hp', $about)['title'],
             'reports' => $reports,
         ];
     }
@@ -140,7 +159,7 @@ class ReportSubmissionReminders
     public function run(Carbon $now): int
     {
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
-        if ($this->periodDue($now) === null
+        if (! $this->settings->through(ReminderSettings::REPORT, 'bell') || $this->periodDue($now) === null
             || $local->format('H:i') >= $this->settings->time(ReminderSettings::GENERAL, 'digest_until')) {
             return 0;
         }
@@ -156,13 +175,20 @@ class ReportSubmissionReminders
             $pending = $this->pendingFor($user, $now);
 
             foreach ($pending['reports'] ?? [] as $report) {
-                $sent += $this->sender->send($user, new ReminderNotification(
+                $sent += $this->sender->send($user, $this->settings->compose(
+                    ReminderSettings::REPORT, 'ajukan',
+                    [
+                        'laporan' => $report['label'],
+                        'unit' => $report['unit_name'],
+                        'periode' => $pending['period_label'],
+                        'status' => $report['status_label'],
+                        'jumlah' => count($pending['reports']),
+                    ],
                     NotificationCategory::Laporan,
                     $report['base'],
-                    "{$report['label']} belum diajukan · {$report['unit_name']}",
-                    "Laporan {$pending['period_label']} {$report['status_label']}. Buka laporan, simpan dokumennya, lalu tekan Ajukan.",
                     $report['url'],
                     "laporan-ajukan:{$report['module']}:{$report['unit_id']}:{$pending['key']}",
+                    $report['unit_id'],
                 )) ? 1 : 0;
             }
         }

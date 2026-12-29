@@ -6,6 +6,7 @@ import {
     Factory,
     FileCheck2,
     HardHat,
+    Megaphone,
     Package,
     TriangleAlert,
     UserRoundCheck,
@@ -86,6 +87,7 @@ const CATEGORY_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
         icon: FileCheck2,
         tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
     },
+    pengumuman: { icon: Megaphone, tone: 'bg-primary/10 text-primary' },
 };
 
 export function notificationModule(module: string, category?: string | null) {

@@ -13,11 +13,13 @@ use App\Services\Impersonation;
 use App\Services\MaintenanceMode;
 use App\Services\Notifications\AttendanceReminders;
 use App\Services\Notifications\CoordinatorScheduleReminders;
+use App\Services\Notifications\CustomNotifications;
 use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
 use App\Services\Notifications\ProfileReminders;
 use App\Services\Notifications\ReminderSettings;
 use App\Services\Notifications\ReportSubmissionReminders;
+use App\Services\Notifications\ScheduleReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Reports\ApprovalInbox;
 use App\Services\Reports\SuperAdminApprovals;
@@ -55,6 +57,12 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        // Whether the Super Admin lets this account see the panel of a reminder (Pengaturan Notifikasi).
+        $panel = fn (string $reminder): bool => $user !== null && app(ReminderSettings::class)->shows($reminder, $user);
+        $tasks = null;
+        $scheduleTasks = function () use ($user, &$tasks): array {
+            return $tasks ??= $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now());
+        };
 
         return [
             ...parent::share($request),
@@ -88,19 +96,22 @@ class HandleInertiaRequests extends Middleware
             // The absen the user still owes by their Jadwal Shift (banner on every page; null when none).
             'attendanceAlert' => fn (): ?array => $user === null ? null : app(AttendanceReminders::class)->pendingFor($user, now()),
             // The logsheet hours the on-duty operator still has to fill (panel on every page; null when none) — user, 2026-12-11.
-            'logsheetAlert' => fn (): ?array => $user === null ? null : app(LogsheetReminders::class)->pendingFor($user, now()),
+            'logsheetAlert' => fn (): ?array => ! $panel(ReminderSettings::LOGSHEET) ? null : app(LogsheetReminders::class)->pendingFor($user, now()),
             // Operator on shift (all operators since 2026-12-21): the Lembar Mutasi to hand over, from 1 hour before the shift ends (null when none).
-            'mutasiAlert' => fn (): ?array => $user === null ? null : app(MutasiHandoverReminders::class)->pendingFor($user, now()),
+            'mutasiAlert' => fn (): ?array => ! $panel(ReminderSettings::MUTASI) ? null : app(MutasiHandoverReminders::class)->pendingFor($user, now()),
             // The data of the own Master Pegawai still to fill in, until complete (not the TL and Manager UL) — user, 2026-12-28.
             'profileAlert' => fn (): ?array => $user === null ? null : app(ProfileReminders::class)->pendingFor($user),
             // Koordinator & Staf: the reports to submit, from the last date of the month (null when none) — user, 2026-12-29.
-            'reportSubmissionAlert' => fn (): ?array => $user === null ? null : app(ReportSubmissionReminders::class)->pendingFor($user, now()),
+            'reportSubmissionAlert' => fn (): ?array => ! $panel(ReminderSettings::REPORT) ? null : app(ReportSubmissionReminders::class)->pendingFor($user, now()),
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
-            'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),
-            // Whether those duties are also reminded of on every other page (Pengaturan Notifikasi).
-            'scheduleTaskReminder' => fn (): bool => $user !== null && app(ReminderSettings::class)->active(ReminderSettings::DUTY),
+            'scheduleTasks' => $scheduleTasks,
+            // Whether those duties are also reminded of on every other page, and in which words (Pengaturan Notifikasi).
+            'scheduleTaskReminder' => fn (): bool => $panel(ReminderSettings::DUTY),
+            // The panels the Super Admin wrote himself, as long as they are up.
+            'customNotifications' => fn (): array => $user === null ? [] : app(CustomNotifications::class)->panelsFor($user, now()),
+            'scheduleTaskPanel' => fn (): ?array => $user === null ? null : app(ScheduleReminders::class)->panelFor($user, $scheduleTasks()),
             // Koordinator: reminder banner whenever their monthly schedules still have empty sheets.
-            'coordinatorScheduleAlert' => fn (): ?array => $user === null ? null : app(CoordinatorScheduleReminders::class)->pendingFor($user, now()),
+            'coordinatorScheduleAlert' => fn (): ?array => ! $panel(ReminderSettings::COORDINATOR) ? null : app(CoordinatorScheduleReminders::class)->pendingFor($user, now()),
             // The bell's first count; it then refreshes itself from notifications.feed.
             'notifications' => function () use ($user): array {
                 $publicKey = trim((string) config('webpush.vapid.public_key', ''));

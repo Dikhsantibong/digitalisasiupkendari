@@ -97,8 +97,14 @@ class User extends Authenticatable implements PasskeyUser
     public function wantsNotification(NotificationCategory $category): bool
     {
         return $this->is_active
-            && $this->hasPermissionTo($category->permission())
-            && ! in_array($category->value, $this->notification_settings['disabled'] ?? [], true);
+            && ($category->permission() === null || $this->hasPermissionTo($category->permission()))
+            && ! $this->hasSilenced($category);
+    }
+
+    /** Whether the account itself switched this kind of notification off. */
+    public function hasSilenced(NotificationCategory $category): bool
+    {
+        return in_array($category->value, $this->notification_settings['disabled'] ?? [], true);
     }
 
     /**

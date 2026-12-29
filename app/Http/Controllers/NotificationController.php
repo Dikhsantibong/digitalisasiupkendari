@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Throwable;
 
 /**
@@ -55,7 +56,7 @@ class NotificationController extends Controller
                     'description' => $category->description(),
                     'allowed' => $user->hasPermissionTo($category->permission()),
                     'enabled' => ! in_array($category->value, $user->notification_settings['disabled'] ?? [], true),
-                ], NotificationCategory::cases()),
+                ], NotificationCategory::choices()),
             ],
         ]);
     }
@@ -81,11 +82,16 @@ class NotificationController extends Controller
      * Open a notification (from the bell, the page or a phone push): mark it
      * read and go to its page.
      */
-    public function open(Request $request, string $notification): RedirectResponse
+    public function open(Request $request, string $notification): RedirectResponse|HttpResponse
     {
         $record = $this->own($request, $notification);
         $record->markAsRead();
         $url = $record->data['url'] ?? null;
+
+        // Only what the Super Admin wrote himself may lead to another site.
+        if (is_string($url) && Str::startsWith($url, 'https://') && ($record->data['category'] ?? null) === NotificationCategory::Pengumuman->value) {
+            return Inertia::location($url);
+        }
 
         return is_string($url) && Str::startsWith($url, '/') && ! Str::startsWith($url, '//')
             ? redirect($url)
@@ -118,7 +124,7 @@ class NotificationController extends Controller
     {
         $validated = $request->validate([
             'disabled' => ['present', 'array'],
-            'disabled.*' => ['string', Rule::enum(NotificationCategory::class)],
+            'disabled.*' => ['string', Rule::enum(NotificationCategory::class)->only(NotificationCategory::choices())],
             'digest_time' => ['required', 'date_format:H:i'],
         ]);
 

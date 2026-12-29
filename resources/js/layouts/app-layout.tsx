@@ -7,6 +7,7 @@ import { LoginIntro } from '@/components/login-intro';
 import { MaintenanceBanner } from '@/components/maintenance-banner';
 import { MobileTableCards } from '@/components/mobile/table-cards';
 import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
+import { CustomNotificationPanels } from '@/components/notifications/custom-notification-panels';
 import { ProfileCompletionBanner } from '@/components/notifications/profile-completion-banner';
 import { ReportSubmissionBanner } from '@/components/notifications/report-submission-banner';
 import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
@@ -73,6 +74,8 @@ function AppLayoutContent({
         <>
             {/* Mode Maintenance active reminder — Super Admin only. */}
             <MaintenanceBanner />
+            {/* What the Super Admin wrote himself on Pengaturan Notifikasi. */}
+            <CustomNotificationPanels />
             {/* The absen still owed by the user's Jadwal Shift (operators & project leader). */}
             <AttendanceAlertBanner />
             <LogsheetAlertBanner />

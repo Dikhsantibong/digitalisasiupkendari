@@ -7,10 +7,12 @@ export type ProfileAlert = {
     filled: number;
     total: number;
     missing: string[];
+    /** The words of Pengaturan Notifikasi. */
+    title: string;
+    message: string;
+    mobile_title: string;
     url: string;
 };
-
-const SHOWN_LABELS = 4;
 
 /**
  * Panel "Lengkapi profil" on every page for whoever still has empty data in
@@ -34,8 +36,6 @@ export function ProfileCompletionBanner({
         return null;
     }
 
-    const left = alert.missing.length;
-
     if (inMobileShell && !full) {
         return (
             <Link
@@ -44,16 +44,12 @@ export function ProfileCompletionBanner({
             >
                 <UserRoundPen className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
                 <span className="min-w-0 flex-1 truncate">
-                    Lengkapi profil Anda: {left} data belum diisi
+                    {alert.mobile_title}
                 </span>
                 <ChevronRight className="size-4 shrink-0 opacity-70" />
             </Link>
         );
     }
-
-    const labels = alert.missing.slice(0, SHOWN_LABELS).join(', ');
-    const more =
-        left > SHOWN_LABELS ? `, dan ${left - SHOWN_LABELS} lainnya` : '';
 
     return (
         <div
@@ -68,14 +64,9 @@ export function ProfileCompletionBanner({
                     <UserRoundPen className="size-4 shrink-0" />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <p className="leading-snug font-semibold">
-                        Wajib: lengkapi profil Anda ({alert.filled} dari{' '}
-                        {alert.total} data terisi)
-                    </p>
-                    <p className="mt-0.5 leading-snug opacity-90">
-                        Belum diisi: {labels}
-                        {more}. Pemberitahuan ini hilang setelah semua data
-                        terisi.
+                    <p className="leading-snug font-semibold">{alert.title}</p>
+                    <p className="mt-0.5 leading-snug whitespace-pre-line opacity-90">
+                        {alert.message}
                     </p>
                 </div>
             </div>

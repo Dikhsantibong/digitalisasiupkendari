@@ -7,7 +7,6 @@ use App\Http\Controllers\Har\FlmOperasiController;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
 use App\Models\User;
-use App\Notifications\ReminderNotification;
 use Illuminate\Support\Carbon;
 
 /**
@@ -24,7 +23,7 @@ class FlmReminders
     public function run(Carbon $now): int
     {
         $local = $now->copy()->timezone('Asia/Makassar');
-        if (! $this->settings->active(ReminderSettings::FLM)
+        if (! $this->settings->through(ReminderSettings::FLM, 'bell')
             || $local->format('H:i') < $this->settings->time(ReminderSettings::FLM, 'from_time')) {
             return 0;
         }
@@ -46,18 +45,17 @@ class FlmReminders
         foreach ($overdue as $unitId => $rows) {
             $oldest = $rows->max(fn (OperasiFlmMonitoring $r): int => (int) $r->openDays($local));
             $list = $rows->take(3)->map(fn (OperasiFlmMonitoring $r): string => trim(($r->mesin ?? '').' — '.($r->masalah ?? ''), ' —'))->implode('; ');
-            $reminder = new ReminderNotification(
+            $reminder = $this->settings->compose(
+                ReminderSettings::FLM, 'terbuka',
+                ['unit' => $unitNames[$unitId] ?? 'Unit', 'jumlah' => $rows->count(), 'hari' => $oldest, 'daftar' => $list.($rows->count() > 3 ? ' …' : '')],
                 NotificationCategory::Pekerjaan,
                 'pemeliharaan',
-                "{$rows->count()} FLM masih open · ".($unitNames[$unitId] ?? 'Unit'),
-                "Terlama {$oldest} hari. {$list}".($rows->count() > 3 ? ' …' : ''),
                 route('har.flm-operasi.index', ['unit_id' => $unitId], false),
                 "flm-open:{$unitId}:{$local->toDateString()}",
+                (int) $unitId,
             );
 
-            foreach ($users->filter(fn (User $user): bool => $user->canAccessUnit($unitId)) as $user) {
-                $sent += $this->sender->send($user, $reminder) ? 1 : 0;
-            }
+            $sent += $this->sender->sendToAll($users->filter(fn (User $user): bool => $user->canAccessUnit($unitId)), $reminder, fn (User $user): bool => FlmOperasiController::closes($user) && $user->canAccessUnit($unitId));
         }
 
         return $sent;

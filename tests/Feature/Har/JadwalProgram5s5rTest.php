@@ -10,7 +10,9 @@ use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\HarProgram5s5r;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -29,6 +31,7 @@ class JadwalProgram5s5rTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
         $this->unit = Unit::factory()->create(['is_active' => true]);
     }
@@ -97,7 +100,7 @@ class JadwalProgram5s5rTest extends TestCase
         $this->actingAs($koordinator)
             ->post(route('har.input.program-5s5r.store'), $this->period() + ['rows' => [
                 [...HarProgram5s5r::blankRow(5, HarProgram5s5r::DAILY_SHIFT, 'ringkas'), 'kondisi_awal' => 'Baik', 'membersihkan' => true],
-            ]])
+            ], 'evidence' => ['5_Pagi' => [UploadedFile::fake()->image('eviden.jpg')]]])
             ->assertSessionHasNoErrors();
 
         $this->actingAs($koordinator)
@@ -156,7 +159,7 @@ class JadwalProgram5s5rTest extends TestCase
         $this->actingAs($harmes)
             ->post(route('har.input.program-5s5r.store'), $this->period() + ['rows' => [
                 [...HarProgram5s5r::blankRow(5, HarProgram5s5r::DAILY_SHIFT, 'rapi'), 'kondisi_awal' => 'Baik', 'merapikan' => true],
-            ]])
+            ], 'evidence' => ['5_Pagi' => [UploadedFile::fake()->image('eviden.jpg')]]])
             ->assertSessionHasNoErrors();
 
         $done = collect($tracker->forUser($harmes, $now))->where('table_key', 'har:5s-5r')->values();

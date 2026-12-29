@@ -24,6 +24,7 @@ use App\Services\Operator\AttendanceRequestService;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -41,12 +42,14 @@ use function Illuminate\Support\defer;
  *
  * Recipients are resolved from permissions and unit scope (never role names),
  * the person who did it is never notified, and each link is only given to a
- * recipient who may open that page.
+ * recipient who may open that page. The words, the channels, a filter on the
+ * recipients and the tembusan come from {@see ReminderSettings}.
  */
 class EventNotifier
 {
     public function __construct(
         private ReminderSender $sender,
+        private ReminderSettings $settings,
         private AttendanceRequestService $attendanceRequests,
         private ScheduleCatalog $catalog,
         private ScheduleTaskTracker $tracker,
@@ -75,10 +78,17 @@ class EventNotifier
                 }
 
                 $durasi = (float) ($kind === 'abnormal' ? $row->durasi_abnormal : $row->durasi_gangguan);
-                $this->toAudience($unit->id, $audience, $actor, NotificationCategory::Kejadian, 'operasi',
-                    ($kind === 'gangguan' ? 'Gangguan mesin' : 'Kondisi abnormal').' · '.$unit->name,
-                    Str::limit(trim(($row->uraian_kondisi ?: 'Tanpa uraian').($row->tanggal ? ' — '.$row->tanggal->locale('id')->isoFormat('D MMM YYYY') : '').($durasi > 0 ? " ({$durasi} jam)" : '')), 220),
-                    $url, $canOpen, "kejadian:{$kind}:{$row->id}");
+                $this->toAudience($audience, $actor, $canOpen, $this->settings->compose(
+                    $kind === 'gangguan' ? NotificationCatalog::DISTURBANCE : NotificationCatalog::ABNORMAL, 'baru',
+                    [
+                        'unit' => $unit->name,
+                        'uraian' => $row->uraian_kondisi ?: 'Tanpa uraian',
+                        'tanggal' => $row->tanggal?->locale('id')->isoFormat('D MMM YYYY'),
+                        'durasi' => $durasi > 0 ? $durasi : null,
+                        'oleh' => $actor->name,
+                    ],
+                    NotificationCategory::Kejadian, 'operasi', $url, "kejadian:{$kind}:{$row->id}", $unit->id,
+                ));
             }
         }
     }
@@ -117,16 +127,14 @@ class EventNotifier
 
             if (! array_key_exists($key, $previousStates)) {
                 $this->toAudience(
-                    $unit->id,
                     [PermissionName::K3InputView, PermissionName::K3LaporanView, PermissionName::K3PengusahaanView],
                     $actor,
-                    NotificationCategory::Kejadian,
-                    'k3',
-                    "{$row->kategori} baru · {$unit->name}",
-                    Str::limit($row->temuan.($row->lokasi ? " — {$row->lokasi}" : ''), 220),
-                    $url,
                     [PermissionName::K3InputView, PermissionName::K3LaporanView],
-                    "kejadian:unsafe:{$row->id}",
+                    $this->settings->compose(
+                        NotificationCatalog::UNSAFE, 'baru',
+                        ['jenis' => $row->kategori, 'unit' => $unit->name, 'temuan' => $row->temuan, 'lokasi' => $row->lokasi, 'oleh' => $actor->name],
+                        NotificationCategory::Kejadian, 'k3', $url, "kejadian:unsafe:{$row->id}", $unit->id,
+                    ),
                 );
 
                 continue;
@@ -139,13 +147,10 @@ class EventNotifier
 
                 if ($reporter !== null && ! $reporter->is($actor)) {
                     $canOpen = $reporter->hasPermissionTo(PermissionName::K3InputView) || $reporter->hasPermissionTo(PermissionName::K3LaporanView);
-                    $this->later([$reporter], fn (User $user): ReminderNotification => new ReminderNotification(
-                        NotificationCategory::Kejadian,
-                        'k3',
-                        'Temuan Anda sudah ditutup',
-                        Str::limit($row->temuan, 200)." — ditutup oleh {$actor->name}.",
-                        $canOpen ? $url : null,
-                        "kejadian:unsafe-close:{$row->id}",
+                    $this->later([$reporter], $this->settings->compose(
+                        NotificationCatalog::UNSAFE, 'ditutup',
+                        ['jenis' => $row->kategori, 'unit' => $unit->name, 'temuan' => Str::limit($row->temuan, 200), 'lokasi' => $row->lokasi, 'oleh' => $actor->name],
+                        NotificationCategory::Kejadian, 'k3', $canOpen ? $url : null, "kejadian:unsafe-close:{$row->id}", $unit->id,
                     ));
                 }
             }
@@ -163,18 +168,12 @@ class EventNotifier
         $request->loadMissing(['employee', 'substitute.user', 'unit']);
 
         if ($request->status === AttendanceRequestStatus::MenungguPengganti && $request->substitute?->user !== null) {
-            $this->later([$request->substitute->user], fn (User $user): ReminderNotification => new ReminderNotification(
-                NotificationCategory::Absensi, 'operator',
-                'Permintaan tukar shift dari '.$request->employee->name,
-                Str::limit($this->attendanceSummary($request).' — mohon konfirmasi bersedia menggantikan.', 220),
-                route('operator.pengajuan.index', [], false),
-                "absensi:pengajuan:{$request->id}:pengganti",
-            ));
+            $this->later([$request->substitute->user], $this->attendanceNotice($request, 'pengganti', [], "absensi:pengajuan:{$request->id}:pengganti"));
 
             return;
         }
 
-        $this->toApprovers($request, $actor, 'Pengajuan '.strtolower($request->type->label()).' · '.$request->employee->name, "absensi:pengajuan:{$request->id}:persetujuan");
+        $this->toApprovers($request, $actor, 'Pengajuan '.strtolower($request->type->label()), "absensi:pengajuan:{$request->id}:persetujuan");
     }
 
     /**
@@ -186,13 +185,14 @@ class EventNotifier
         $request->loadMissing(['employee.user', 'substitute', 'unit']);
 
         if ($accepted) {
-            $this->toApprovers($request, $actor, 'Tukar shift disetujui pengganti · '.$request->employee->name, "absensi:pengajuan:{$request->id}:persetujuan");
+            $this->toApprovers($request, $actor, 'Tukar shift disetujui pengganti', "absensi:pengajuan:{$request->id}:persetujuan");
         }
 
-        $this->toRequester($request, $actor,
-            $accepted ? "{$request->substitute?->name} bersedia menggantikan shift Anda" : "{$request->substitute?->name} tidak bersedia menggantikan shift Anda",
-            $accepted ? 'Menunggu persetujuan atasan. '.$this->attendanceSummary($request) : $this->attendanceSummary($request).($request->substitute_note ? " — {$request->substitute_note}" : ''),
-            "absensi:pengajuan:{$request->id}:jawaban-pengganti");
+        $this->toRequester($request, $actor, $this->attendanceNotice($request, 'jawaban', [
+            'jawaban' => $accepted ? 'bersedia' : 'tidak bersedia',
+            'lanjutan' => $accepted ? 'Menunggu persetujuan atasan.' : null,
+            'catatan' => $accepted ? null : $request->substitute_note,
+        ], "absensi:pengajuan:{$request->id}:jawaban-pengganti"));
     }
 
     /**
@@ -202,22 +202,44 @@ class EventNotifier
     public function attendanceRequestDecided(AttendanceRequest $request, User $actor): void
     {
         $request->loadMissing(['employee.user', 'substitute.user', 'unit']);
-        $title = "Pengajuan {$request->type->label()} {$request->status->label()}";
-        $body = Str::limit($this->attendanceSummary($request).($request->decision_note ? " — {$request->decision_note}" : ''), 220);
+        $decision = ['status' => $request->status->label(), 'catatan' => $request->decision_note];
         $key = "absensi:pengajuan:{$request->id}:{$request->status->value}";
 
-        $this->toRequester($request, $actor, $title, $body, $key);
+        $this->toRequester($request, $actor, $this->attendanceNotice($request, 'keputusan', $decision, $key));
 
         $substitute = $request->substitute?->user;
         if ($substitute !== null && ! $substitute->is($actor)) {
-            $this->later([$substitute], fn (User $user): ReminderNotification => new ReminderNotification(
-                NotificationCategory::Absensi, 'operator', "Tukar shift {$request->employee->name} {$request->status->label()}", $body,
-                route('operator.pengajuan.index', [], false), $key.':pengganti',
-            ));
+            $this->later([$substitute], $this->attendanceNotice($request, 'keputusan_pengganti', $decision, $key.':pengganti'));
         }
     }
 
-    private function toApprovers(AttendanceRequest $request, User $actor, string $title, string $key): void
+    /**
+     * @param  array<string, string|null>  $values  what only this message says
+     */
+    private function attendanceNotice(AttendanceRequest $request, string $message, array $values, string $key, ?int $unitId = null): ReminderNotification
+    {
+        return $this->settings->compose(
+            NotificationCatalog::ATTENDANCE_REQUEST, $message,
+            [
+                'pegawai' => $request->employee?->name,
+                'ringkasan' => $this->attendanceSummary($request),
+                'unit' => $request->unit?->name,
+                'perihal' => 'Pengajuan '.strtolower($request->type->label()),
+                'jenis' => $request->type->label(),
+                'status' => $request->status->label(),
+                'catatan' => null,
+                'pengganti' => $request->substitute?->name,
+                'jawaban' => null,
+                'lanjutan' => null,
+                ...$values,
+            ],
+            NotificationCategory::Absensi, 'operator',
+            route('operator.pengajuan.index', $unitId === null ? [] : ['unit_id' => $unitId], false),
+            $key, $request->unit_id,
+        );
+    }
+
+    private function toApprovers(AttendanceRequest $request, User $actor, string $subject, string $key): void
     {
         $request->loadMissing(['employee.user', 'requester', 'unit']);
 
@@ -231,25 +253,17 @@ class EventNotifier
             ->filter(fn (User $user): bool => ! $user->isSuperAdmin() && $this->attendanceRequests->canApprove($user, $request))
             ->values();
 
-        $this->later($recipients, fn (User $user): ReminderNotification => new ReminderNotification(
-            NotificationCategory::Absensi, 'operator', $title,
-            Str::limit($this->attendanceSummary($request), 220),
-            route('operator.pengajuan.index', ['unit_id' => $request->unit_id], false),
-            $key,
-        ));
+        $this->later($recipients, $this->attendanceNotice($request, 'persetujuan', ['perihal' => $subject], $key, $request->unit_id));
     }
 
-    private function toRequester(AttendanceRequest $request, User $actor, string $title, string $body, string $key): void
+    private function toRequester(AttendanceRequest $request, User $actor, ReminderNotification $notice): void
     {
         $requester = $request->employee?->user;
         if ($requester === null || $requester->is($actor)) {
             return;
         }
 
-        $this->later([$requester], fn (User $user): ReminderNotification => new ReminderNotification(
-            NotificationCategory::Absensi, 'operator', $title, Str::limit($body, 220),
-            route('operator.pengajuan.index', [], false), $key,
-        ));
+        $this->later([$requester], $notice);
     }
 
     /**
@@ -262,7 +276,11 @@ class EventNotifier
         $order->loadMissing(['steps.employee.user', 'employees.employee.user', 'employee.user', 'unit']);
         $names = $order->employees->pluck('name')->implode(', ');
         $summary = "SPKL {$order->number} · {$names} · ".$order->starts_at->locale('id')->isoFormat('D MMM YYYY HH.mm').'–'.$order->ends_at->format('H.i');
-        $page = route('operator.pengajuan.index', ['unit_id' => $order->unit_id], false);
+        $notice = fn (string $message, array $values, string $url, string $state): ReminderNotification => $this->settings->compose(
+            NotificationCatalog::OVERTIME, $message,
+            ['unit' => $order->unit?->name, 'dokumen' => 'Form lembur', 'tindakan' => null, 'ringkasan' => $summary, 'alasan' => $order->rejection_reason, ...$values],
+            NotificationCategory::Absensi, 'operator', $url, "absensi:lembur:{$order->id}:{$state}", $order->unit_id,
+        );
 
         if ($order->status->awaitsSigner()) {
             $step = $order->currentStep();
@@ -270,26 +288,23 @@ class EventNotifier
             if ($signer === null || $signer->is($actor)) {
                 return;
             }
-            $title = match ($step->stage) {
-                OvertimeOrderStep::MENUGASKAN => 'Form lembur menunggu persetujuan Anda',
-                OvertimeOrderStep::MEMERIKSA => 'Hasil lembur menunggu pemeriksaan Anda',
-                default => 'Form lembur menunggu Anda ketahui',
+            [$document, $action] = match ($step->stage) {
+                OvertimeOrderStep::MENUGASKAN => ['Form lembur', 'persetujuan Anda'],
+                OvertimeOrderStep::MEMERIKSA => ['Hasil lembur', 'pemeriksaan Anda'],
+                default => ['Form lembur', 'Anda ketahui'],
             };
-            $this->later([$signer], fn (User $user): ReminderNotification => new ReminderNotification(
-                NotificationCategory::Absensi, 'operator', $title, Str::limit($summary, 220),
-                route('approvals.index', [], false), "absensi:lembur:{$order->id}:{$step->stage}",
-            ));
+            $this->later([$signer], $notice('tanda_tangan', ['dokumen' => $document, 'tindakan' => $action], route('approvals.index', [], false), $step->stage));
 
             return;
         }
 
-        $title = match ($order->status) {
-            OvertimeOrderStatus::MenungguHasil => 'Isi hasil pekerjaan lembur',
-            OvertimeOrderStatus::Selesai => 'Form lembur selesai ditandatangani',
-            OvertimeOrderStatus::Ditolak => 'Form lembur ditolak',
+        $message = match ($order->status) {
+            OvertimeOrderStatus::MenungguHasil => 'isi_hasil',
+            OvertimeOrderStatus::Selesai => 'selesai',
+            OvertimeOrderStatus::Ditolak => 'ditolak',
             default => null,
         };
-        if ($title === null) {
+        if ($message === null) {
             return;
         }
 
@@ -298,11 +313,8 @@ class EventNotifier
             ->filter(fn (?User $user): bool => $user !== null && ! $user->is($actor))
             ->unique('id')
             ->values();
-        $body = Str::limit($summary.($order->status === OvertimeOrderStatus::Ditolak ? " — {$order->rejection_reason}" : ''), 220);
 
-        $this->later($people, fn (User $user): ReminderNotification => new ReminderNotification(
-            NotificationCategory::Absensi, 'operator', $title, $body, $page, "absensi:lembur:{$order->id}:{$order->status->value}",
-        ));
+        $this->later($people, $notice($message, [], route('operator.pengajuan.index', ['unit_id' => $order->unit_id], false), $order->status->value));
     }
 
     /**
@@ -350,13 +362,10 @@ class EventNotifier
             })
             ->values();
 
-        $this->later($recipients, fn (User $user): ReminderNotification => new ReminderNotification(
-            NotificationCategory::Absensi,
-            'operator',
-            "Serah terima mutasi menunggu penerimaan · {$unitName}",
-            Str::limit("Lembar Mutasi {$tanggal} Shift {$shift} diserahkan oleh {$from} — klik untuk menerima tugas.", 220),
-            $url,
-            "absensi:mutasi:{$mutasi->id}:diserahkan:{$stamp}",
+        $this->later($recipients, $this->settings->compose(
+            NotificationCatalog::HANDOVER, 'diserahkan',
+            ['unit' => $unitName, 'tanggal' => $tanggal, 'shift' => $shift, 'oleh' => $from],
+            NotificationCategory::Absensi, 'operator', $url, "absensi:mutasi:{$mutasi->id}:diserahkan:{$stamp}", $mutasi->unit_id,
         ));
     }
 
@@ -399,13 +408,10 @@ class EventNotifier
             ->filter(fn (User $user): bool => ! $user->isSuperAdmin() && $user->canAccessUnit($mutasi->unit_id))
             ->values();
 
-        $this->later($recipients, fn (User $user): ReminderNotification => new ReminderNotification(
-            NotificationCategory::Absensi,
-            'operator',
-            "Lembar mutasi telah diterima · {$unitName}",
-            Str::limit("Lembar Mutasi {$tanggal} Shift {$shift} telah diterima oleh {$by}.", 220),
-            $url,
-            "absensi:mutasi:{$mutasi->id}:diterima:{$stamp}",
+        $this->later($recipients, $this->settings->compose(
+            NotificationCatalog::HANDOVER, 'diterima',
+            ['unit' => $unitName, 'tanggal' => $tanggal, 'shift' => $shift, 'oleh' => $by],
+            NotificationCategory::Absensi, 'operator', $url, "absensi:mutasi:{$mutasi->id}:diterima:{$stamp}", $mutasi->unit_id,
         ));
     }
 
@@ -457,13 +463,21 @@ class EventNotifier
                 $row->luka_ringan > 0 ? "{$row->luka_ringan} luka ringan" : null,
             ])->filter()->implode(', ');
 
-            $this->toAudience($unit->id, [PermissionName::K3InputView, PermissionName::K3PengusahaanView, PermissionName::K3LaporanView], $actor,
-                NotificationCategory::Kejadian, 'k3',
-                'Kecelakaan '.$row->category->label().' · '.$unit->name,
-                Str::limit(trim(($row->incident_date?->locale('id')->isoFormat('D MMM YYYY') ?? '').' '.($row->lokasi ? "di {$row->lokasi}" : '').($detail ? " — {$detail}" : '')), 220),
-                route('k3.input.accident.index', ['unit_id' => $unit->id, 'month' => $row->month, 'year' => $row->year], false),
-                [PermissionName::K3InputView],
-                'kejadian:kecelakaan:'.self::accidentKey($row));
+            $this->toAudience([PermissionName::K3InputView, PermissionName::K3PengusahaanView, PermissionName::K3LaporanView], $actor, [PermissionName::K3InputView],
+                $this->settings->compose(
+                    NotificationCatalog::ACCIDENT, 'baru',
+                    [
+                        'jenis' => $row->category->label(),
+                        'unit' => $unit->name,
+                        'tanggal' => $row->incident_date?->locale('id')->isoFormat('D MMM YYYY'),
+                        'lokasi' => $row->lokasi,
+                        'korban' => $detail,
+                        'oleh' => $actor->name,
+                    ],
+                    NotificationCategory::Kejadian, 'k3',
+                    route('k3.input.accident.index', ['unit_id' => $unit->id, 'month' => $row->month, 'year' => $row->year], false),
+                    'kejadian:kecelakaan:'.self::accidentKey($row), $unit->id,
+                ));
         }
     }
 
@@ -485,13 +499,15 @@ class EventNotifier
             $changed === [] ? null : count($changed).' berubah status: '.Str::limit(implode(', ', $changed), 90),
         ]);
 
-        $this->toAudience($unit->id, [PermissionName::HarInputView, PermissionName::HarPengusahaanView], $actor,
-            NotificationCategory::Pekerjaan, 'har',
-            "{$label} diperbarui · {$unit->name}",
-            implode(' · ', $parts).". Oleh {$actor->name}.",
-            route($kind === 'wo' ? 'har.input.work-order.index' : 'har.input.service-request.index', ['unit_id' => $unit->id, 'month' => $month, 'year' => $year], false),
+        $this->toAudience([PermissionName::HarInputView, PermissionName::HarPengusahaanView], $actor,
             [PermissionName::HarInputView, PermissionName::HarPengusahaanView, $kind === 'wo' ? PermissionName::HarLapanganWorkOrder : PermissionName::HarLapanganServiceRequest],
-            "pekerjaan:{$kind}:{$unit->id}:".Str::uuid());
+            $this->settings->compose(
+                $kind === 'wo' ? NotificationCatalog::WORK_ORDER : NotificationCatalog::SERVICE_REQUEST, 'berubah',
+                ['unit' => $unit->name, 'rincian' => implode(' · ', $parts), 'oleh' => $actor->name],
+                NotificationCategory::Pekerjaan, 'har',
+                route($kind === 'wo' ? 'har.input.work-order.index' : 'har.input.service-request.index', ['unit_id' => $unit->id, 'month' => $month, 'year' => $year], false),
+                "pekerjaan:{$kind}:{$unit->id}:".Str::uuid(), $unit->id,
+            ));
     }
 
     /**
@@ -512,39 +528,38 @@ class EventNotifier
         // Laporan Project (user, 2026-12-16): Project Leader menyetujui, then TL and Manager UL mengetahui.
         $project = ! $module->isPengusahaan()
             && $workflow->steps->contains(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 0);
-        [$next, $nextTitle] = match ($action) {
+        [$next, $wanted] = match ($action) {
             // The first acting signer: the Project Leader (earlier chain: Koordinator), or the Team Leader of a Laporan Pengusahaan.
             'ajukan', 'ajukan_kembali' => match (true) {
-                $module->isPengusahaan() => [$signer(2), 'Laporan menunggu persetujuan Anda'],
-                $module->isProjectLeader() => [$signer(3), 'Laporan menunggu Anda ketahui'],
-                $project => [$signer(1), 'Laporan menunggu persetujuan Anda'],
-                default => [$signer(1), 'Laporan menunggu verifikasi Anda'],
+                $module->isPengusahaan() => [$signer(2), 'persetujuan Anda'],
+                $module->isProjectLeader() => [$signer(3), 'Anda ketahui'],
+                $project => [$signer(1), 'persetujuan Anda'],
+                default => [$signer(1), 'verifikasi Anda'],
             },
-            'verifikasi' => [$signer(2), $project ? 'Laporan menunggu Anda ketahui' : 'Laporan menunggu persetujuan Anda'],
-            'setujui' => [$signer(3), $project ? 'Laporan menunggu Anda ketahui' : 'Laporan menunggu pengesahan Anda'],
+            'verifikasi' => [$signer(2), $project ? 'Anda ketahui' : 'persetujuan Anda'],
+            'setujui' => [$signer(3), $project ? 'Anda ketahui' : 'pengesahan Anda'],
             default => [null, null],
         };
-
-        if ($next !== null && ! $next->is($actor)) {
-            $this->later([$next], fn (User $user): ReminderNotification => new ReminderNotification(
-                NotificationCategory::Laporan, $module->base()->value, $nextTitle, "{$what} — dari {$actor->name}.", $url, "laporan:{$workflow->id}:{$action}:next:{$stamp}",
-            ));
-        }
-
-        $submitterTitle = match ($action) {
-            'verifikasi' => $project ? 'Laporan Anda sudah disetujui Project Leader' : 'Laporan Anda sudah diverifikasi',
-            'setujui' => $project ? 'Laporan Anda sudah diketahui Team Leader' : 'Laporan Anda sudah disetujui',
-            'sahkan' => $project ? 'Laporan Anda sudah diketahui Manager UL (FINAL)' : 'Laporan Anda sudah disahkan (FINAL)',
-            'tolak' => 'Laporan Anda ditolak',
+        $result = match ($action) {
+            'verifikasi' => $project ? 'sudah disetujui Project Leader' : 'sudah diverifikasi',
+            'setujui' => $project ? 'sudah diketahui Team Leader' : 'sudah disetujui',
+            'sahkan' => $project ? 'sudah diketahui Manager UL (FINAL)' : 'sudah disahkan (FINAL)',
+            'tolak' => 'ditolak',
             default => null,
         };
+        $notice = fn (string $message, string $to): ReminderNotification => $this->settings->compose(
+            NotificationCatalog::REPORT_WORKFLOW, $message,
+            ['laporan' => $what, 'unit' => $workflow->unit?->name, 'tindakan' => $wanted, 'hasil' => $result, 'alasan' => $reason, 'oleh' => $actor->name],
+            NotificationCategory::Laporan, $module->base()->value, $url, "laporan:{$workflow->id}:{$action}:{$to}:{$stamp}", $workflow->unit_id,
+        );
+
+        if ($next !== null && ! $next->is($actor)) {
+            $this->later([$next], $notice('giliran', 'next'));
+        }
 
         $submitter = $workflow->submitter;
-        if ($submitterTitle !== null && $submitter !== null && ! $submitter->is($actor)) {
-            $body = "{$what} — oleh {$actor->name}".($reason ? ": {$reason}" : '.');
-            $this->later([$submitter], fn (User $user): ReminderNotification => new ReminderNotification(
-                NotificationCategory::Laporan, $module->base()->value, $submitterTitle, Str::limit($body, 240), $url, "laporan:{$workflow->id}:{$action}:submitter:{$stamp}",
-            ));
+        if ($result !== null && $submitter !== null && ! $submitter->is($actor)) {
+            $this->later([$submitter], $notice($action === 'tolak' ? 'ditolak' : 'hasil', 'submitter'));
         }
     }
 
@@ -606,20 +621,20 @@ class EventNotifier
                 continue;
             }
 
-            $title = $task['assignment_type'] === 'regu'
-                ? "Jadwal baru Regu {$task['regu']} hari ini: {$task['label']}"
-                : "Jadwal baru hari ini: {$task['label']}";
-            $leaderInfo = $task['leader_name'] ? " Leader Shift: {$task['leader_name']}." : '';
-            $body = Str::limit("{$task['module_label']} · {$unit->name} — {$task['title']}.{$leaderInfo} Diatur oleh {$actor->name}.", 220);
             $key = "jadwal-baru:{$tableKey}:{$unit->id}:{$dateString}:".substr(md5($task['title']), 0, 8).":{$stamp}";
 
-            $this->later([$recipient], fn (User $user): ReminderNotification => new ReminderNotification(
-                NotificationCategory::Jadwal,
-                $task['module'],
-                $title,
-                $body,
-                $task['url'],
-                $key,
+            $this->later([$recipient], $this->settings->compose(
+                NotificationCatalog::NEW_SCHEDULE, 'baru',
+                [
+                    'regu' => $task['assignment_type'] === 'regu' ? "Regu {$task['regu']}" : null,
+                    'tugas' => $task['label'],
+                    'bidang' => $task['module_label'],
+                    'unit' => $unit->name,
+                    'rincian' => $task['title'],
+                    'leader_shift' => $task['leader_name'],
+                    'oleh' => $actor->name,
+                ],
+                NotificationCategory::Jadwal, $task['module'], $task['url'], $key, $unit->id,
             ));
         }
     }
@@ -630,18 +645,14 @@ class EventNotifier
      *
      * @param  list<PermissionName>  $audience
      * @param  list<PermissionName>  $canOpen
-     * @param  array{0: string, 1: list<PermissionName>}|null  $fallback  another page (url, may-open permissions) for recipients who cannot open $url
      */
-    private function toAudience(int $unitId, array $audience, User $actor, NotificationCategory $category, string $module, string $title, string $body, string $url, array $canOpen, string $key, ?array $fallback = null): void
+    private function toAudience(array $audience, User $actor, array $canOpen, ReminderNotification $notice): void
     {
-        $recipients = $this->audience($unitId, $audience, $actor);
-        $may = fn (User $user, array $permissions): bool => collect($permissions)->contains(fn (PermissionName $p): bool => $user->hasPermissionTo($p));
-
-        $this->later($recipients, fn (User $user): ReminderNotification => new ReminderNotification(
-            $category, $module, $title, $body,
-            $may($user, $canOpen) ? $url : ($fallback !== null && $may($user, $fallback[1]) ? $fallback[0] : null),
-            $key,
-        ));
+        $this->later(
+            $this->audience((int) $notice->unitId, $audience, $actor),
+            $notice,
+            fn (User $user): bool => collect($canOpen)->contains(fn (PermissionName $p): bool => $user->hasPermissionTo($p)) && $user->canAccessUnit($notice->unitId),
+        );
     }
 
     /**
@@ -658,23 +669,16 @@ class EventNotifier
     }
 
     /**
-     * Send after the response (or at the end of the command / job).
+     * Send after the response (or at the end of the command / job). Also when
+     * nobody is left to tell: somebody may get a copy.
      *
      * @param  iterable<User>  $users
-     * @param  callable(User): ReminderNotification  $make
+     * @param  (Closure(User): bool)|null  $mayOpen
      */
-    private function later(iterable $users, callable $make): void
+    private function later(iterable $users, ReminderNotification $notice, ?Closure $mayOpen = null): void
     {
         $users = collect($users);
 
-        if ($users->isEmpty()) {
-            return;
-        }
-
-        defer(function () use ($users, $make): void {
-            foreach ($users as $user) {
-                $this->sender->send($user, $make($user));
-            }
-        });
+        defer(fn (): int => $this->sender->sendToAll($users, $notice, $mayOpen));
     }
 }

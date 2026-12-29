@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\AnnouncementBannerController;
 use App\Http\Controllers\Admin\AttendanceLocationController;
 use App\Http\Controllers\Admin\BroadcastController;
+use App\Http\Controllers\Admin\CustomNotificationController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\FeedbackController;
 use App\Http\Controllers\Admin\ImpersonationController;
@@ -68,9 +69,19 @@ Route::middleware(['auth', 'verified'])
         Route::get('lokasi-absensi', [AttendanceLocationController::class, 'index'])->name('attendance-locations.index');
         Route::put('lokasi-absensi/{unit}', [AttendanceLocationController::class, 'update'])->name('attendance-locations.update');
 
-        // Saklar & jam setiap pengingat otomatis (panel di aplikasi, lonceng, notifikasi HP).
+        // Setiap notifikasi bawaan: saklar, jam, saluran, narasi, penerima (panel di aplikasi, lonceng, notifikasi HP).
         Route::get('pengaturan-notifikasi', [ReminderSettingsController::class, 'index'])->name('reminder-settings.index');
         Route::put('pengaturan-notifikasi', [ReminderSettingsController::class, 'update'])->name('reminder-settings.update');
+        // Notifikasi yang ditulis & dijadwalkan sendiri dari halaman yang sama.
+        Route::prefix('pengaturan-notifikasi')->name('custom-notifications.')->group(function (): void {
+            Route::post('penerima', [CustomNotificationController::class, 'recipients'])->middleware('throttle:60,1')->name('recipients');
+            Route::post('contoh', [CustomNotificationController::class, 'sample'])->middleware('throttle:20,1')->name('sample');
+            Route::post('buatan', [CustomNotificationController::class, 'store'])->name('store');
+            Route::put('buatan/{notification}', [CustomNotificationController::class, 'update'])->name('update');
+            Route::patch('buatan/{notification}/saklar', [CustomNotificationController::class, 'toggle'])->name('toggle');
+            Route::delete('buatan/{notification}', [CustomNotificationController::class, 'destroy'])->name('destroy');
+            Route::post('buatan/{notification}/kirim', [CustomNotificationController::class, 'send'])->middleware('throttle:10,1')->name('send');
+        });
 
         Route::get('import-master', [MasterImportController::class, 'index'])->name('master-import.index');
         Route::get('import-master/unit/{unit}', [MasterImportController::class, 'unitData'])->name('master-import.unit-data');

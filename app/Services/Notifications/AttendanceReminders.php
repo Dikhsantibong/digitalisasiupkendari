@@ -44,9 +44,9 @@ class AttendanceReminders
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
         $today = $local->copy()->startOfDay();
 
-        $checkIn = $this->settings->active(ReminderSettings::CHECK_IN);
-        $checkOut = $this->settings->active(ReminderSettings::CHECK_OUT);
-        $tomorrow = $this->settings->active(ReminderSettings::TOMORROW)
+        $checkIn = $this->settings->through(ReminderSettings::CHECK_IN, 'bell');
+        $checkOut = $this->settings->through(ReminderSettings::CHECK_OUT, 'bell');
+        $tomorrow = $this->settings->through(ReminderSettings::TOMORROW, 'bell')
             && $local->format('H:i') >= $this->settings->time(ReminderSettings::TOMORROW, 'from_time');
 
         if (! $checkIn && ! $checkOut && ! $tomorrow) {
@@ -63,7 +63,7 @@ class AttendanceReminders
             ->whereNotNull('attendance_code_id')
             ->whereHas('attendanceCode', fn ($q) => $q->where('hitung_hadir', true)->whereNotNull('jam_mulai'))
             ->whereHas('employee', fn ($q) => $q->where('is_active', true)->whereNotNull('user_id')->tap(fn ($q) => app(AccessControl::class)->withoutClosedUnits($q)))
-            ->with(['attendanceCode', 'employee.user'])
+            ->with(['attendanceCode', 'employee.user', 'employee.unit:id,name'])
             ->get();
 
         $presences = EmployeePresence::query()
@@ -88,28 +88,21 @@ class AttendanceReminders
             $midpoint = $start->copy()->addSeconds(intdiv((int) $start->diffInSeconds($end), 2));
             $lateEnd = $start->copy()->addHours(self::LATE_WINDOW_HOURS)->min($midpoint);
             $presence = $presences->get($entry->employee_id.'|'.$date);
-            $shift = "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})";
+            $about = self::about($code, $start, $end, $midpoint, $entry->employee->unit?->name);
+            $unitId = $entry->employee->unit_id;
 
             $reminder = match (true) {
                 $checkIn && $presence === null && $local->betweenIncluded($start->copy()->subMinutes($beforeStart), $start->copy()->subSecond()) => $this->reminder(
-                    "absen-segera:{$date}",
-                    "{$shift} segera dimulai",
-                    'Jangan lupa absen masuk dari area kantor unit sebelum shift dimulai.',
+                    ReminderSettings::CHECK_IN, 'segera', $about, "absen-segera:{$date}", $unitId,
                 ),
                 $checkIn && $presence === null && $local->betweenIncluded($start->copy()->addMinutes($lateAfter), $lateEnd) => $this->reminder(
-                    "absen-masuk:{$date}",
-                    'Anda belum absen masuk',
-                    "{$shift} sudah dimulai pukul {$start->format('H:i')}. Segera absen masuk; batas absen masuk pukul {$midpoint->format('H:i')} WITA.",
+                    ReminderSettings::CHECK_IN, 'terlambat', $about, "absen-masuk:{$date}", $unitId,
                 ),
                 $checkOut && $presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end->copy()->addMinutes($afterEnd), $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS)) => $this->reminder(
-                    "absen-pulang:{$date}",
-                    'Jangan lupa absen pulang',
-                    "{$shift} sudah selesai pukul {$end->format('H:i')}, tetapi Anda belum absen pulang.",
+                    ReminderSettings::CHECK_OUT, 'pulang', $about, "absen-pulang:{$date}", $unitId,
                 ),
                 $tomorrow && $date === $today->copy()->addDay()->toDateString() => $this->reminder(
-                    "shift-besok:{$date}",
-                    "Besok Anda {$shift}",
-                    $start->locale('id')->isoFormat('dddd, D MMMM YYYY').'. Absen masuk dibuka dari area kantor unit.',
+                    ReminderSettings::TOMORROW, 'besok', $about, "shift-besok:{$date}", $unitId,
                 ),
                 default => null,
             };
@@ -136,14 +129,14 @@ class AttendanceReminders
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
     {
-        $checkIn = $this->settings->active(ReminderSettings::CHECK_IN);
-        $checkOut = $this->settings->active(ReminderSettings::CHECK_OUT);
+        $checkIn = $this->settings->shows(ReminderSettings::CHECK_IN, $user);
+        $checkOut = $this->settings->shows(ReminderSettings::CHECK_OUT, $user);
 
         if ((! $checkIn && ! $checkOut) || ! $user->hasPermissionTo(PermissionName::OperatorPresensi)) {
             return null;
         }
 
-        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->first(['id']);
+        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->with('unit:id,name')->first(['id', 'unit_id']);
 
         if ($employee === null) {
             return null;
@@ -182,19 +175,22 @@ class AttendanceReminders
             [$start, $end] = $this->shiftWindow($date, $code);
             $midpoint = $start->copy()->addSeconds(intdiv((int) $start->diffInSeconds($end), 2));
             $presence = $presences->get($date);
-            $shift = "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})";
-            $day = $start->copy()->locale('id')->isoFormat('dddd, D MMMM YYYY');
+            $panel = function (string $kind, string $reminder, string $message) use ($user, $employee, $code, $start, $end, $midpoint, $date, $url): array {
+                $text = $this->settings->text($reminder, $message, ['nama' => $user->name, ...self::about($code, $start, $end, $midpoint, $employee->unit?->name)]);
+
+                return ['kind' => $kind, 'work_date' => $date, 'title' => $text['title'], 'message' => $text['body'], 'url' => $url];
+            };
 
             if ($checkIn && $presence === null && $local->betweenIncluded($start->copy()->subMinutes($beforeStart), $start->copy()->subSecond())) {
-                return ['kind' => 'segera', 'work_date' => $date, 'title' => "{$shift} segera dimulai", 'message' => "Jadwal Anda {$day}. Silakan absen masuk dari area kantor unit.", 'url' => $url];
+                return $panel('segera', ReminderSettings::CHECK_IN, 'panel_segera');
             }
 
             if ($checkIn && $presence === null && $local->betweenIncluded($start, $midpoint)) {
-                return ['kind' => 'terlambat', 'work_date' => $date, 'title' => 'Anda belum absen masuk', 'message' => "{$shift} sudah dimulai pukul {$start->format('H:i')} ({$day}). Segera absen masuk sebelum batas pukul {$midpoint->format('H:i')} WITA.", 'url' => $url];
+                return $panel('terlambat', ReminderSettings::CHECK_IN, 'panel_terlambat');
             }
 
             if ($checkOut && $presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end, $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS))) {
-                return ['kind' => 'pulang', 'work_date' => $date, 'title' => 'Anda belum absen pulang', 'message' => "{$shift} sudah selesai pukul {$end->format('H:i')}. Jangan lupa absen pulang.", 'url' => $url];
+                return $panel('pulang', ReminderSettings::CHECK_OUT, 'panel');
             }
         }
 
@@ -225,15 +221,29 @@ class AttendanceReminders
         return [$start, $end];
     }
 
-    private function reminder(string $key, string $title, string $body): ReminderNotification
+    /**
+     * The codes of the texts about a shift.
+     *
+     * @return array{shift: string, tanggal: string, jam_mulai: string, jam_selesai: string, batas: string, unit: string|null}
+     */
+    private static function about(AttendanceCode $code, Carbon $start, Carbon $end, Carbon $midpoint, ?string $unit): array
     {
-        return new ReminderNotification(
-            NotificationCategory::Absensi,
-            'operator',
-            $title,
-            $body,
-            route('operator.presensi.index', absolute: false),
-            $key,
-        );
+        return [
+            'shift' => "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})",
+            'tanggal' => $start->copy()->locale('id')->isoFormat('dddd, D MMMM YYYY'),
+            'jam_mulai' => $start->format('H:i'),
+            'jam_selesai' => $end->format('H:i'),
+            'batas' => $midpoint->format('H:i'),
+            'unit' => $unit,
+        ];
+    }
+
+    /**
+     * @param  array<string, string|null>  $about
+     */
+    private function reminder(string $reminder, string $message, array $about, string $key, ?int $unitId): ReminderNotification
+    {
+        return $this->settings->compose($reminder, $message, $about, NotificationCategory::Absensi, 'operator',
+            route('operator.presensi.index', absolute: false), $key, $unitId);
     }
 }

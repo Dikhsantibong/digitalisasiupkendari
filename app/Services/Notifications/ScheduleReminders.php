@@ -27,8 +27,6 @@ use Illuminate\Support\Str;
  */
 class ScheduleReminders
 {
-    private const BODY_LIMIT = 240;
-
     public function __construct(
         private ScheduleCatalog $catalog,
         private ReminderSender $sender,
@@ -62,12 +60,14 @@ class ScheduleReminders
         $sent = 0;
 
         // 1. Morning module digest.
-        if ($this->settings->active(ReminderSettings::DIGEST) && $clock < $digestUntil) {
+        if ($this->settings->through(ReminderSettings::DIGEST, 'bell') && $clock < $digestUntil) {
             $dueDigestUsers = $eligibleUsers
                 ->filter(fn (User $user): bool => $clock >= $user->digestTime())
                 ->values();
+            // A tembusan does not wait for somebody of the unit to be due.
+            $copiesDue = $clock >= $this->settings->time(ReminderSettings::GENERAL, 'digest_time');
 
-            if ($dueDigestUsers->isNotEmpty()) {
+            if ($dueDigestUsers->isNotEmpty() || $copiesDue) {
                 ['units' => $byUnit] = $this->plan($date);
                 $unitNames = Unit::query()
                     ->whereIn('id', collect($byUnit)->flatMap(fn (array $units) => array_keys($units))->unique())
@@ -81,29 +81,34 @@ class ScheduleReminders
                             fn (User $user): bool => $user->hasPermissionTo($writePermission) && $user->canAccessUnit($unitId),
                         );
 
-                        if ($recipients->isEmpty()) {
+                        if ($recipients->isEmpty() && ! $copiesDue) {
                             continue;
                         }
 
                         $urls = collect($items)->pluck('url')->unique();
-                        $reminder = new ReminderNotification(
+                        $reminder = $this->settings->compose(
+                            ReminderSettings::DIGEST, 'ringkasan',
+                            [
+                                'bidang' => $moduleLabel,
+                                'unit' => $unitNames[$unitId] ?? 'Unit',
+                                'tanggal' => $date->locale('id')->isoFormat('D MMMM YYYY'),
+                                'jumlah' => count($items),
+                                'daftar' => $this->digestList($items),
+                            ],
                             NotificationCategory::Jadwal,
                             $module,
-                            "Jadwal {$moduleLabel} hari ini · ".($unitNames[$unitId] ?? 'Unit'),
-                            $this->digestBody($items),
                             $urls->count() === 1 ? $urls->first() : route($hubRoute, ['unit_id' => $unitId, 'month' => $date->month, 'year' => $date->year], false),
                             "jadwal:{$module}:{$unitId}:{$date->toDateString()}",
+                            (int) $unitId,
                         );
 
-                        foreach ($recipients as $user) {
-                            $sent += $this->sender->send($user, $reminder) ? 1 : 0;
-                        }
+                        $sent += $this->sender->sendToAll($recipients, $reminder, fn (User $user): bool => $user->hasPermissionTo($writePermission) && $user->canAccessUnit($unitId));
                     }
                 }
             }
         }
 
-        if (! $this->settings->active(ReminderSettings::DUTY)) {
+        if (! $this->settings->through(ReminderSettings::DUTY, 'bell')) {
             return $sent;
         }
 
@@ -128,12 +133,7 @@ class ScheduleReminders
                         continue;
                     }
 
-                    $sent += $this->sender->send($user, new ReminderNotification(
-                        NotificationCategory::Jadwal,
-                        $task['module'],
-                        "Hari ini Anda terjadwal: {$task['label']}",
-                        "{$task['module_label']} · {$task['unit_name']} — {$task['title']}.",
-                        $task['url'],
+                    $sent += $this->sender->send($user, $this->dutyReminder('siaga', $task,
                         'jadwal-pribadi:'.$task['module'].':'.Str::slug($task['label']).':'.$date->toDateString(),
                     )) ? 1 : 0;
 
@@ -158,29 +158,63 @@ class ScheduleReminders
                 $baseKey = 'jadwal-pribadi:'.$task['module'].':'.Str::slug($task['label']).':'.$date->toDateString();
                 $key = $slot === 0 ? $baseKey : "{$baseKey}:r{$slot}";
 
-                if ($slot === 0) {
-                    $title = $task['assignment_type'] === 'regu'
-                        ? "Hari ini Regu {$task['regu']} terjadwal: {$task['label']}"
-                        : "Hari ini Anda terjadwal: {$task['label']}";
-                    $leaderInfo = $task['leader_name'] ? " Leader Shift: {$task['leader_name']}." : '';
-                    $body = "{$task['module_label']} · {$task['unit_name']} — {$task['title']}.{$leaderInfo}";
-                } else {
-                    $title = "Pengingat: {$task['label']} belum diinput";
-                    $body = "{$task['module_label']} · {$task['unit_name']} — {$task['title']} belum dilakukan penginputan. Segera isi sekarang.";
-                }
-
-                $sent += $this->sender->send($user, new ReminderNotification(
-                    NotificationCategory::Jadwal,
-                    $task['module'],
-                    $title,
-                    Str::limit($body, self::BODY_LIMIT),
-                    $task['url'],
-                    $key,
-                )) ? 1 : 0;
+                $sent += $this->sender->send($user, $this->dutyReminder($slot === 0 ? 'mulai' : 'ulang', $task, $key)) ? 1 : 0;
             }
         }
 
         return $sent;
+    }
+
+    /**
+     * @param  array<string, mixed>  $task  of {@see ScheduleTaskTracker}
+     */
+    private function dutyReminder(string $message, array $task, string $key): ReminderNotification
+    {
+        return $this->settings->compose(ReminderSettings::DUTY, $message, self::aboutDuties([$task]),
+            NotificationCategory::Jadwal, $task['module'], $task['url'], $key, (int) $task['unit_id']);
+    }
+
+    /**
+     * The panel "belum diinput" on every page but the Beranda, for the tasks of
+     * today still without input (null = none, or switched off).
+     *
+     * @param  list<array<string, mixed>>  $tasks  {@see ScheduleTaskTracker::forUser()}
+     * @return array{title: string, message: string}|null
+     */
+    public function panelFor(User $user, array $tasks): ?array
+    {
+        $open = array_values(array_filter($tasks, fn (array $task): bool => $task['requires_input'] && ! $task['completed']));
+
+        if ($open === [] || ! $this->settings->shows(ReminderSettings::DUTY, $user)) {
+            return null;
+        }
+
+        $text = $this->settings->text(ReminderSettings::DUTY, count($open) === 1 ? 'panel_satu' : 'panel_banyak', ['nama' => $user->name, ...self::aboutDuties($open)]);
+
+        return ['title' => $text['title'], 'message' => $text['body']];
+    }
+
+    /**
+     * The codes of the texts about duties; most of them are of the first one.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $tasks
+     * @return array<string, string|int|null>
+     */
+    private static function aboutDuties(array $tasks): array
+    {
+        $first = $tasks[0];
+        $names = array_map(fn (array $task): string => $task['label'].($task['regu'] ? " (Regu {$task['regu']})" : ''), array_slice($tasks, 0, 3));
+
+        return [
+            'tugas' => $first['label'],
+            'bidang' => $first['module_label'],
+            'unit' => $first['unit_name'],
+            'rincian' => $first['title'],
+            'pelaksana' => $first['assignment_type'] === 'regu' ? "Regu {$first['regu']}" : 'Anda',
+            'leader_shift' => $first['leader_name'],
+            'jumlah' => count($tasks),
+            'daftar' => implode(', ', $names).(count($tasks) > 3 ? ' +'.(count($tasks) - 3).' lainnya' : ''),
+        ];
     }
 
     /**
@@ -329,11 +363,11 @@ class ScheduleReminders
     }
 
     /**
-     * "FLM: Shift A (A) · 5S 5R: Budi, Andi +2" within the push body limit.
+     * "FLM: Shift A (A) · 5S 5R: Budi, Andi +2".
      *
      * @param  list<array{label: string, title: string, url: string}>  $items
      */
-    private function digestBody(array $items): string
+    private function digestList(array $items): string
     {
         $parts = collect($items)->groupBy('label')->map(function (Collection $group, string $label): string {
             $titles = $group->pluck('title')->unique()->values();
@@ -342,6 +376,6 @@ class ScheduleReminders
             return $label.': '.$shown.($titles->count() > 3 ? ' +'.($titles->count() - 3) : '');
         });
 
-        return Str::limit(count($items).' kegiatan — '.$parts->implode(' · '), self::BODY_LIMIT);
+        return $parts->implode(' · ');
     }
 }

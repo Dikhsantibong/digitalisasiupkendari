@@ -55,12 +55,23 @@ User: at the last date of the month warn to submit the Laporan Project and the n
 - A non project report is filed once per UL on its induk unit (`UlReportScope::induk`), so only accounts that reach that unit are asked.
 - Not asked: the reports of the Project Leader and the Laporan UL.
 
-## Pengaturan Notifikasi: times and switches are never constants (user, 2026-12-29)
-User: "penjadwalan notifikasi bisa di atur". `ReminderSettings::CATALOG` is the only list of the automatic reminders: the page admin/reminder-settings, its validation, every `pendingFor()` and every `run()` read it.
+## Pengaturan Notifikasi: times, texts, channels and recipients are never constants (user, 2026-12-29)
+User: "penjadwalan notifikasi bisa di atur", then "bisa di atur fleksibel, dari narasinya, akan di kirim ke user siapa". `NotificationCatalog` is the only list of the built-in notifications (`REMINDERS` and `EVENTS`): the page admin/reminder-settings, its validation, every `pendingFor()` and every `run()` read it.
 - A new automatic reminder gets an entry there (built-in values, limits, `panel` / `push`) and asks `active()` in both `pendingFor()` and `run()`. A time goes in `fields`, read with `number()` or `time()`; don't add a constant for it.
 - The table `reminder_settings` holds only what differs from the built-in value; no row = built-in. Changing a `default` therefore changes every site that never set it.
 - Rules are not settings: when the absen opens or closes, `LogsheetController::LOCK_AFTER_MINUTES`. The min / max of a field keep the reminder inside them.
 - `stored()` swallows a QueryException on purpose: the panels run on every page, also between a deploy and its migration.
 - The daily hour is `User::digestTime()` (own choice, else the setting); its end is `ReminderSettings::GENERAL` `digest_until`.
-- Tests: trait `Tests\Concerns\ChangesReminderSettings::setReminder()`.
+- No title or sentence in a reminder class, EventNotifier or a panel TSX: it is an entry in `messages` with `{codes}`, filled by `ReminderSettings::compose()` (push) or `text()` (panel). A code used in a text must be in `codes` with a label and an example; `[ … ]` around a code that can be empty.
+- Panels ask `ReminderSettings::shows($key, $user)`, sending goes through `ReminderSender`, which applies channels, audience and copies. An audience only narrows the built-in recipients; others are added as copies, never by widening the query. A copy of a personal message has no link.
+- In `ReminderSender` loop with `foreach`, not `each()`: `deliver()` returns false for an account that already has it, which would stop `each()`.
+- Tests: trait `Tests\Concerns\ChangesReminderSettings::setReminder($key, $values, $active, ['texts' | 'channels' | 'audience' => …])`.
 - In-app duty panel (ScheduleTaskBanner) follows the shared prop `scheduleTaskReminder`; the task list on the Beranda stays.
+
+## Notifications written by the Super Admin (custom_notifications, 2026-12-29)
+`CustomNotifications` sends them from `notifications:send-reminders` (every 5 min) and shows their panels through the shared prop `customNotifications` → components/notifications/custom-notification-panels.tsx (AppLayout, and `full` on the phone Beranda). Separate from AnnouncementBanner (image modal).
+- "Kirim" marks `queued_at` and runs `notifications:send-custom` detached (`config('webpush.detached')`, off in tests); PHP-FPM would cut a long send.
+- `last_slot` keeps a scheduled time from going out twice; a slot older than 6 hours is skipped. The panel counts its own hours, so it also works without cron.
+- Category `pengumuman` has no permission and cannot be switched off by an account: use `NotificationCategory::choices()`, not `cases()`, for what an account may choose.
+- The key of a closed panel holds the sending time and the account (operators share one PC).
+- Recipient lists use components/multi-select.tsx; texts use lib/notification-text.ts, the same rules as `NotificationText` in PHP: change both.
