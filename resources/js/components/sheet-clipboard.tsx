@@ -1,21 +1,27 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
-import type { EditableControl, Rect, TableGrid } from '@/lib/sheet-clipboard';
+import { isNumberField } from '@/lib/copy-table-excel';
+import { parseSheetClipboard } from '@/lib/input-sheet';
+import type { PastedBlock, Rect, TableGrid } from '@/lib/sheet-clipboard';
 import {
     cellsIn,
-    currentValue,
     editableControl,
     expandRect,
-    parseClipboard,
+    firstEditable,
+    hasMoreDecimals,
+    holdsValue,
+    placeBlock,
+    readTargets,
     rectSize,
     rectToClipboard,
+    startByLabels,
     tableGrid,
-    valueFor,
     writeControl,
 } from '@/lib/sheet-clipboard';
+import { decimalsOf, roundedTo } from '@/lib/sheet-number';
 
 /** Marks the cells of the selected block (also read by components/input-sheet.tsx). */
 export const SELECTED_ATTR = 'data-sheet-selected';
@@ -37,15 +43,17 @@ type Selection = {
     rect: Rect;
 };
 
-type Assignment = {
-    cell: HTMLTableCellElement;
-    value: string;
-};
-
 const isField = (node: Element | null): boolean =>
     node instanceof HTMLInputElement ||
     node instanceof HTMLTextAreaElement ||
     node instanceof HTMLSelectElement;
+
+/** The button of a dropdown or a tick box that is the field of its cell. */
+const isChoice = (node: Element | null): boolean => {
+    const cell = node instanceof HTMLButtonElement ? cellOf(node) : null;
+
+    return cell !== null && editableControl(cell) === node;
+};
 
 /** Tables the feature works on: hand-built ones, not opted out with data-sheet-clipboard="off". */
 function tableOf(cell: Element | null): HTMLTableElement | null {
@@ -56,9 +64,25 @@ function tableOf(cell: Element | null): HTMLTableElement | null {
         : null;
 }
 
+/** A table whose page reads the paste itself (InputSheet, Start Stop): only select and copy here. */
+const pastesItself = (table: HTMLTableElement): boolean =>
+    table.dataset.sheetPaste === 'own';
+
+/** Somewhere text is typed: a field, or an editor. */
+export const isTyping = (node: Element | null): boolean =>
+    isField(node) || (node instanceof HTMLElement && node.isContentEditable);
+
+/** Ctrl+V without a cell chosen anywhere: nothing typed in, no block selected, no dialog in front. */
+export const noCellChosen = (): boolean =>
+    !isTyping(document.activeElement) &&
+    document.querySelector(
+        `[${SELECTED_ATTR}], [role="dialog"][data-state="open"]`,
+    ) === null;
+
 function cellOf(target: EventTarget | null): HTMLTableCellElement | null {
+    // The cell of a row: a page may put a <td> of its own inside it.
     return target instanceof Element
-        ? target.closest<HTMLTableCellElement>('td, th')
+        ? target.closest<HTMLTableCellElement>('tr > td, tr > th')
         : null;
 }
 
@@ -110,40 +134,167 @@ function rectOf(
     return expandRect(grid, { ...rows, ...cols });
 }
 
+const write = (cells: PastedBlock['cells']): void =>
+    cells.forEach(({ cell, value }) => {
+        const control = editableControl(cell);
+
+        if (control !== null && !holdsValue(control, value)) {
+            writeControl(control, value);
+        }
+    });
+
+const notTaken = (cells: PastedBlock['cells']): PastedBlock['cells'] =>
+    cells.filter(({ cell, value }) => {
+        const control = editableControl(cell);
+
+        return control !== null && !holdsValue(control, value);
+    });
+
+const isHeld = (item: PastedBlock['cells'][number]): boolean =>
+    notTaken([item]).length === 0;
+
+/** A zero in a number field that stands empty: refused, or a page that shows no zeros. */
+const isBlankZero = ({
+    cell,
+    value,
+}: PastedBlock['cells'][number]): boolean => {
+    const control = editableControl(cell);
+
+    return (
+        control !== null &&
+        isNumberField(control) &&
+        control.value === '' &&
+        value !== '' &&
+        Number(value) === 0
+    );
+};
+
 /**
- * Write the fields. Called inside React's own paste handler, so every
- * onChange of the batch renders once at the end (not once per field). A page
- * whose onChange builds on the rows of the last render keeps only part of a
- * batch: what it did not keep is written again afterwards, one field per
- * render. Returns how many fields changed.
+ * Write one field in a render of its own. A number field that refuses the
+ * figure gets it rounded, one decimal less at a time; returns the decimals it
+ * then took, null when it took the value as it is (or not at all).
  */
-function applyAssignments(assignments: Assignment[]): number {
-    const pending = (list: Assignment[]) =>
-        list
-            .map((item) => ({ item, control: editableControl(item.cell) }))
-            .filter(
-                (
-                    entry,
-                ): entry is { item: Assignment; control: EditableControl } =>
-                    entry.control !== null &&
-                    currentValue(entry.control) !== entry.item.value,
-            );
+function writeAlone(item: PastedBlock['cells'][number]): number | null {
+    flushSync(() => write([item]));
 
-    const first = pending(assignments);
-    first.forEach(({ item, control }) => writeControl(control, item.value));
+    const control = editableControl(item.cell);
 
-    window.setTimeout(() => {
-        for (const { item } of pending(first.map(({ item }) => item))) {
-            const control = editableControl(item.cell);
+    if (isHeld(item) || !control || !isNumberField(control)) {
+        return null;
+    }
 
-            if (control !== null) {
-                flushSync(() => writeControl(control, item.value));
+    for (const decimals of [3, 2, 1, 0]) {
+        if (hasMoreDecimals(item.value, decimals)) {
+            const rounded = {
+                ...item,
+                value: roundedTo(item.value, decimals),
+            };
+            flushSync(() => write([rounded]));
+
+            if (isHeld(rounded) || isBlankZero(rounded)) {
+                item.value = rounded.value;
+
+                return decimals;
             }
         }
-    }, 0);
+    }
 
-    return first.length;
+    return null;
 }
+
+/**
+ * What the fields did not take of a written block, tried again, for one of two
+ * reasons: a field that allows two decimals refuses 38585,96752, and a page
+ * whose onChange builds on the rows of the last render keeps only part of a
+ * batch. The longest figure of each column tells which it is, so a refusing
+ * column is rounded in one go and nothing else loses a decimal. Returns the
+ * cells that still hold something else.
+ */
+function settle(
+    cells: PastedBlock['cells'],
+    batch: (run: () => void) => void,
+): PastedBlock['cells'] {
+    const columns = new Map<number, PastedBlock['cells']>();
+
+    for (const item of notTaken(cells)) {
+        const column = item.cell.cellIndex;
+        columns.set(column, [...(columns.get(column) ?? []), item]);
+    }
+
+    /** Columns that show a zero as an empty field, known once one was written by itself. */
+    const blankZeros = new Set<number>();
+    const isMissing = (item: PastedBlock['cells'][number]) =>
+        !(blankZeros.has(item.cell.cellIndex) && isBlankZero(item));
+
+    const rounded = [...columns].flatMap(([column, all]) => {
+        const zero = all.find(isBlankZero);
+
+        if (zero) {
+            writeAlone(zero);
+
+            if (isBlankZero(zero)) {
+                blankZeros.add(column);
+            }
+        }
+
+        const missing = all.filter(isMissing);
+
+        if (missing.length === 0) {
+            return [];
+        }
+
+        const [longest] = missing.toSorted(
+            (a, b) => decimalsOf(b.value) - decimalsOf(a.value),
+        );
+        const decimals = writeAlone(longest);
+
+        if (decimals !== null && isBlankZero(longest)) {
+            blankZeros.add(column);
+        }
+
+        const tooLong =
+            decimals === null
+                ? []
+                : missing.filter(({ value }) =>
+                      hasMoreDecimals(value, decimals),
+                  );
+
+        tooLong.forEach((item) => {
+            item.value = roundedTo(item.value, decimals!);
+        });
+
+        return tooLong;
+    });
+
+    if (rounded.length > 0) {
+        batch(() => write(rounded));
+    }
+
+    notTaken(cells).filter(isMissing).forEach(writeAlone);
+
+    // A figure or a choice must be the same; a text may be tidied by its page.
+    const refused = notTaken(cells).filter((item) => {
+        const control = editableControl(item.cell);
+
+        return (
+            control !== null &&
+            isMissing(item) &&
+            (isNumberField(control) ||
+                control.matches('select, [data-slot="select-trigger"]'))
+        );
+    });
+
+    // A field that kept part of it (-100 as 100) gets back what it held.
+    for (const item of refused) {
+        flushSync(() => write([{ ...item, value: item.previous }]));
+    }
+
+    return refused;
+}
+
+/** "3 sel dilewati: abc, #REF!, …" */
+const listed = (texts: string[]): string =>
+    `${[...new Set(texts)].slice(0, 3).join(', ')}${new Set(texts).size > 3 ? ', …' : ''}`;
 
 /**
  * Excel-style copy & paste on the hand-built tables of a page (user,
@@ -151,8 +302,10 @@ function applyAssignments(assignments: Assignment[]): number {
  * Shift+click) to select a block, a header cell for whole columns, the row
  * label for whole rows; Ctrl+C copies it for Excel; Ctrl+V pastes a block
  * copied from Excel down and right from the focused / selected cell. A single
- * value pasted on a selected block fills every field of it. Desktop only:
- * when `enabled` is false the children render untouched.
+ * value pasted on a selected block fills every field of it. With no cell
+ * chosen the block goes into the page's own table (user, 2026-12-29: Ctrl+V
+ * puts the data in right away). Desktop only: when `enabled` is false the
+ * children render untouched.
  */
 export function SheetClipboard({
     enabled,
@@ -162,6 +315,9 @@ export function SheetClipboard({
     children: ReactNode;
 }) {
     const selectionRef = useRef<Selection | null>(null);
+    const wrapperRef = useRef<HTMLDivElement>(null);
+    /** Fields to write inside React's own paste handler, see {@link batch}. */
+    const batchRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
         if (!enabled) {
@@ -331,7 +487,16 @@ export function SheetClipboard({
                           (active.selectionEnd ?? 0)
                         : (window.getSelection()?.toString() ?? '') !== '';
 
-                if (textSelected) {
+                // A whole number is given like a cell, or Excel reads it as text.
+                const wholeNumber =
+                    active instanceof HTMLInputElement &&
+                    isNumberField(active) &&
+                    (active.selectionStart === null ||
+                        active.selectionEnd! - active.selectionStart ===
+                            active.value.length) &&
+                    active.value !== '';
+
+                if (textSelected && !wholeNumber) {
                     return;
                 }
             }
@@ -367,102 +532,307 @@ export function SheetClipboard({
         };
     }, [enabled]);
 
-    /** Paste runs in React's handler so the whole block renders once. */
-    const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
-        if (!enabled || event.defaultPrevented) {
-            return;
+    /**
+     * Run the writes inside a React event: every onChange of the block then
+     * renders once at the end, not once per field (a 31×30 month took ~34 s).
+     */
+    const batch = (run: () => void) => {
+        batchRef.current = run;
+        wrapperRef.current?.dispatchEvent(
+            new ClipboardEvent('paste', { bubbles: true, cancelable: true }),
+        );
+        batchRef.current = null;
+    };
+
+    /**
+     * Write a block, then say what went in and what did not. `again` lays it
+     * over the table once more: a choice just pasted may have opened a field
+     * (Uraian Kondisi once an item is not complete).
+     */
+    const fill = (block: PastedBlock, again?: () => PastedBlock) => {
+        const undo = () => {
+            const before = block.cells
+                .filter(({ cell }) => cell.isConnected)
+                .map((item) => ({ ...item, value: item.previous }));
+            batch(() => write(before));
+            window.setTimeout(() => settle(before, batch), 0);
+        };
+
+        const wanted = block.cells.map(({ value }) => value);
+        batch(() => write(block.cells));
+
+        window.setTimeout(() => {
+            const refused = settle(block.cells, batch);
+            const known = new Set(block.cells.map(({ cell }) => cell));
+            const opened =
+                again?.().cells.filter(
+                    ({ cell, raw }) => raw !== '' && !known.has(cell),
+                ) ?? [];
+
+            if (opened.length > 0) {
+                block.cells.push(...opened);
+                wanted.push(...opened.map(({ value }) => value));
+                batch(() => write(opened));
+                refused.push(...settle(opened, batch));
+            }
+
+            const rounded = block.cells.filter(
+                (item, index) =>
+                    item.value !== wanted[index] && !refused.includes(item),
+            ).length;
+            const filled = block.cells.length - refused.length;
+            const left = [...block.unread, ...refused.map(({ raw }) => raw)];
+            const notes = [
+                left.length > 0 &&
+                    `${left.length} sel dilewati karena isinya tidak cocok (${listed(left)}).`,
+                block.rowsOutside > 0 &&
+                    `${block.rowsOutside} baris tidak muat di tabel.`,
+                block.columnsOutside > 0 &&
+                    `${block.columnsOutside} kolom tidak muat di tabel.`,
+            ].filter((note) => note !== false);
+            const description = [
+                ...notes,
+                rounded > 0 &&
+                    `${rounded} angka dibulatkan sesuai batas desimal kolomnya.`,
+            ].filter((note) => note !== false);
+            const options = {
+                description:
+                    description.length > 0 ? description.join(' ') : undefined,
+                duration: 8000,
+                action: { label: 'Batalkan', onClick: undo },
+            };
+
+            if (notes.length > 0) {
+                toast.warning(`${filled} sel ditempel.`, options);
+            } else if (block.cells.length > 1) {
+                toast.success(
+                    `${filled} sel ditempel. Jangan lupa Simpan.`,
+                    options,
+                );
+            }
+        }, 0);
+    };
+
+    /** Where a block goes when no cell is chosen: the one table that can be filled, or the one with its row labels. */
+    const openTable = (
+        matrix: string[][],
+    ): { sheet: TableGrid; start: { row: number; col: number } } | null => {
+        const tables = [
+            ...(wrapperRef.current?.querySelectorAll('table') ?? []),
+        ].filter(
+            (table) =>
+                tableOf(table) !== null &&
+                !pastesItself(table) &&
+                table.offsetParent !== null,
+        );
+        const sheets = tables.flatMap((table) => {
+            const sheet = tableGrid(table);
+            const first = firstEditable(sheet);
+
+            return first ? [{ sheet, first }] : [];
+        });
+
+        for (const { sheet } of sheets) {
+            const start = startByLabels(sheet, matrix);
+
+            if (start) {
+                return { sheet, start };
+            }
         }
 
-        const text = event.clipboardData.getData('text/plain');
+        // Without row labels to go by: only a table that has room for the block, not a form with a few fields.
+        const cells = matrix.flat().filter((raw) => raw.trim() !== '').length;
+        const [only] = sheets;
+        const placed =
+            sheets.length === 1
+                ? placeBlock(only.sheet, matrix, only.first)
+                : null;
 
-        if (text === '') {
-            return;
+        if (placed && placed.cells.length + placed.unread.length >= cells / 2) {
+            return { sheet: only.sheet, start: only.first };
         }
 
-        const selection = selectionRef.current;
+        if (sheets.length > 0) {
+            toast.info('Klik dulu sel tujuannya, lalu tekan Ctrl+V.');
+        }
+
+        return null;
+    };
+
+    /** Ctrl+V. `prevent` stops the browser's own paste once the block is taken. */
+    const paste = (data: DataTransfer, prevent: () => void) => {
+        const text = data.getData('text/plain');
         const active = document.activeElement;
-        const activeCell = isField(active) ? cellOf(active) : null;
-        const blockSelected =
-            selection !== null &&
-            selection.table.isConnected &&
-            rectSize(selection.rect) > 1 &&
-            (activeCell === null || selection.table.contains(activeCell));
-        const table = blockSelected ? selection.table : tableOf(activeCell);
+        const typing = isTyping(active);
+        const activeCell =
+            isField(active) || isChoice(active) ? cellOf(active) : null;
+        const activeTable = tableOf(activeCell);
 
-        if (!table) {
+        if (
+            text === '' ||
+            (typing && !activeTable) ||
+            (activeTable && pastesItself(activeTable))
+        ) {
+            // Typing outside a table, or in one that reads the paste itself.
             return;
         }
 
-        const sheet = tableGrid(table);
-        const matrix = parseClipboard(text);
-        const single = matrix.length === 1 && matrix[0].length === 1;
-        const assignments: Assignment[] = [];
+        const chosen = selectionRef.current;
+        const selection =
+            chosen?.table.isConnected &&
+            (activeTable === null || chosen.table === activeTable)
+                ? chosen
+                : null;
 
-        if (single) {
-            if (!blockSelected) {
+        if (selection && pastesItself(selection.table)) {
+            return;
+        }
+
+        const block = selection !== null && rectSize(selection.rect) > 1;
+        const fromSheet =
+            text.includes('\t') || /<table/i.test(data.getData('text/html'));
+        const matrix = parseSheetClipboard(text);
+
+        if (matrix.length === 1 && matrix[0].length === 1) {
+            const control = activeCell ? editableControl(activeCell) : null;
+            /** A plain text goes at the caret, unless it is the whole figure of the field. */
+            const whole =
+                fromSheet ||
+                (control instanceof HTMLInputElement &&
+                    isNumberField(control) &&
+                    (control.value === '' ||
+                        (control.selectionStart === 0 &&
+                            control.selectionEnd === control.value.length)));
+            const targets = block
+                ? cellsIn(tableGrid(selection.table), selection.rect)
+                : whole &&
+                    activeCell &&
+                    control &&
+                    control === active &&
+                    (isNumberField(control) ||
+                        control instanceof HTMLSelectElement ||
+                        control instanceof HTMLButtonElement)
+                  ? [activeCell]
+                  : [];
+
+            if (targets.length === 0) {
                 // One value into one field: the browser's own paste.
                 return;
             }
 
-            cellsIn(sheet, selection.rect).forEach((cell) => {
-                const control = editableControl(cell);
-                const value = control ? valueFor(control, matrix[0][0]) : null;
+            prevent();
+            fill({
+                ...readTargets(
+                    targets.flatMap((cell) => {
+                        const field = editableControl(cell);
 
-                if (value !== null) {
-                    assignments.push({ cell, value });
-                }
+                        return field
+                            ? [{ cell, control: field, raw: matrix[0][0] }]
+                            : [];
+                    }),
+                ),
+                rowsOutside: 0,
+                columnsOutside: 0,
             });
-        } else {
-            const start = blockSelected
-                ? { row: selection.rect.top, col: selection.rect.left }
-                : activeCell
-                  ? sheet.position(activeCell)
-                  : undefined;
 
-            if (!start) {
-                return;
-            }
-
-            matrix.forEach((cells, rowOffset) =>
-                cells.forEach((raw, colOffset) => {
-                    const row = start.row + rowOffset;
-                    const col = start.col + colOffset;
-                    const cell = sheet.at(row, col);
-                    const pos = cell ? sheet.position(cell) : undefined;
-
-                    // A merged cell takes the value of its own top-left position only.
-                    if (!cell || !pos || pos.row !== row || pos.col !== col) {
-                        return;
-                    }
-
-                    const control = editableControl(cell);
-                    const value = control ? valueFor(control, raw) : null;
-
-                    if (value !== null) {
-                        assignments.push({ cell, value });
-                    }
-                }),
-            );
-        }
-
-        if (assignments.length === 0) {
             return;
         }
 
-        event.preventDefault();
-        const changed = applyAssignments(assignments);
+        if (active instanceof HTMLTextAreaElement && !fromSheet && !block) {
+            // Several lines of plain text belong in this one field.
+            return;
+        }
 
-        if (assignments.length > 1) {
-            toast.success(
-                changed > 0
-                    ? `${assignments.length} sel ditempel. Jangan lupa Simpan.`
-                    : 'Data yang ditempel sama dengan isian sekarang.',
-            );
+        const table = selection?.table ?? activeTable;
+        let sheet: TableGrid;
+        let start: { row: number; col: number } | null;
+
+        if (table) {
+            sheet = tableGrid(table);
+            const at = block
+                ? { row: selection.rect.top, col: selection.rect.left }
+                : sheet.position(activeCell ?? selection!.anchor);
+            const cell = at && sheet.at(at.row, at.col);
+            const labelled = startByLabels(sheet, matrix);
+
+            if (cell && editableControl(cell)) {
+                // The TGL column was copied along: it goes on TGL, not in the first field.
+                const firstOfRow = firstEditable(sheet, {
+                    top: at.row,
+                    bottom: at.row,
+                    left: 0,
+                    right: sheet.cols - 1,
+                });
+                start = labelled && firstOfRow?.col === at.col ? labelled : at;
+            } else {
+                // A row label, a heading or a total: the first field of what is selected.
+                start =
+                    labelled ??
+                    (block
+                        ? firstEditable(sheet, selection.rect)
+                        : (at ?? null));
+            }
+        } else if (fromSheet) {
+            const open = openTable(matrix);
+
+            if (!open) {
+                return;
+            }
+
+            ({ sheet, start } = open);
+        } else {
+            return;
+        }
+
+        const placed = start && placeBlock(sheet, matrix, start);
+
+        if (!placed || placed.cells.length + placed.unread.length === 0) {
+            return;
+        }
+
+        prevent();
+        fill(placed, () => placeBlock(sheet, matrix, start!));
+    };
+
+    const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
+        if (batchRef.current) {
+            batchRef.current();
+
+            return;
+        }
+
+        if (enabled && !event.defaultPrevented) {
+            paste(event.clipboardData, () => event.preventDefault());
         }
     };
 
+    // With a block selected or nothing chosen the paste lands on the page itself.
+    const onPagePaste = useEffectEvent((event: ClipboardEvent) => {
+        if (
+            event.defaultPrevented ||
+            !event.clipboardData ||
+            wrapperRef.current?.contains(event.target as Node) ||
+            document.querySelector('[role="dialog"][data-state="open"]')
+        ) {
+            return;
+        }
+
+        paste(event.clipboardData, () => event.preventDefault());
+    });
+
+    useEffect(() => {
+        if (!enabled) {
+            return;
+        }
+
+        const listener = (event: ClipboardEvent) => onPagePaste(event);
+        document.addEventListener('paste', listener);
+
+        return () => document.removeEventListener('paste', listener);
+    }, [enabled]);
+
     return (
-        <div className="contents" onPaste={onPaste}>
+        <div ref={wrapperRef} className="contents" onPaste={onPaste}>
             {enabled && <style>{SELECTION_STYLES}</style>}
             {children}
         </div>

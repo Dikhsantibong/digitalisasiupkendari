@@ -42,14 +42,14 @@ class DataEngineBlock implements BroadcastBlock
     private function unitText(Unit $unit, Carbon $date, string $slot): string
     {
         $report = $this->report->of($unit, $date, $slot);
-        $head = "{$unit->name}\nHOP: ".$this->plain($report['hop']).' hari';
+        $head = "*{$unit->name}*\nHOP: ".$this->plain($report['hop']).' hari';
 
         if ($report['machines'] === []) {
             return "{$head}\n(tidak ada mesin aktif)";
         }
 
         $texts = array_map(fn (array $machine): string => implode("\n", [
-            "- {$machine['name']}:",
+            "- *{$machine['name']}*:",
             '  Daya Terpasang: '.$this->power($machine['capacity']),
             '  DMN: '.$this->power($machine['dmn']),
             '  DMN/SLO: '.$this->power($machine['dmn_slo']),
@@ -57,7 +57,7 @@ class DataEngineBlock implements BroadcastBlock
             '  Beban: '.$this->plain($machine['load']).' kW',
             '  kVAR: '.$this->plain($machine['kvar']),
             '  Cos φ: '.$this->plain($machine['cos_phi']),
-            '  Status: '.($machine['status'] ?? '-'),
+            '  Status: '.($machine['status'] === null ? '-' : "*{$machine['status']}*"),
             '  Keterangan: '.($machine['note'] ?? '-'),
         ]), $report['machines']);
 
@@ -65,8 +65,8 @@ class DataEngineBlock implements BroadcastBlock
             $head,
             implode("\n\n", $texts),
             '',
-            'Total Beban: '.$this->total($report['total_load']).' kW',
-            'Cadangan Daya: '.($report['reserve'] === null ? '-' : $this->total($report['reserve'])).' kW',
+            '*Total Beban: '.$this->total($report['total_load']).' kW*',
+            '*Cadangan Daya: '.($report['reserve'] === null ? '-' : $this->total($report['reserve'])).' kW*',
         ]);
     }
 

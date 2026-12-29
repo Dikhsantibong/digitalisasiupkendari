@@ -5,6 +5,12 @@
  * layout as the page. Inputs and selects are copied as their typed value.
  */
 
+import {
+    excelNumberText,
+    readSheetNumber,
+    typedNumber,
+} from '@/lib/sheet-number';
+
 /** Light-theme fills of the logsheet header classes (dark mode keeps the printed colours). */
 const FILL_BY_CLASS: [RegExp, string][] = [
     [/(^|\s)bg-yellow-400(\s|$)/, '#facc15'],
@@ -37,7 +43,11 @@ export function cellText(cell: Element): string {
             let value = '';
 
             if (original instanceof HTMLSelectElement) {
-                value = original.selectedOptions[0]?.text ?? '';
+                // Radix's hidden copy of a dropdown: its button already shows the choice.
+                value =
+                    original.getAttribute('aria-hidden') === 'true'
+                        ? ''
+                        : (original.selectedOptions[0]?.text ?? '');
             } else if (
                 original instanceof HTMLInputElement &&
                 (original.type === 'checkbox' || original.type === 'radio')
@@ -49,6 +59,17 @@ export function cellText(cell: Element): string {
 
             control.replaceWith(document.createTextNode(value));
         });
+    // A dropdown without a choice shows a hint ("Pilih unit…"), not a value.
+    clone
+        .querySelectorAll('[data-slot="select-trigger"][data-placeholder]')
+        .forEach((trigger) => trigger.remove());
+    clone.querySelectorAll('button[role="checkbox"]').forEach((box) => {
+        box.replaceWith(
+            document.createTextNode(
+                box.getAttribute('aria-checked') === 'true' ? '✓' : '',
+            ),
+        );
+    });
     clone
         .querySelectorAll(
             '.sr-only, [aria-hidden="true"], [data-copy-skip], svg',
@@ -58,7 +79,74 @@ export function cellText(cell: Element): string {
     return (clone.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-function cellStyle(cell: HTMLTableCellElement): string {
+/** A field that holds a number: its "." or "," is always the decimal separator. */
+export const isNumberField = (control: Element): boolean =>
+    control instanceof HTMLInputElement &&
+    (control.type === 'number' ||
+        control.inputMode === 'decimal' ||
+        control.inputMode === 'numeric');
+
+/** Texts Excel would turn into something else: 0812, 1-2, 26.881 of a name, =A1. */
+const EXCEL_WOULD_CHANGE = /^(0\d+|\d{1,4}[-/.]\d{1,4}|\d{16,}|[=+@].*|-\D.*)$/;
+
+/** A figure as the pages write it: 8.713 or 30.207,64. "1.10" is a number of a list, "0812" a code. */
+const SHOWN_FIGURE =
+    /^(?!0\d)(-?|(?=\(.*\)$)\()(\d{1,3}(\.\d{3})+|\d{1,15})(,\d+)?\)?$/;
+
+export type CellCopy = {
+    text: string;
+    /** The plain number behind the text ("8713.27"). */
+    number: string | null;
+    /** A text Excel has to leave as it is. */
+    literal: boolean;
+};
+
+/**
+ * What a cell gives to Excel. A number goes as "8713,27" with its plain value
+ * beside it (x:num): without it Excel with Indonesian settings keeps "8713.27"
+ * as text and reads "123.456" as 123456.
+ */
+export function cellCopy(cell: HTMLTableCellElement): CellCopy {
+    const text = cellText(cell);
+    const control = cell.querySelector('input, textarea, select');
+
+    if (
+        control instanceof HTMLInputElement &&
+        isNumberField(control) &&
+        control.value.trim() === text
+    ) {
+        const number = typedNumber(text);
+
+        return {
+            text: number === null ? text : excelNumberText(number),
+            number,
+            literal: false,
+        };
+    }
+
+    // A field that keeps the figure as it was typed, or a figure on the page; a heading is a name.
+    const isFigure =
+        control === null
+            ? cell.closest('thead') === null && SHOWN_FIGURE.test(text)
+            : (control as HTMLElement).dataset.sheetNumber === 'text';
+    const number = (isFigure && readSheetNumber(text)) || null;
+
+    return {
+        text,
+        number,
+        literal: number === null && EXCEL_WOULD_CHANGE.test(text),
+    };
+}
+
+/** The attribute of a <td> that gives Excel the plain number. */
+export const excelNumberAttribute = ({ number }: CellCopy): string =>
+    number === null ? '' : ` x:num="${number}"`;
+
+/** The namespace Excel needs to read x:num. */
+export const EXCEL_HTML_OPEN =
+    '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>';
+
+function cellStyle(cell: HTMLTableCellElement, literal: boolean): string {
     const computed = window.getComputedStyle(cell);
     const dark = document.documentElement.classList.contains('dark');
     const className = typeof cell.className === 'string' ? cell.className : '';
@@ -93,7 +181,7 @@ function cellStyle(cell: HTMLTableCellElement): string {
         `color:${color}`,
         bold ? 'font-weight:700' : 'font-weight:400',
         fill ? `background:${fill}` : '',
-        'mso-number-format:General',
+        literal ? 'mso-number-format:\\@' : 'mso-number-format:General',
         'white-space:nowrap',
     ]
         .filter(Boolean)
@@ -108,8 +196,9 @@ export function tableHtml(table: HTMLTableElement): string {
             .map((cell) => {
                 const tag = cell.tagName === 'TH' ? 'th' : 'td';
                 const span = `${cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : ''}${cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : ''}`;
+                const copy = cellCopy(cell);
 
-                return `<${tag}${span} style="${cellStyle(cell)}">${escapeHtml(cellText(cell))}</${tag}>`;
+                return `<${tag}${span}${excelNumberAttribute(copy)} style="${cellStyle(cell, copy.literal)}">${escapeHtml(copy.text)}</${tag}>`;
             })
             .join('');
 
@@ -134,7 +223,7 @@ export function tableTsv(table: HTMLTableElement): string {
                     column++;
                 }
 
-                const text = cellText(cell);
+                const { text } = cellCopy(cell);
 
                 for (let r = 0; r < Math.max(1, cell.rowSpan); r++) {
                     grid[rowIndex + r] ??= [];
@@ -172,7 +261,7 @@ export async function copyTablesToClipboard(
                 `<p style="margin:0;font-family:Calibri,Arial,sans-serif;font-size:10pt;font-weight:700">${escapeHtml(line)}</p>`,
         )
         .join('');
-    const html = `<html><head><meta charset="utf-8"></head><body>${captionHtml}${tables.map(tableHtml).join('<br>')}</body></html>`;
+    const html = `${EXCEL_HTML_OPEN}${captionHtml}${tables.map(tableHtml).join('<br>')}</body></html>`;
     const text = [
         ...captionLines,
         ...(captionLines.length > 0 ? [''] : []),

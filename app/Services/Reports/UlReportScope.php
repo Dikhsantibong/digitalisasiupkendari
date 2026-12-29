@@ -68,7 +68,8 @@ class UlReportScope
 
     /** Who fills the Operasi / Pemeliharaan sheets works per lingkup TL, never on the combined UL. */
     private const FILLS_SHEETS = [
-        PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiPengusahaanInput, PermissionName::HarPengusahaanWrite,
+        PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiPengusahaanInput, PermissionName::OperasiPengusahaanInputAll,
+        PermissionName::HarPengusahaanWrite,
     ];
 
     /** @var list<class-string<Model>>|null Models with a `unit_id` column. */

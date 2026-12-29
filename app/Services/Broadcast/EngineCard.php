@@ -4,6 +4,7 @@ namespace App\Services\Broadcast;
 
 use App\Enums\MachineStatus;
 use App\Models\Unit;
+use App\Services\Operator\OpnameSheet;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 
@@ -18,12 +19,15 @@ use Illuminate\Support\Carbon;
  * @phpstan-import-type Power from EngineReport
  * @phpstan-import-type Weather from UnitWeather
  *
- * @phpstan-type Card array{unit: string, date: string, slot: string, hop: float|int|null, machines: list<EngineRow>, total_load: float|int, reserve: float|int|null, power?: Power, weather: Weather|null}
+ * What a card of before 2026-12-29 does not hold is optional.
+ *
+ * @phpstan-type Card array{unit: string, date: string, slot: string, hop: float|int|null, machines: list<EngineRow>, total_load: float|int, total_kvar?: float|int|null, reserve: float|int|null, power?: Power, fuels?: list<array{name: string, hop: float|int|null}>, lubricants?: list<array{name: string, unit: string|null, stock: float|int|null}>, weather: Weather|null}
  */
 class EngineCard
 {
     public function __construct(
         private readonly EngineReport $report,
+        private readonly OpnameSheet $opname,
         private readonly UnitWeather $weather,
     ) {}
 
@@ -37,6 +41,8 @@ class EngineCard
             'date' => $date->toDateString(),
             'slot' => $slot,
             ...$this->report->of($unit, $date, $slot),
+            'fuels' => $this->opname->hariOperasiPerJenis($unit, $date->toDateString()),
+            'lubricants' => $this->opname->sisaPelumas($unit, $date->toDateString()),
             'weather' => $this->weather->forUnits(collect([$unit]))[$unit->id],
         ];
     }
@@ -52,12 +58,21 @@ class EngineCard
         $running = self::running($card);
         $disturbed = array_column(array_filter($card['machines'], fn (array $machine): bool => $machine['status'] === MachineStatus::Fo->value), 'name');
 
+        $figure = fn (float|int|null $value, string $unit): string => '*'.self::number($value).($value === null ? '' : " {$unit}").'*';
+
         return implode("\n", array_filter([
-            "*{$card['unit']}*, ".self::day($card).' pukul '.self::hour($card).' Wita',
-            'Total beban '.self::number($card['total_load']).' kW, cadangan daya '.self::number($card['reserve']).($card['reserve'] === null ? '' : ' kW').', HOP '.self::number($card['hop']).($card['hop'] === null ? '' : ' hari'),
-            "Mesin operasi {$running} dari ".count($card['machines']),
-            $disturbed === [] ? null : 'Gangguan (FO): '.implode(', ', $disturbed),
-        ]));
+            '*LAPORAN DATA ENGINE*',
+            "*{$card['unit']}*",
+            self::day($card).', pukul '.self::hour($card).' Wita',
+            '',
+            'Total beban: '.$figure($card['total_load'], 'kW'),
+            'Cadangan daya: '.$figure($card['reserve'], 'kW'),
+            'HOP: '.$figure($card['hop'], 'hari'),
+            "Mesin operasi: *{$running} dari ".count($card['machines']).'*',
+            $disturbed === [] ? null : 'Gangguan (FO): *'.implode(', ', $disturbed).'*',
+            '',
+            '_KIT-SIPP, PLN Nusantara Power UP Kendari_',
+        ], fn (?string $line): bool => $line !== null));
     }
 
     /**

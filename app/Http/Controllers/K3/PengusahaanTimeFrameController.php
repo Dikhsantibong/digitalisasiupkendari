@@ -4,6 +4,7 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
@@ -20,7 +21,7 @@ use Inertia\Response;
 
 class PengusahaanTimeFrameController extends Controller
 {
-    use ResolvesPengusahaanUl;
+    use AuthorizesFieldInput, ResolvesPengusahaanUl;
 
     /** @var list<array{no_urut: int, uraian_pelaporan: string, pic: string}> */
     public const DEFAULT_ITEMS = [
@@ -45,7 +46,7 @@ class PengusahaanTimeFrameController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanView, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
@@ -134,14 +135,14 @@ class PengusahaanTimeFrameController extends Controller
                 'units' => $options->all(),
                 'years' => range($year - 3, $year + 1),
             ],
-            'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
+            'can_write' => $this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 

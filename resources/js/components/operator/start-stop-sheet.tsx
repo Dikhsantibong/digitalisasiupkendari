@@ -18,7 +18,11 @@ import {
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
-import { SELECTED_ATTR } from '@/components/sheet-clipboard';
+import {
+    isTyping,
+    noCellChosen,
+    SELECTED_ATTR,
+} from '@/components/sheet-clipboard';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -372,7 +376,7 @@ export function StartStopSheet({
             compact ||
             !can_write ||
             text === '' ||
-            (active !== null && active !== document.body && !activeCell)
+            (isTyping(active) && !activeCell)
         ) {
             return;
         }
@@ -382,7 +386,21 @@ export function StartStopSheet({
                 `td[data-run-col][${SELECTED_ATTR}]`,
             ) ?? []),
         ].flatMap((td) => cellOf(td) ?? []);
-        const start = selected[0] ?? activeCell;
+        // No cell chosen: under the filled rows, never over them.
+        const free =
+            sorted.findLastIndex(
+                (row) =>
+                    row.id !== null ||
+                    row.start_time !== '' ||
+                    row.stop_time !== '' ||
+                    row.keterangan !== '',
+            ) + 1;
+        const start =
+            selected[0] ??
+            activeCell ??
+            (text.includes('\t') && noCellChosen()
+                ? { key: sorted[free]?.key, column: 'tanggal' as const }
+                : null);
 
         if (!start) {
             return;
@@ -413,7 +431,10 @@ export function StartStopSheet({
                 });
             });
         } else {
-            const first = sorted.findIndex((row) => row.key === start.key);
+            const first =
+                start.key === undefined
+                    ? free
+                    : sorted.findIndex((row) => row.key === start.key);
 
             read(start.column).forEach((run, index) => {
                 const row = sorted[first + index];
@@ -441,8 +462,12 @@ export function StartStopSheet({
         }
 
         // A new row without a tanggal of its own takes the one above it.
-        const last = sorted[sorted.length - 1];
-        let tanggal = changes.get(last.key)?.values.tanggal ?? last.tanggal;
+        const last = sorted.at(-1);
+        let tanggal = last
+            ? (changes.get(last.key)?.values.tanggal ?? last.tanggal)
+            : today.startsWith(prefix)
+              ? today
+              : dateOf(1);
         const created = added.map((run) => {
             tanggal = run.values.tanggal ?? tanggal;
 
@@ -808,6 +833,7 @@ export function StartStopSheet({
                 <div className="overflow-x-auto rounded-md border border-border bg-card">
                     <table
                         ref={tableRef}
+                        data-sheet-paste="own"
                         className="w-full min-w-[1100px] border-collapse border-2 border-black text-xs dark:border-white"
                     >
                         <thead>

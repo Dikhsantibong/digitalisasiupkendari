@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { Fragment } from 'react';
-import type { ClipboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +28,8 @@ export type SheetColumn<R> = {
  * Desktop K3 input sheet edited like Excel (user, 2026-12-05), the same way as
  * the Operasi input tables: every cell is an input, Tambah Baris adds a row,
  * the trash button removes a row at once (no confirm — nothing is stored until
- * Simpan), and a block copied from Excel can be pasted from any cell.
+ * Simpan), and a block copied from Excel can be pasted from any cell
+ * (components/sheet-clipboard.tsx, SHEET_CLIPBOARD_PAGES).
  */
 export function K3InputSheet<R>({
     columns,
@@ -58,44 +59,7 @@ export function K3InputSheet<R>({
     empty?: ReactNode;
     footer?: ReactNode;
 }) {
-    const editable = columns.filter(
-        (column) => column.type !== 'readonly' && !column.render,
-    );
     const colSpan = columns.length + 1 + (canWrite && onRemove ? 1 : 0);
-
-    /** Paste a block from Excel starting at this cell (existing rows only). */
-    const pasteFrom =
-        (rowIndex: number, key: string) =>
-        (event: ClipboardEvent<HTMLElement>) => {
-            const text = event.clipboardData.getData('text/plain');
-
-            if (!text.includes('\t') && !text.includes('\n')) {
-                return;
-            }
-
-            event.preventDefault();
-            const startCol = editable.findIndex((column) => column.key === key);
-            text.replace(/\r/g, '')
-                .replace(/\n$/, '')
-                .split('\n')
-                .forEach((line, r) => {
-                    if (rowIndex + r >= rows.length) {
-                        return;
-                    }
-
-                    line.split('\t').forEach((value, c) => {
-                        const column = editable[startCol + c];
-
-                        if (column) {
-                            onCellChange(
-                                rowIndex + r,
-                                column.key,
-                                value.trim(),
-                            );
-                        }
-                    });
-                });
-        };
 
     const cell = (row: R, index: number, column: SheetColumn<R>) => {
         if (column.render) {
@@ -114,7 +78,6 @@ export function K3InputSheet<R>({
 
         const common = {
             'aria-label': `${column.label} baris ${index + 1}`,
-            onPaste: pasteFrom(index, column.key),
         };
 
         if (column.type === 'select') {

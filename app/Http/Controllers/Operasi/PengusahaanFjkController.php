@@ -128,17 +128,20 @@ class PengusahaanFjkController extends Controller
 
     /**
      * FJK Mesin is TL & Staf Operasi's (Akses 2), not an operator input
-     * (user, 2026-12-22): operasi.pengusahaan.input does not open it.
+     * (user, 2026-12-22): operasi.pengusahaan.input does not open it. The
+     * Koordinator Operasi fills it like the other inputs (user, 2026-12-29).
      */
     private function canView(User $user): bool
     {
         return $user->hasPermissionTo(PermissionName::OperasiPengusahaanView)
+            || $user->hasPermissionTo(PermissionName::OperasiPengusahaanInputAll)
             || $user->hasPermissionTo(PermissionName::OperasiLaporanView);
     }
 
     private function canWrite(User $user): bool
     {
-        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite);
+        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite)
+            || $user->hasPermissionTo(PermissionName::OperasiPengusahaanInputAll);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\EmergencyEquipment;
@@ -20,7 +21,7 @@ use Inertia\Response;
 
 class PengusahaanEmergencyFacilityController extends Controller
 {
-    use ResolvesPengusahaanUl;
+    use AuthorizesFieldInput, ResolvesPengusahaanUl;
 
     public const ALLOWED_PERIODS = ['M1', 'M2', 'M3', 'M4', 'BULANAN'];
 
@@ -29,7 +30,7 @@ class PengusahaanEmergencyFacilityController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanView, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
@@ -157,14 +158,14 @@ class PengusahaanEmergencyFacilityController extends Controller
                 'current_month' => $availableSourcePeriods,
                 'prev_month' => $prevMonthPeriods,
             ],
-            'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
+            'can_write' => $this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
@@ -259,7 +260,7 @@ class PengusahaanEmergencyFacilityController extends Controller
     public function copy(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 

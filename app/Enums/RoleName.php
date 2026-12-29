@@ -347,6 +347,8 @@ enum RoleName: string
                 PermissionName::OperasiLaporanView,
                 PermissionName::OperasiMasterViewAny,
                 PermissionName::OperasiMasterManage,
+                // Also fills the Input Operasi of Akses 2 (user, 2026-12-29).
+                PermissionName::OperasiPengusahaanInputAll,
                 // The operators work under the Koordinator Operasi: field
                 // logsheets and the shift schedule & attendance.
                 PermissionName::OperatorLogsheetView,
@@ -368,6 +370,8 @@ enum RoleName: string
                 PermissionName::K3MonitoringView,
                 PermissionName::K3MasterViewAny,
                 PermissionName::K3MasterManage,
+                // Also fills the Input K3 & Keamanan of Akses 2 (user, 2026-12-29).
+                PermissionName::K3PengusahaanInput,
                 PermissionName::OperatorPresensi,
                 PermissionName::MonitoringView,
             ],

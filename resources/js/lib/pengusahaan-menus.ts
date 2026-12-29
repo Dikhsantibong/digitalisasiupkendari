@@ -107,6 +107,13 @@ import operasiPengusahaanTugPelumas from '@/routes/operasi/pengusahaan/tug-pelum
 /** The operators' permission to fill the Operasi inputs. */
 export const OPERATOR_PENGUSAHAAN_INPUT = 'operasi.pengusahaan.input';
 
+/**
+ * The Koordinator Operasi and Koordinator K3 fill the inputs of their divisi
+ * too (user, 2026-12-29), without the Berita Acara, Formulir and Laporan.
+ */
+export const KOORDINATOR_OPERASI_INPUT = 'operasi.pengusahaan.input_all';
+export const KOORDINATOR_K3_INPUT = 'k3.pengusahaan.input';
+
 /** The HAR Pengusahaan inputs also opened to Harmes, Harlist & Koordinator Pemeliharaan. */
 export const HAR_PENGUSAHAAN_INPUT_PERMISSIONS = [
     'har.lapangan.schedule',
@@ -143,8 +150,12 @@ export const PENGUSAHAAN_MODULES: {
     {
         key: 'operasi',
         title: 'Operasi',
-        // The operators fill the Operasi inputs too (operasi.pengusahaan.input).
-        permission: ['operasi.pengusahaan.view', OPERATOR_PENGUSAHAAN_INPUT],
+        // The operators & the Koordinator Operasi fill the Operasi inputs too.
+        permission: [
+            'operasi.pengusahaan.view',
+            OPERATOR_PENGUSAHAAN_INPUT,
+            KOORDINATOR_OPERASI_INPUT,
+        ],
         hub: (section) => operasiPengusahaan.index(section).url,
     },
     {
@@ -159,7 +170,7 @@ export const PENGUSAHAAN_MODULES: {
     {
         key: 'k3',
         title: 'K3 & Keamanan',
-        permission: 'k3.pengusahaan.view',
+        permission: ['k3.pengusahaan.view', KOORDINATOR_K3_INPUT],
         hub: (section) => k3Pengusahaan.index(section).url,
     },
 ];
@@ -925,22 +936,34 @@ const OPERASI_INPUT_NOT_FOR_OPERATORS = new Set([
     'pengusahaan/operasi/fjk/index',
 ]);
 
+/** Who opens an input page besides the holders of its own permission (TL & Staf). */
+function inputPermissions(menu: PengusahaanMenu): string[] {
+    if (menu.section !== 'input') {
+        return [];
+    }
+
+    if (
+        menu.module === 'operasi' &&
+        menu.permission === 'operasi.pengusahaan.view'
+    ) {
+        return OPERASI_INPUT_NOT_FOR_OPERATORS.has(menu.component ?? '')
+            ? [KOORDINATOR_OPERASI_INPUT]
+            : [OPERATOR_PENGUSAHAAN_INPUT, KOORDINATOR_OPERASI_INPUT];
+    }
+
+    return menu.module === 'k3' ? [KOORDINATOR_K3_INPUT] : [];
+}
+
 /**
  * Every Akses 2 page. The Operasi Input pages are also open to the
- * operators (operasi.pengusahaan.input), except OPERASI_INPUT_NOT_FOR_OPERATORS;
- * the Berita Acara stays with TL & Staf.
+ * operators (operasi.pengusahaan.input, except OPERASI_INPUT_NOT_FOR_OPERATORS)
+ * and the Koordinator Operasi, the K3 ones to the Koordinator K3; the Berita
+ * Acara and the Formulir stay with TL & Staf.
  */
-export const PENGUSAHAAN_MENUS: PengusahaanMenu[] = MENUS.map((menu) =>
-    menu.module === 'operasi' &&
-    menu.section === 'input' &&
-    menu.permission === 'operasi.pengusahaan.view' &&
-    !OPERASI_INPUT_NOT_FOR_OPERATORS.has(menu.component ?? '')
-        ? {
-              ...menu,
-              permission: [
-                  'operasi.pengusahaan.view',
-                  OPERATOR_PENGUSAHAAN_INPUT,
-              ],
-          }
-        : menu,
-);
+export const PENGUSAHAAN_MENUS: PengusahaanMenu[] = MENUS.map((menu) => {
+    const extra = inputPermissions(menu);
+
+    return extra.length === 0
+        ? menu
+        : { ...menu, permission: [menu.permission, ...extra].flat() };
+});

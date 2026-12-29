@@ -228,7 +228,10 @@ const moveInColumn = (event: KeyboardEvent) => {
         const next = grid.at(row, position.col);
         const control = next ? editableControl(next) : null;
 
-        if (control && !(control instanceof HTMLSelectElement)) {
+        if (
+            control instanceof HTMLInputElement ||
+            control instanceof HTMLTextAreaElement
+        ) {
             control.focus();
             control.select();
 

@@ -203,18 +203,104 @@ class OpnameSheet
      */
     public function hariOperasi(Unit $unit, string $tanggal): ?float
     {
+        [$tanks, $usage] = $this->fuelWeek($unit, $tanggal);
+
+        return $tanks === null || $usage === null ? null : round($tanks->sum('liter') / $usage, 1);
+    }
+
+    /**
+     * {@see hariOperasi()} per jenis BBM of the unit's tanks (user, 2026-12-29).
+     * The flowmeter is per mesin, not per jenis: as in Stand Flow Meter it counts
+     * for the jenis that is not MFO, and with two of those nobody knows whose it
+     * is. A jenis whose pemakaian is not measured has no HOP; with several jenis
+     * the last line is the HOP of all of them together.
+     *
+     * @return list<array{name: string, hop: float|null}>
+     */
+    public function hariOperasiPerJenis(Unit $unit, string $tanggal): array
+    {
+        [$tanks, $usage] = $this->fuelWeek($unit, $tanggal);
+        $jenisOf = collect($this->bbmSections($unit))
+            ->flatMap(fn (array $section): array => $section['items'])
+            ->reject(fn (array $item): bool => $item['group'] === 'flowmeter')
+            ->mapWithKeys(fn (array $item): array => [$item['key'] => $item['note'] ?? 'BBM']);
+        $days = fn (?Collection $own): ?float => $own === null || $own->isEmpty() || $usage === null ? null : round($own->sum('liter') / $usage, 1);
+        $jenis = $jenisOf->unique()->values();
+
+        if ($jenis->count() < 2) {
+            return [['name' => $jenis->first() ?? 'BBM', 'hop' => $days($tanks)]];
+        }
+
+        $measured = $jenis->reject(fn (string $name): bool => str_contains(strtoupper($name), 'MFO'))->values();
+        $lines = $jenis->map(fn (string $name): array => [
+            'name' => $name,
+            'hop' => $measured->all() === [$name] ? $days($tanks?->filter(fn (array $tank): bool => $jenisOf->get($tank['key']) === $name)) : null,
+        ]);
+
+        return [...$lines->all(), ['name' => 'Semua BBM', 'hop' => $days($tanks)]];
+    }
+
+    /**
+     * The week up to a date: the liters of every tank at the last Opname BBM that
+     * has any, and the average pemakaian per day.
+     *
+     * @return array{0: Collection<int, array{key: string, liter: float}>|null, 1: float|null}
+     */
+    private function fuelWeek(Unit $unit, string $tanggal): array
+    {
         $week = OperatorOpname::query()
             ->where('unit_id', $unit->id)->where('jenis', OpnameJenis::Bbm)
             ->whereDate('tanggal', '<=', $tanggal)
             ->whereDate('tanggal', '>', Carbon::parse($tanggal)->subWeek()->toDateString())
             ->orderByDesc('tanggal')->get();
 
-        $stock = $week
-            ->map(fn (OperatorOpname $record): Collection => collect($record->data)->flatMap(fn (array $rows): array => array_values($rows))->pluck('liter')->filter(fn ($liter): bool => is_numeric($liter)))
-            ->first(fn (Collection $tanks): bool => $tanks->isNotEmpty())?->sum();
-        $usage = $week->map(fn (OperatorOpname $record): ?float => $this->flowmeterOf($record))->filter(fn (?float $liter): bool => $liter !== null && $liter > 0)->avg();
+        $tanks = $week
+            ->map(fn (OperatorOpname $record): Collection => collect($record->data)
+                ->flatMap(fn (array $rows): array => array_map(fn (string $key, array $row): array => ['key' => $key, 'liter' => $row['liter'] ?? null], array_keys($rows), $rows))
+                ->filter(fn (array $tank): bool => is_numeric($tank['liter']))
+                ->map(fn (array $tank): array => [...$tank, 'liter' => (float) $tank['liter']])
+                ->values())
+            ->first(fn (Collection $tanks): bool => $tanks->isNotEmpty());
 
-        return $stock === null || $usage === null ? null : round($stock / $usage, 1);
+        return [$tanks, $week->map(fn (OperatorOpname $record): ?float => $this->flowmeterOf($record))->filter(fn (?float $liter): bool => $liter !== null && $liter > 0)->avg()];
+    }
+
+    /**
+     * What is left of each active jenis pelumas (user, 2026-12-29): the last stand
+     * akhir of the week up to a date, in the satuan of the jenis. Null without one,
+     * and for a stand that in this and the two months before only rose: that is a
+     * counter, not a stock (see {@see pelumasUsage()}).
+     *
+     * @return list<array{name: string, unit: string|null, stock: float|null}>
+     */
+    public function sisaPelumas(Unit $unit, string $tanggal): array
+    {
+        $week = Carbon::parse($tanggal)->subWeek()->toDateString();
+        $records = OperatorOpname::query()
+            ->where('unit_id', $unit->id)->where('jenis', OpnameJenis::Pelumas)
+            ->whereDate('tanggal', '<=', $tanggal)
+            ->whereDate('tanggal', '>=', Carbon::parse($tanggal)->startOfMonth()->subMonthsNoOverflow(2)->toDateString())
+            ->orderBy('tanggal')->get();
+
+        return LubricantType::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
+            ->map(function (LubricantType $type) use ($records, $week): array {
+                [$before, $stock, $rose, $fell] = [null, null, false, false];
+                foreach ($records as $record) {
+                    $row = $record->data['pelumas']["l{$type->id}"] ?? [];
+                    if (! is_numeric($row['akhir'] ?? null)) {
+                        continue;
+                    }
+                    $akhir = (float) $row['akhir'];
+                    $awal = is_numeric($row['awal'] ?? null) ? (float) $row['awal'] : ($before ?? $akhir);
+                    $rose = $rose || $akhir > $awal;
+                    $fell = $fell || $akhir < $awal;
+                    $before = $akhir;
+                    $stock = $record->tanggal->toDateString() > $week ? $akhir : null;
+                }
+
+                return ['name' => $type->name, 'unit' => $type->unit_of_measure?->value, 'stock' => $rose && ! $fell ? null : $stock];
+            })
+            ->values()->all();
     }
 
     private function flowmeterOf(?OperatorOpname $bbm): ?float

@@ -1,10 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, Key, MouseEvent } from 'react';
 import DataGrid from 'react-data-grid';
 import type { ColumnOrColumnGroup } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
 import { MobileGridForm } from '@/components/mobile/grid-form';
+import { isTyping, noCellChosen } from '@/components/sheet-clipboard';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { parseSheetClipboard } from '@/lib/input-sheet';
+import { linesToClipboard } from '@/lib/sheet-clipboard';
+import {
+    excelNumberText,
+    numberStyleOf,
+    readSheetNumber,
+    typedNumber,
+} from '@/lib/sheet-number';
 
 /** Excel-like styling shared by every operasi date-row grid. */
 export const OPERASI_GRID_STYLES = `
@@ -122,7 +131,9 @@ const cellString = (value: unknown): string =>
  * it fills down and right from the selected cell into the editable columns.
  * Drag over cells to select a block (user, 2026-12-22): Ctrl+C copies it as
  * tab-separated text for Excel, a pasted block starts at its top-left and a
- * single pasted value fills it. Returns the props for the grid's container.
+ * single pasted value fills it. With no cell chosen the block starts at the
+ * first cell that can be typed into (user, 2026-12-29), and a TGL column copied
+ * along falls on the dates. Returns the props for the grid's container.
  */
 export function useExcelPaste<R extends Record<string, unknown>>({
     columns,
@@ -240,30 +251,32 @@ export function useExcelPaste<R extends Record<string, unknown>>({
             return;
         }
 
-        const lines: string[] = [];
+        const lines: Parameters<typeof linesToClipboard>[0] = [];
 
         for (let r = block.top; r <= block.bottom && r < rows.length; r++) {
             if (r < 0) {
                 continue;
             }
 
-            const cells: string[] = [];
+            lines.push(
+                leaves.slice(block.left, block.right + 1).map((column) => {
+                    const text = cellString(
+                        (rows[r] as Record<string, unknown>)[column.key],
+                    );
+                    const number = typedNumber(text);
 
-            for (let c = block.left; c <= block.right; c++) {
-                const column = leaves[c];
-                cells.push(
-                    column
-                        ? cellString(
-                              (rows[r] as Record<string, unknown>)[column.key],
-                          ).replace(/[\t\n]/g, ' ')
-                        : '',
-                );
-            }
-
-            lines.push(cells.join('\t'));
+                    return {
+                        text: number === null ? text : excelNumberText(number),
+                        number,
+                        literal: false,
+                    };
+                }),
+            );
         }
 
-        event.clipboardData.setData('text/plain', lines.join('\r\n'));
+        const { text, html } = linesToClipboard(lines);
+        event.clipboardData.setData('text/plain', text);
+        event.clipboardData.setData('text/html', html);
         event.preventDefault();
     };
 
@@ -290,43 +303,85 @@ export function useExcelPaste<R extends Record<string, unknown>>({
         };
     };
 
-    const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    /** Where a block lands that holds the dates in its first column; null when it does not. */
+    const startByDate = (
+        matrix: string[][],
+    ): { rowIdx: number; colIdx: number } | null => {
+        const [first] = leaves;
+
+        if (!first || first.editable || matrix[0].length < 2) {
+            return null;
+        }
+
+        const labels = matrix.map((cells) => cells[0].trim());
+        const starts = labels.flatMap((label, index) => {
+            const row = rows.findIndex(
+                (item) => label !== '' && cellString(item[first.key]) === label,
+            );
+
+            return row < 0 ? [] : [row - index];
+        });
+        const start = starts.at(-1);
+
+        return start !== undefined &&
+            starts.filter((row) => row === start).length >= 3
+            ? { rowIdx: start, colIdx: 0 }
+            : null;
+    };
+
+    const pasteText = (text: string, prevent: () => void) => {
         const anchor = selectedRef.current;
 
-        if (anchor === null) {
+        if (!text || (anchor === null && !text.includes('\t'))) {
             return;
         }
 
-        const text = event.clipboardData.getData('text/plain');
+        const matrix = parseSheetClipboard(text);
+        const style = numberStyleOf(matrix.flat());
+        /** Every typed column of these grids is a figure; a text leaves the cell as it is. */
+        const put = (row: R, key: string, raw: string) => {
+            const value = readSheetNumber(raw, style);
 
-        if (!text) {
-            return;
-        }
-
-        const matrix = text
-            .replace(/\r/g, '')
-            .replace(/\n$/, '')
-            .split('\n')
-            .map((line) => line.split('\t'));
+            if (value !== null) {
+                (row as Record<string, unknown>)[key] =
+                    value === '' ? null : value;
+            }
+        };
 
         // One value on a selected block fills every editable cell of it.
         if (matrix.length === 1 && matrix[0].length === 1) {
-            if (!blockSelected) {
-                // A single cell copy is left to react-data-grid's own editor.
+            const value = readSheetNumber(matrix[0][0], style);
+
+            if (isTyping(document.activeElement)) {
+                // The open cell editor: the figure as the field holds it.
+                if (value) {
+                    prevent();
+                    document.execCommand('insertText', false, value);
+                }
+
                 return;
             }
 
-            event.preventDefault();
-            const value = matrix[0][0].trim();
             const next = rows.map((row) => ({ ...row }));
+            prevent();
+
+            if (!blockSelected) {
+                const column = leaves.find((c) => c.key === anchor?.columnKey);
+
+                if (anchor && column?.editable && next[anchor.rowIdx]) {
+                    put(next[anchor.rowIdx], column.key, matrix[0][0]);
+                    onChange(next);
+                }
+
+                return;
+            }
 
             for (let r = range.top; r <= range.bottom && r < next.length; r++) {
                 for (let c = range.left; c <= range.right; c++) {
                     const column = leaves[c];
 
                     if (r >= 0 && column?.editable) {
-                        (next[r] as Record<string, unknown>)[column.key] =
-                            value === '' ? null : value;
+                        put(next[r], column.key, matrix[0][0]);
                     }
                 }
             }
@@ -337,19 +392,26 @@ export function useExcelPaste<R extends Record<string, unknown>>({
         }
 
         // A block pasted on a selected block starts at its top-left cell.
-        const start = blockSelected
+        const firstEditable = leaves.findIndex((column) => column.editable);
+        const chosen = blockSelected
             ? { rowIdx: range.top, colIdx: range.left }
             : {
-                  rowIdx: anchor.rowIdx,
-                  colIdx: leaves.findIndex((c) => c.key === anchor.columnKey),
+                  rowIdx: anchor?.rowIdx ?? 0,
+                  colIdx: leaves.findIndex((c) => c.key === anchor?.columnKey),
               };
+        const start = (chosen.colIdx <= firstEditable
+            ? startByDate(matrix)
+            : null) ?? {
+            rowIdx: Math.max(0, chosen.rowIdx),
+            colIdx: Math.max(firstEditable, chosen.colIdx),
+        };
         const anchorCol = start.colIdx;
 
-        if (anchorCol < 0) {
+        if (firstEditable < 0) {
             return;
         }
 
-        event.preventDefault();
+        prevent();
 
         const next = rows.map((row) => ({ ...row }));
         matrix.forEach((cells, rowOffset) => {
@@ -366,14 +428,39 @@ export function useExcelPaste<R extends Record<string, unknown>>({
                     return;
                 }
 
-                const trimmed = value.trim();
-                (next[rowIdx] as Record<string, unknown>)[column.key] =
-                    trimmed === '' ? null : trimmed;
+                put(next[rowIdx], column.key, value);
             });
         });
 
         onChange(next);
     };
+
+    const onPaste = (event: ClipboardEvent<HTMLDivElement>) =>
+        pasteText(event.clipboardData.getData('text/plain'), () =>
+            event.preventDefault(),
+        );
+
+    // No cell chosen: the paste lands on the page itself.
+    const onPagePaste = useEffectEvent((event: globalThis.ClipboardEvent) => {
+        if (
+            event.target === document.body &&
+            !event.defaultPrevented &&
+            selectedRef.current === null &&
+            noCellChosen()
+        ) {
+            pasteText(event.clipboardData?.getData('text/plain') ?? '', () =>
+                event.preventDefault(),
+            );
+        }
+    });
+
+    useEffect(() => {
+        const listener = (event: globalThis.ClipboardEvent) =>
+            onPagePaste(event);
+        document.addEventListener('paste', listener);
+
+        return () => document.removeEventListener('paste', listener);
+    }, []);
 
     return {
         onSelectedCellChange,

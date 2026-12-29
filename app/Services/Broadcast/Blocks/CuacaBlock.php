@@ -56,7 +56,7 @@ class CuacaBlock implements BroadcastBlock
     private function unitText(Unit $unit, ?array $weather): string
     {
         if ($weather === null) {
-            return "Cuaca {$unit->name}: - (".($unit->hasAttendanceLocation() ? 'data belum tersedia' : 'titik koordinat unit belum diatur').')';
+            return "*Cuaca {$unit->name}*: - (".($unit->hasAttendanceLocation() ? 'data belum tersedia' : 'titik koordinat unit belum diatur').')';
         }
 
         $time = Carbon::createFromTimestamp($weather['observed_at'], config('wa_broadcast.timezone'))->format('H.i');
@@ -64,7 +64,7 @@ class CuacaBlock implements BroadcastBlock
         $from = $weather['wind_from'] === null || round((float) $weather['wind_kmh']) < 1 ? '' : " dari {$weather['wind_from']}";
 
         return implode("\n", [
-            "Cuaca {$unit->name}, pukul {$time} Wita:",
+            "*Cuaca {$unit->name}*, pukul {$time} Wita:",
             "  Kondisi: {$weather['condition']}",
             '  Suhu: '.$this->number($weather['temperature'], 1)." °C{$feelsLike}",
             '  Kelembapan: '.($weather['humidity'] === null ? '-' : $this->number($weather['humidity'], 0).'%'),

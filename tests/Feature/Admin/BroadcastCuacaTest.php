@@ -83,7 +83,7 @@ class BroadcastCuacaTest extends TestCase
             : $this->answer(['weather' => [['id' => 800, 'description' => 'langit cerah']], 'main' => ['temp' => 31], 'wind' => ['speed' => 1, 'deg' => 359], 'rain' => null])));
 
         $this->assertSame(<<<'TEXT'
-            Cuaca PLTD Kolaka, pukul 14.20 Wita:
+            *Cuaca PLTD Kolaka*, pukul 14.20 Wita:
               Kondisi: Hujan ringan
               Suhu: 28,4 °C, terasa 32,1 °C
               Kelembapan: 84%
@@ -92,7 +92,7 @@ class BroadcastCuacaTest extends TestCase
             Data cuaca © OpenWeather
             TEXT, $this->compose($this->kolaka));
         $this->assertSame(<<<'TEXT'
-            Cuaca PLTD Wua-Wua, pukul 14.20 Wita:
+            *Cuaca PLTD Wua-Wua*, pukul 14.20 Wita:
               Kondisi: Cerah
               Suhu: 31,0 °C
               Kelembapan: -
@@ -103,7 +103,7 @@ class BroadcastCuacaTest extends TestCase
         // One message with every unit names the source once.
         $all = $this->compose(null);
         $this->assertStringContainsString("Hujan ringan\n", $all);
-        $this->assertStringContainsString("mm/jam\n\nCuaca PLTD Wua-Wua", $all);
+        $this->assertStringContainsString("mm/jam\n\n*Cuaca PLTD Wua-Wua*", $all);
         $this->assertSame(1, substr_count($all, 'OpenWeather'));
 
         // All units were read together by the first message; the others came from the cache.
@@ -136,11 +136,11 @@ class BroadcastCuacaTest extends TestCase
         Http::fake(fn () => Http::response($this->answer(['wind' => ['speed' => 0.1, 'deg' => 90]])));
         $raha = $this->unit('PLTD Raha', null, null);
 
-        $this->assertSame('Cuaca PLTD Raha: - (titik koordinat unit belum diatur)', $this->compose($raha));
+        $this->assertSame('*Cuaca PLTD Raha*: - (titik koordinat unit belum diatur)', $this->compose($raha));
         Http::assertNothingSent();
 
         $all = $this->compose(null);
-        $this->assertStringContainsString('Cuaca PLTD Raha: - (titik koordinat unit belum diatur)', $all);
+        $this->assertStringContainsString('*Cuaca PLTD Raha*: - (titik koordinat unit belum diatur)', $all);
         // Calm air has no direction.
         $this->assertStringContainsString("Angin: 0 km/jam\n", $all);
         Http::assertSentCount(2);
@@ -151,7 +151,7 @@ class BroadcastCuacaTest extends TestCase
         Log::spy();
         Http::fake(fn () => throw new ConnectionException('cURL error 28 for https://api.openweathermap.org/data/2.5/weather?appid=kunci-uji'));
 
-        $this->assertSame("Laporan\nCuaca PLTD Kolaka: - (data belum tersedia)\nTerima kasih", $this->compose($this->kolaka, "Laporan\n[[blok:cuaca]]\nTerima kasih"));
+        $this->assertSame("Laporan\n*Cuaca PLTD Kolaka*: - (data belum tersedia)\nTerima kasih", $this->compose($this->kolaka, "Laporan\n[[blok:cuaca]]\nTerima kasih"));
         // The next unit does not wait again.
         $this->assertStringContainsString('data belum tersedia', $this->compose($this->wuaWua));
         Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => ! str_contains($message.json_encode($context), 'kunci-uji'));
@@ -186,7 +186,7 @@ class BroadcastCuacaTest extends TestCase
         $this->artisan('broadcast:kirim')->assertSuccessful();
 
         $messages = BroadcastLog::query()->pluck('message', 'unit_name');
-        $this->assertStringContainsString("kW\n\n\nCuaca PLTD Kolaka, pukul 14.20 Wita:\n  Kondisi: Hujan ringan\n  Suhu: 25,0 °C", $messages['PLTD Kolaka']);
+        $this->assertStringContainsString("kW*\n\n\n*Cuaca PLTD Kolaka*, pukul 14.20 Wita:\n  Kondisi: Hujan ringan\n  Suhu: 25,0 °C", $messages['PLTD Kolaka']);
         $this->assertStringContainsString('Suhu: 30,0 °C', $messages['PLTD Wua-Wua']);
         $this->assertStringEndsWith("Data cuaca © OpenWeather\n\n\nBarakallahu Fikhum dan Terima Kasih", $messages['PLTD Kolaka']);
         Http::assertSentCount(2);
@@ -222,7 +222,7 @@ class BroadcastCuacaTest extends TestCase
 
         Http::fake(['*' => Http::sequence()->push(['cod' => 401], 401)->push(['cod' => 401], 401)->whenEmpty(Http::response($this->answer()))]);
         $this->actingAs($admin)->postJson(route('admin.broadcast.preview'), ['body' => '[[blok:cuaca]]', 'unit_id' => $this->kolaka->id, 'last_hour' => true])
-            ->assertOk()->assertJsonPath('message', 'Cuaca PLTD Kolaka: - (data belum tersedia)');
+            ->assertOk()->assertJsonPath('message', '*Cuaca PLTD Kolaka*: - (data belum tersedia)');
         $this->assertFalse($status()['working']);
         $this->assertStringContainsString('OPENWEATHER_API_KEY', $status()['error']);
 

@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The operators fill the Operasi inputs (operasi.pengusahaan.input)
  * only for a unit where Master Unit allows it (units.operator_pengusahaan —
  * off for the containerized units). Users holding the TL/Staf permission
- * (operasi.pengusahaan.view / .write) are not affected.
+ * (operasi.pengusahaan.view / .write) or the koordinator's (.input_all) are
+ * not affected.
  */
 class EnsureOperatorPengusahaanUnit
 {
@@ -38,6 +39,8 @@ class EnsureOperatorPengusahaanUnit
 
     private function holdsTlAccess(User $user): bool
     {
-        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanView) || $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite);
+        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanView)
+            || $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite)
+            || $user->hasPermissionTo(PermissionName::OperasiPengusahaanInputAll);
     }
 }

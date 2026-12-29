@@ -4,6 +4,7 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanApelKeamanan;
@@ -19,14 +20,14 @@ use Inertia\Response;
 
 class PengusahaanApelKeamananController extends Controller
 {
-    use ResolvesPengusahaanUl;
+    use AuthorizesFieldInput, ResolvesPengusahaanUl;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanView, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
@@ -89,14 +90,14 @@ class PengusahaanApelKeamananController extends Controller
                 'items' => $itemsData,
             ],
             'has_saved' => $hasSaved,
-            'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
+            'can_write' => $this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanWrite, PermissionName::K3PengusahaanInput), 403);
 
         [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 

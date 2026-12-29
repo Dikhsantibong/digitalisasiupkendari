@@ -41,14 +41,16 @@ class PengusahaanController extends Controller
         $module = (string) $request->route('module');
         $permission = ReportModule::from($module)->pengusahaanPermission();
         $user = $request->user();
-        // The operators open the Operasi Input hub (not the Berita Acara).
-        $operatorInput = $module === 'operasi' && $section === 'input' && $user->hasPermissionTo(PermissionName::OperasiPengusahaanInput);
-        // Harmes, Harlist & Koordinator Pemeliharaan open Input Pemeliharaan when they hold at least one input page permission.
-        $harInput = $module === 'har' && $section === 'input'
-            && collect(PermissionName::harPengusahaanInputs())->contains(
-                fn (PermissionName $p): bool => $user->hasPermissionTo($p),
-            );
-        abort_unless($permission !== null && ($user->hasPermissionTo($permission) || $operatorInput || $harInput), 403);
+        // Who only fills the inputs opens the Input hub, not the Berita Acara / Formulir: the
+        // operators, the Koordinator of the divisi, Harmes & Harlist.
+        $inputPermissions = $section !== 'input' ? [] : match ($module) {
+            'operasi' => [PermissionName::OperasiPengusahaanInput, PermissionName::OperasiPengusahaanInputAll],
+            'har' => PermissionName::harPengusahaanInputs(),
+            'k3' => [PermissionName::K3PengusahaanInput],
+            default => [],
+        };
+        $fillsInput = collect($inputPermissions)->contains(fn (PermissionName $p): bool => $user->hasPermissionTo($p));
+        abort_unless($permission !== null && ($user->hasPermissionTo($permission) || $fillsInput), 403);
 
         return Inertia::render('pengusahaan/index', [
             'module' => ['key' => $module, 'title' => self::TITLES[$module]],

@@ -2,15 +2,22 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\LubricantUnit;
 use App\Enums\MachineStatus;
+use App\Enums\OpnameJenis;
 use App\Enums\RoleName;
+use App\Enums\TankJenis;
+use App\Models\BbmType;
 use App\Models\BroadcastLog;
 use App\Models\BroadcastSchedule;
 use App\Models\BroadcastTarget;
 use App\Models\BroadcastTemplate;
+use App\Models\FuelTank;
 use App\Models\LogsheetParameter;
+use App\Models\LubricantType;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
+use App\Models\OperatorOpname;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Broadcast\BroadcastContext;
@@ -161,10 +168,17 @@ class BroadcastInfografisTest extends TestCase
         $parts = collect($requests[2]->data())->keyBy('name');
         $this->assertSame(['target', 'message', 'countryCode', 'connectOnly', 'file'], $parts->keys()->sortBy(fn (string $name): int => (int) array_search($name, ['target', 'message', 'countryCode', 'connectOnly', 'file'], true))->values()->all());
         $this->assertSame(implode("\n", [
-            '*PLTD Kolaka*, 28 Desember 2026 pukul 14.00 Wita',
-            'Total beban 300 kW, cadangan daya 100 kW, HOP -',
-            'Mesin operasi 1 dari 2',
-            'Gangguan (FO): DAIHATSU #10',
+            '*LAPORAN DATA ENGINE*',
+            '*PLTD Kolaka*',
+            '28 Desember 2026, pukul 14.00 Wita',
+            '',
+            'Total beban: *300 kW*',
+            'Cadangan daya: *100 kW*',
+            'HOP: *-*',
+            'Mesin operasi: *1 dari 2*',
+            'Gangguan (FO): *DAIHATSU #10*',
+            '',
+            '_KIT-SIPP, PLN Nusantara Power UP Kendari_',
         ]), $parts['message']['contents']);
         $this->assertSame(1080, $this->pictureSize($parts['file']['contents'])[0]);
     }
@@ -175,12 +189,14 @@ class BroadcastInfografisTest extends TestCase
 
         $this->assertSame(['DAIHATSU #2', 'DAIHATSU #10'], array_column($card['machines'], 'name'));
         $this->assertSame([300.0, 120.5, 0.95, 400.0, 'OPS', null], [$card['machines'][0]['load'], $card['machines'][0]['kvar'], $card['machines'][0]['cos_phi'], $card['machines'][0]['dmp_kw'], $card['machines'][0]['status'], $card['machines'][0]['note']]);
+        // 0,52 in Master Mesin is MW.
+        $this->assertSame([120.5, 1520.0], [$card['total_kvar'], $card['power']['installed']]);
         // Not in the Logsheet = not known, never 0.
         $this->assertSame([null, null, 'FO', 'Kebocoran pipa injector'], [$card['machines'][1]['load'], $card['machines'][1]['kvar'], $card['machines'][1]['status'], $card['machines'][1]['note']]);
         $this->assertSame([300.0, 100.0, null, null], [$card['total_load'], $card['reserve'], $card['hop'], $card['weather']]);
 
         $text = app(MessageComposer::class)->compose('[[blok:data_engine]]', new BroadcastContext(Carbon::parse('2026-12-28'), $this->kolaka, '14:00'));
-        $this->assertStringContainsString("Total Beban: 300,00 kW\nCadangan Daya: 100,00 kW", $text);
+        $this->assertStringContainsString("*Total Beban: 300,00 kW*\n*Cadangan Daya: 100,00 kW*", $text);
     }
 
     public function test_a_refused_picture_leaves_the_text_sent_and_goes_to_the_manual_list(): void
@@ -312,17 +328,74 @@ class BroadcastInfografisTest extends TestCase
         $this->assertSame([[6, 11, 14, 18, 19], null, null], [$data->fresh()->image_hours, $oneMessage->fresh()->image_hours, $other->fresh()->image_hours]);
     }
 
-    /** User (2026-12-28): a corporate look with the PLN Nusantara Power logo, in the colours of the report covers. */
-    public function test_the_picture_has_the_letterhead_with_the_logo(): void
+    /** User (2026-12-29): the form they drew, in a corporate style: a navy letterhead with the logo and the line in the PLN colours. */
+    public function test_the_picture_has_the_layout_of_the_user(): void
     {
         $picture = imagecreatefromstring(app(EngineCardImage::class)->png(app(EngineCard::class)->of($this->kolaka, Carbon::parse('2026-12-28'), '14:00')));
         $this->assertNotFalse($picture);
         $color = fn (int $x, int $y): string => sprintf('%06X', imagecolorat($picture, $x, $y) & 0xFFFFFF);
 
-        // The yellow field of the logo starts at the margin: its transparent edge is cut off.
-        [$red, $green, $blue] = array_map(hexdec(...), str_split($color(62, 42), 2));
-        $this->assertTrue($red > 240 && $green > 225 && $blue < 60, $color(62, 42));
-        $this->assertSame(['FFFFFF', '05A4E3', 'FDF200', 'E21E26', '0B3B54'], [$color(20, 20), $color(100, 143), $color(850, 143), $color(1030, 143), $color(20, 200)]);
+        // The yellow field of the logo stands in its white box.
+        [$red, $green, $blue] = array_map(hexdec(...), str_split($color(57, 74), 2));
+        $this->assertTrue($red > 240 && $green > 225 && $blue < 60, $color(57, 74));
+        $this->assertSame(['0B2A5B', 'FFFFFF', '17427F', '17427F'], [$color(10, 10), $color(100, 45), $color(330, 60), $color(745, 45)]);
+        $this->assertSame(['05A4E3', 'FDF200', 'E21E26'], [$color(100, 184), $color(850, 184), $color(1030, 184)]);
+        // The page, the band, the head of the machine table and its last row: the status of each mesin, then the total.
+        $this->assertSame(['EDF2F8', '0B2A5B', '1D4E96'], [$color(10, 240), $color(100, 238), $color(60, 300)]);
+        $status = array_values(array_filter(range(500, 620), fn (int $y): bool => $color(400, $y) === 'DDF1E5'));
+        $this->assertNotSame([], $status);
+        $this->assertSame(['FBE0DD', 'E3EDFA'], [$color(560, $status[2]), $color(800, $status[2])]);
+        // No other colour between the last row and the frame of the table.
+        $this->assertSame('1D4E96', $color(400, end($status) + 2));
+    }
+
+    public function test_hop_is_given_per_jenis_bbm_and_the_pelumas_that_is_left(): void
+    {
+        $tank = fn (string $name, string $code, TankJenis $jenis): FuelTank => FuelTank::factory()->create([
+            'unit_id' => $this->kolaka->id, 'name' => $name, 'jenis' => $jenis, 'is_active' => true, 'bbm_type_id' => BbmType::query()->where('code', $code)->value('id') ?? BbmType::factory()->create(['code' => $code, 'name' => $code])->id,
+        ]);
+        $storage = $tank('Tangki 1', 'B50', TankJenis::Storage);
+        $daily = $tank('Tangki harian', 'B50', TankJenis::Service);
+        $lubricant = fn (string $name, LubricantUnit $satuan, int $order): LubricantType => LubricantType::factory()->create(['unit_id' => $this->kolaka->id, 'name' => $name, 'unit_of_measure' => $satuan, 'sort_order' => $order, 'is_active' => true]);
+        [$drum, $counter, $old, $empty] = [$lubricant('Meditran', LubricantUnit::Drum, 1), $lubricant('Salyx 420', LubricantUnit::Liter, 2), $lubricant('Salyx 430', LubricantUnit::Liter, 3), $lubricant('Turbolube', LubricantUnit::Liter, 4)];
+        $opname = fn (string $tanggal, OpnameJenis $jenis, array $data): OperatorOpname => OperatorOpname::query()->create(['unit_id' => $this->kolaka->id, 'tanggal' => $tanggal, 'jenis' => $jenis, 'data' => $data]);
+        $card = fn (): array => app(EngineCard::class)->of($this->kolaka, Carbon::parse('2026-12-28'), '14:00');
+
+        $this->assertSame([[['name' => 'B50', 'hop' => null]], [null, null, null, null]], [$card()['fuels'], array_column($card()['lubricants'], 'stock')]);
+
+        $opname('2026-12-27', OpnameJenis::Bbm, [
+            'fisik' => ["t{$storage->id}" => ['cm' => 100, 'liter' => 9000]],
+            'administrasi' => ["t{$daily->id}" => ['cm' => 50, 'liter' => 1000], "m{$this->first->id}" => ['awal' => 100, 'akhir' => 1100]],
+        ]);
+        $opname('2026-12-10', OpnameJenis::Pelumas, ['pelumas' => ["l{$old->id}" => ['awal' => 50, 'akhir' => 40]]]);
+        $opname('2026-12-26', OpnameJenis::Pelumas, ['pelumas' => ["l{$drum->id}" => ['awal' => 20, 'akhir' => 18], "l{$counter->id}" => ['awal' => 500, 'akhir' => 520]]]);
+        // Typed without a stand awal: it goes on from the day before.
+        $opname('2026-12-27', OpnameJenis::Pelumas, ['pelumas' => ["l{$drum->id}" => ['akhir' => 25], "l{$counter->id}" => ['akhir' => 540]]]);
+
+        // One jenis BBM: the HOP of the unit, as in the chat.
+        $this->assertSame([10.0, [['name' => 'B50', 'hop' => 10.0]]], [$card()['hop'], $card()['fuels']]);
+        // A stand that only rises is a counter, and an opname of weeks ago says nothing about today.
+        $this->assertSame([
+            ['name' => 'Meditran', 'unit' => 'drum', 'stock' => 25.0],
+            ['name' => 'Salyx 420', 'unit' => 'liter', 'stock' => null],
+            ['name' => 'Salyx 430', 'unit' => 'liter', 'stock' => null],
+            ['name' => 'Turbolube', 'unit' => 'liter', 'stock' => null],
+        ], $card()['lubricants']);
+
+        // The flowmeter counts for the jenis that is not MFO; the MFO has no pemakaian of its own.
+        $mfo = $tank('Tangki MFO', 'MFO', TankJenis::Storage);
+        OperatorOpname::query()->where('jenis', OpnameJenis::Bbm)->sole()->update(['data' => [
+            'fisik' => ["t{$storage->id}" => ['liter' => 9000], "t{$mfo->id}" => ['liter' => 5000]],
+            'administrasi' => ["t{$daily->id}" => ['liter' => 1000], "m{$this->first->id}" => ['awal' => 100, 'akhir' => 1100]],
+        ]]);
+        $this->assertSame(15.0, $card()['hop']);
+        $this->assertEqualsCanonicalizing([['name' => 'B50', 'hop' => 10.0], ['name' => 'MFO', 'hop' => null], ['name' => 'Semua BBM', 'hop' => 15.0]], $card()['fuels']);
+        $this->assertSame('Semua BBM', array_last($card()['fuels'])['name']);
+
+        // Two jenis that are not MFO: nobody knows whose the pemakaian is.
+        $tank('Tangki B40', 'B40', TankJenis::Storage);
+        $this->assertSame([null, null, null, 15.0], array_column($card()['fuels'], 'hop'));
+        $this->assertSame(1080, $this->pictureSize(app(EngineCardImage::class)->png($card()))[0]);
     }
 
     public function test_it_draws_every_kind_of_unit(): void
@@ -333,6 +406,11 @@ class BroadcastInfografisTest extends TestCase
             'unit' => 'PLTD Poasia Containerized', 'date' => '2026-12-28', 'slot' => '24:00', 'hop' => null, 'machines' => [], 'total_load' => 0, 'reserve' => null, 'weather' => null,
         ];
         $empty = $this->pictureSize($image->png($card));
+
+        // A card kept before the layout of 2026-12-29, and one with everything it can hold now.
+        $lubricants = [['name' => 'Meditran SX 15W/40 CH-4', 'unit' => 'drum', 'stock' => 18.0], ['name' => 'Salyx 420', 'unit' => 'liter', 'stock' => 0.0], ['name' => 'Turbolube 46', 'unit' => null, 'stock' => null]];
+        $complete = $this->pictureSize($image->png([...$card, 'machines' => [$machine], 'total_kvar' => 10.0, 'fuels' => [['name' => 'B50', 'hop' => 9.8], ['name' => 'MFO', 'hop' => null], ['name' => 'Semua BBM', 'hop' => 12.4]], 'lubricants' => $lubricants]));
+        $this->assertGreaterThan($this->pictureSize($image->png([...$card, 'machines' => [$machine]]))[1], $complete[1]);
 
         // Every status, an unknown DMP, a long note with an emoji and letters outside the typeface.
         $machines = [$machine, [...$machine, 'dmp' => null, 'dmp_kw' => null], [...$machine, 'load' => 0, 'note' => str_repeat('Menunggu suku cadang ± 3 hari Ω 🔧 ', 9)]];
@@ -345,7 +423,7 @@ class BroadcastInfografisTest extends TestCase
 
         $weather = ['condition' => 'Cerah', 'temperature' => 28.4, 'feels_like' => null, 'humidity' => null, 'wind_kmh' => null, 'wind_from' => null, 'rain_mm' => null, 'observed_at' => Carbon::now()->getTimestamp()];
         foreach (['Cerah', 'Cerah berawan', 'Berawan tebal', 'Hujan ringan', 'Hujan petir', 'Kabut'] as $condition) {
-            $this->assertSame($empty[1] + 200, $this->pictureSize($image->png([...$card, 'weather' => [...$weather, 'condition' => $condition]]))[1]);
+            $this->assertSame($empty[1], $this->pictureSize($image->png([...$card, 'weather' => [...$weather, 'condition' => $condition]]))[1]);
         }
     }
 }

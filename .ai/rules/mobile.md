@@ -12,7 +12,7 @@ Setiap halaman input Operasi (14) & HAR input/formulir (27) punya izin sendiri `
 Phone shells are listed in layouts/mobile/modules.ts.
 - The `k3-pengusahaan` shell (roles tl_k3, staf_k3) builds its menus from PENGUSAHAAN_MENUS (menus/k3-pengusahaan.ts), so a registered K3 Pengusahaan page appears on the phone automatically, gated by `k3.pengusahaan.view`.
 - The operator shell includes LAPORAN_PROJECT_MENUS (menus/laporan-project.ts), gated by `{m}.laporan.view`, so only the Project Leader (Akses 1) sees them.
-- Never add a Pengusahaan menu to an Akses 1 shell, or a Laporan Project menu to the Pengusahaan shell.
+- An Akses 1 shell gets only the Pengusahaan *inputs* its Koordinator fills (user, 2026-12-29: `KOORDINATOR_OPERASI_MENUS` / `KOORDINATOR_K3_MENUS` in modules.ts; its own inputs move to the section "Input Project", `*-project-input`), never the Berita Acara, Formulir or Laporan. Never add a Laporan Project menu to the Pengusahaan shell.
 - Pengusahaan K3 sheets use components/pengusahaan/k3-sheet.tsx (desktop table plus phone MobileRowEditor) and k3-cells.tsx (CellSelect, CellDate stored as DD/MM/YYYY, K3_OPTIONS).
 
 ## PdM & Logistik phone shells

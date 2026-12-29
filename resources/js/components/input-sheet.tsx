@@ -2,7 +2,11 @@ import { Plus, Trash2 } from 'lucide-react';
 import { memo, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
-import { SELECTED_ATTR } from '@/components/sheet-clipboard';
+import {
+    isTyping,
+    noCellChosen,
+    SELECTED_ATTR,
+} from '@/components/sheet-clipboard';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -420,6 +424,17 @@ export function InputSheet<R extends SheetRowBase>({
             .map(cellOf)
             .filter((cell): cell is Cell => cell !== null);
 
+    /** Where a block goes when no cell is chosen: under the data, never over it (or by name, see `matchBy`). */
+    const firstFree = (): Cell | null => {
+        const row = fixed
+            ? matchBy
+                ? order[0]
+                : undefined
+            : order[rows.length];
+
+        return row === undefined ? null : { row, col: columns[0].key };
+    };
+
     /** Changes for cells; the empty rows skipped over become rows too, so nothing jumps up. */
     const commit = (
         cells: { row: number; col: string; value: string | null }[],
@@ -466,24 +481,26 @@ export function InputSheet<R extends SheetRowBase>({
 
     const onPaste = useEffectEvent((event: ClipboardEvent) => {
         const active = document.activeElement;
-        const typing = active !== null && active !== document.body;
         const activeCell = cellOf(active);
         const text = event.clipboardData?.getData('text/plain') ?? '';
 
-        if (!canWrite || text === '' || (typing && !activeCell)) {
-            return;
-        }
-
-        const selected = selectedCells();
-        const start = selected[0] ?? activeCell;
-
-        if (!start) {
+        if (!canWrite || text === '' || (isTyping(active) && !activeCell)) {
             return;
         }
 
         const fromTable =
             text.includes('\t') ||
             /<table/i.test(event.clipboardData?.getData('text/html') ?? '');
+        const selected = selectedCells();
+        const start =
+            selected[0] ??
+            activeCell ??
+            (text.includes('\t') && noCellChosen() ? firstFree() : null);
+
+        if (!start) {
+            return;
+        }
+
         const column = columns.find((item) => item.key === start.col)!;
 
         if (
@@ -498,7 +515,8 @@ export function InputSheet<R extends SheetRowBase>({
         }
 
         event.preventDefault();
-        event.stopPropagation();
+        // Also past a second sheet on the page.
+        event.stopImmediatePropagation();
 
         let matrix = parseSheetClipboard(text);
 
@@ -697,6 +715,7 @@ export function InputSheet<R extends SheetRowBase>({
             <div className="max-h-[70vh] overflow-auto">
                 <table
                     ref={tableRef}
+                    data-sheet-paste="own"
                     aria-label={label}
                     className="excel-sheet w-full table-fixed text-xs"
                     style={{ minWidth }}

@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @phpstan-type Reading array{beban?: float, kvar?: float, cos_phi?: float}
  * @phpstan-type EngineRow array{name: string, capacity: float|null, dmn: float|null, dmn_slo: float|null, dmp: float|null, dmp_kw: float|null, load: float|null, kvar: float|null, cos_phi: float|null, status: string|null, note: string|null}
  * @phpstan-type Power array{installed: float|null, dmn: float|null, dmn_slo: float|null, dmp: float|null}
- * @phpstan-type Report array{hop: float|null, machines: list<EngineRow>, total_load: float, reserve: float|null, power: Power}
+ * @phpstan-type Report array{hop: float|null, machines: list<EngineRow>, total_load: float, total_kvar: float|null, reserve: float|null, power: Power}
  */
 class EngineReport
 {
@@ -68,7 +68,7 @@ class EngineReport
 
             // Ready to serve = running or reserve; unknown as long as one of them has no daya mampu in the master.
             if ($status === MachineStatus::Ops || $status === MachineStatus::Rsh) {
-                $ready = $ready === null || $supply === null ? null : $ready + $this->kilowatt($supply);
+                $ready = $ready === null || $supply === null ? null : $ready + self::kilowatt($supply);
             }
 
             $rows[] = [
@@ -77,7 +77,7 @@ class EngineReport
                 'dmn' => self::figure($machine->daya_mampu_netto_kw),
                 'dmn_slo' => self::figure($machine->daya_mampu_slo_kw),
                 'dmp' => $supply,
-                'dmp_kw' => $supply === null ? null : $this->kilowatt($supply),
+                'dmp_kw' => $supply === null ? null : self::kilowatt($supply),
                 'load' => $load,
                 'kvar' => $reading['kvar'] ?? null,
                 'cos_phi' => $reading['cos_phi'] ?? null,
@@ -90,6 +90,7 @@ class EngineReport
             'hop' => $this->opname->hariOperasi($unit, $date->toDateString()),
             'machines' => $rows,
             'total_load' => $totalLoad,
+            'total_kvar' => array_filter(array_column($rows, 'kvar'), fn (?float $kvar): bool => $kvar !== null) === [] ? null : (float) array_sum(array_column($rows, 'kvar')),
             'reserve' => $ready === null ? null : max(0.0, $ready - $totalLoad),
             'power' => [
                 'installed' => $this->total($rows, 'capacity'),
@@ -109,7 +110,7 @@ class EngineReport
     {
         $figures = array_column($rows, $field);
 
-        return $figures === [] || in_array(null, $figures, true) ? null : array_sum(array_map($this->kilowatt(...), $figures));
+        return $figures === [] || in_array(null, $figures, true) ? null : array_sum(array_map(self::kilowatt(...), $figures));
     }
 
     /**
@@ -219,7 +220,8 @@ class EngineReport
             : null;
     }
 
-    private function kilowatt(float $value): float
+    /** A figure of Master Mesin in kW. */
+    public static function kilowatt(float $value): float
     {
         return $value < self::MW_BELOW ? $value * 1000 : $value;
     }

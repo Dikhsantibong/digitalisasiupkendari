@@ -237,7 +237,7 @@ Divisi **Operasi, Pemeliharaan, dan K3** memiliki dua akses terpisah:
 
 | | Akses 1 — Laporan Project | Akses 2 — Pengusahaan |
 |---|---|---|
-| Pemegang | Koordinator & Office divisi, Project Leader | Team Leader & Staf divisi |
+| Pemegang | Koordinator & Office divisi, Project Leader | Team Leader & Staf divisi; sejak 2026-12-29 **Koordinator Operasi, Pemeliharaan & K3 ikut mengisi input-nya** (tanpa Berita Acara, Formulir K3, dan Laporan Pengusahaan) |
 | Isi | Jadwal, Input, Formulir, Master, **Laporan {Divisi} Pembangkit** | Menu Pengusahaan (input & formulir/BA), **Laporan Pengusahaan** |
 | Permission | `{m}.input.*`, `{m}.laporan.view`, `{m}.master.*` | `{m}.pengusahaan.view`, `{m}.pengusahaan.write` |
 
@@ -259,9 +259,9 @@ satu pintu: menu **Laporan** modul.
 | TL Ophar (`tl_ophar`) | Unit | **TL Operasi + TL Pemeliharaan digabung** (unit berstruktur TL Ophar): seluruh izin kedua role itu — Akses 2 Operasi **dan** Pemeliharaan (tulis), menyetujui Laporan Operasi, Pemeliharaan, Logistik & PdM, menyetujui pengajuan absensi operator & HAR, lihat logsheet/mutasi/jadwal shift, Executive Summary, **Monitoring bidang Operasi & Pemeliharaan + Kehadiran**; **tanpa fitur absen & tidak masuk daftar Jadwal Shift** · **Hanya 1 unit** yang dipimpinnya, termasuk di halaman input Pengusahaan (mis. TL Ophar PLTD Langara tidak melihat data PLTD Wua-Wua) |
 | TL K3 & Keamanan (`tl_k3`) | Unit | Akses 2 K3 (tulis), menyetujui Laporan K3, Monitoring K3, **Monitoring bidang K3 & Kehadiran** (`monitoring.view`); **tanpa fitur absen & tidak masuk daftar Jadwal Shift** |
 | Staf Operasi / Pemeliharaan / K3 (`staf_*`) | Unit | Akses 2 divisi (tulis), mengajukan Laporan divisi, **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
-| Koordinator Operasi (`koordinator_operasi`) | Unit | Akses 1 Operasi penuh + master Operasi; awasi logsheet/mutasi; **koreksi logsheet yang terkunci (Buka Akses Koreksi, 2026-12-05)**; **kelola Jadwal Shift & absensi**; **Monitoring bidang Operasi & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`)** |
-| Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary; **Monitoring bidang Pemeliharaan & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
-| Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3; **Monitoring bidang K3 & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator Operasi (`koordinator_operasi`) | Unit | Akses 1 Operasi penuh + master Operasi; **mengisi seluruh Input Operasi Akses 2** (`operasi.pengusahaan.input_all`, 2026-12-29); awasi logsheet/mutasi; **koreksi logsheet yang terkunci (Buka Akses Koreksi, 2026-12-05)**; **kelola Jadwal Shift & absensi**; **Monitoring bidang Operasi & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`)** |
+| Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary; **mengisi Input Pemeliharaan Akses 2** (Rencana & Realisasi, Laporan Kegiatan, Input Logistik; WO & SR satu data dengan Input Project); **Monitoring bidang Pemeliharaan & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3; **mengisi seluruh Input K3 Akses 2** (`k3.pengusahaan.input`, 2026-12-29); **Monitoring bidang K3 & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator Logistik & Gudang (`koordinator_logistik`) | Unit | Modul Logistik penuh (akun Koordinator/Office Logistik); Koordinator Logistik **memverifikasi** Laporan Logistik, disetujui **TL Pemeliharaan**; **Monitoring bidang Logistik & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator Fuel Facility (`koordinator_fuel_facility`, baru 2026-12-02) | Unit | Bagian **Fuel Facility** penuh: Input Project (`fuel_facility.input.view|write`) + izin dasar koordinator + **Monitoring Fuel Facility & Kehadiran** (`monitoring.view`) + **absen Non Shift (`operator.presensi`)**; layout HP modul sendiri (§8.15) |
 | Koordinator PdM & Maturity Level (`koordinator_pdm`) | Unit | Modul PdM penuh (akun Koordinator/PIC PdM); Koordinator PDM **memverifikasi** Laporan PdM, disetujui **TL Pemeliharaan**; **Monitoring bidang PdM & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
@@ -290,7 +290,7 @@ Catatan:
   **TL Ophar** memakai `tl_ophar`; unit **containerized** tidak punya role TL
   (langkah TL dikerjakan Project Leader) — §4.
 
-### 5.3 Katalog permission (170)
+### 5.3 Katalog permission (173)
 
 | Grup | Permission |
 |---|---|
@@ -301,13 +301,13 @@ Catatan:
 | Administrasi & Keuangan | `keuangan.view` (lihat cash card, bukti & lampiran — JOF, Manager UL, Admin UL), `keuangan.write` (isi cash card — JOF), `keuangan.supplier.manage` (Master Supplier — JOF) |
 | Operator | `operator.logsheet.view|write`, `operator.absensi.view|write`, `operator.presensi`, `operator.mutasi.view|write` |
 | Operasi — Akses 1 | `operasi.input.view|write`, `operasi.laporan.view`, `operasi.master.view_any|manage`, `operasi.material_peralatan.kelola` |
-| Operasi — Akses 2 | `operasi.pengusahaan.view|write|input` |
+| Operasi — Akses 2 | `operasi.pengusahaan.view|write|input|input_all` |
 | Operasi — Input Lapangan | `operasi.lapangan.{daily_report, star_stop, feeder, auxiliary, fuel_receipt, kondisi_abnormal, resource_pembangkit, material_peralatan, permit_to_work, flm_monitoring, patrol_check_mesin, checklist_commissioning, program_5s5r}` |
 | Pemeliharaan — Akses 1 | `har.input.view|write`, `har.laporan.view`, `har.executive.view`, `har.master.view_any|manage` |
 | Pemeliharaan — Akses 2 | `har.pengusahaan.view|write` |
 | Pemeliharaan — Input Lapangan | `har.lapangan.{work_order, service_request, activity, schedule, attachment, rekap_gangguan, abnormal_gangguan, program_5s5r, patrol_check_pemeliharaan, patrol_check_parameter, prelube_test, hydrotest, timing_injection_pump, crankshaft_deflection, counter_weight, axial_conrod, clearance_valve, combustion_pressure, injector_pressure, motor_current, vibration, lube_quality, battery_voltage, laporan_gangguan, daily_meeting, logbook_mutasi}` |
 | K3 — Akses 1 | `k3.input.view|write`, `k3.laporan.view`, `k3.monitoring.view`, `k3.master.view_any|manage` |
-| K3 — Akses 2 | `k3.pengusahaan.view|write` |
+| K3 — Akses 2 | `k3.pengusahaan.view|write|input` |
 | Logistik | `logistik.input.view|write`, `logistik.laporan.view`, `logistik.master.view_any|manage` |
 | PdM | `pdm.input.view|write`, `pdm.laporan.view`, `pdm.master.view_any|manage` |
 | Fuel Facility | `fuel_facility.input.view|write` (Input Project — Koordinator Fuel Facility, Project Leader, Akun Unit) |
@@ -731,8 +731,7 @@ Aturan:
     - Halaman Broadcast menampilkan status Data cuaca (belum diatur, aktif, bermasalah beserta sebabnya) dan
       unit yang belum punya titik koordinat.
   - **Infografis** (2026-12-28): pada jam data **06, 11, 14, 18, dan 19** (dapat diubah di jadwal), pesan teks
-    diikuti satu gambar per unit: total beban, cadangan daya, HOP, jumlah mesin operasi, beban tiap mesin
-    terhadap DMP beserta status, daya terpasang/DMN/DMN-SLO/DMP, kVAR, cos φ, keterangan, dan cuaca. Teks tetap dikirim setiap jam.
+    diikuti satu gambar per unit: data tiap mesin, HOP, sisa pelumas, mesin PO/MO/FO, dan cuaca. Teks tetap dikirim setiap jam.
     - Hanya untuk jadwal per jam, satu pesan per unit, dengan template berisi `[[blok:data_engine]]`.
       **Kirim sekarang** selalu menyertakan gambar bila jadwalnya memakai gambar, pada jam berapa pun.
     - Gambar **digambar sendiri oleh server** (PHP GD), bukan oleh AI, dari data yang sama dengan teks; yang tidak
@@ -742,9 +741,20 @@ Aturan:
     - Nomor pengirim (juga nomor cadangan) perlu paket Fonnte **Super, Advanced, atau Ultra**. Setiap gambar
       dihitung satu pesan.
     - Dialog Jadwal menampilkan contoh gambar memakai data jam terakhir.
-    - Tampilan korporat (2026-12-28): kop putih berlogo PLN Nusantara Power (`public/logo/sidebar-logo.png`), garis
-      biru-kuning-merah, pita biru tua berisi unit, jam, dan empat angka utama, lalu tabel mesin bergaris tipis dan
-      cuaca. Warna dan motif petirnya sama dengan sampul laporan (§9.1).
+    - Tata letak sesuai formulir contoh pengguna, bergaya korporat (2026-12-29): kop biru tua dengan tiga kotak (logo
+      PLN Nusantara Power, judul dan unit, tanggal dan pukul) dan garis biru-kuning-merah; pita **Data Engine** di atas
+      tabel satu kolom per mesin + Total (Daya Terpasang, Beban, kVAR, Cos φ, Keterangan = status mesin, berwarna);
+      **HOP BBM** di samping **Safety Stock Pelumas**; **Mesin PO, MO, FO** dengan keterangannya; **Data Cuaca** (suhu,
+      kelembapan, kecepatan dan arah angin). Cadangan daya, DMN, DMN/SLO, dan DMP ada di pesan teks, tidak di gambar.
+      - Lebih dari 4 mesin: tabel dibagi beberapa bagian di bawahnya, Total di bagian terakhir.
+      - **HOP per jenis BBM**: stok tangki jenis itu ÷ rata-rata pemakaian flowmeter. Flowmeter dicatat per mesin, bukan
+        per jenis, maka dihitung untuk jenis yang bukan MFO (aturan Stand Flow Meter); bila jenis selain MFO lebih dari
+        satu, atau untuk MFO, tertulis "-". Unit dengan beberapa jenis punya baris *Semua BBM* = HOP pada teks.
+      - **Safety Stock Pelumas** = sisa menurut Opname Pelumas (stand akhir terakhir dalam 7 hari), dalam satuan master
+        (drum tidak diubah ke liter; "Stok (Liter)" hanya bila semuanya liter). Stand yang hanya pernah naik adalah
+        penghitung, bukan stok, sehingga tidak ditampilkan. Jenis yang belum diisi dihitung dalam satu baris.
+    - Gaya pesan (2026-12-29): judul, nama unit, nama mesin, status, dan total ditulis tebal; teks di bawah gambar
+      tersusun per baris. Isi dan urutan teks tiap jam tidak berubah.
 
   Pengiriman (2026-12-26):
   - Pesan terjadwal dikirim oleh cron `schedule:run` setiap menit. Halaman menampilkan kapan
@@ -1120,8 +1130,21 @@ Aturan menu:
   **dikeluarkan dari menu** (2026-10-07); route & data tetap ada karena dibaca
   sheet lain dan laporan.
 - Simpan memerlukan `operasi.pengusahaan.write` (TL & Staf), atau
-  `operasi.pengusahaan.input` (Project Leader) bila unitnya mengizinkan.
+  `operasi.pengusahaan.input` (Project Leader) bila unitnya mengizinkan, atau
+  `operasi.pengusahaan.input_all` (Koordinator Operasi, sejak 2026-12-29: semua
+  input termasuk FJK Mesin, tidak bergantung pada setelan unit untuk operator).
   Berita Acara & Laporan Pengusahaan hanya TL & Staf.
+
+**Salin & tempel Excel** (desktop, semua halaman input dan formulir bertabel di setiap modul; diperbarui 2026-12-29):
+- **Ctrl+V langsung mengisi tabel.** Tanpa memilih sel, blok masuk ke tabel halaman itu; dengan sel terpilih, blok mulai
+  di sel itu. Kolom TGL/No, judul kolom, dan JUMLAH boleh ikut disalin: baris disejajarkan menurut labelnya. Bila halaman
+  punya beberapa tabel, klik dulu sel tujuannya.
+- Angka dibaca seperti yang tampak di Excel (`8.713` = 8713, `30.207,64` = 30207,64, `-` = kosong). Tanggal, jam,
+  dropdown, dan kotak centang ikut terisi. Kolom dengan batas desimal membulatkan.
+- Pesan setelah menempel menyebut jumlah sel yang terisi, yang dilewati, dibulatkan, atau tidak muat, dan punya tombol
+  **Batalkan**. Data baru tersimpan setelah Simpan.
+- Blok yang disalin dari aplikasi masuk ke Excel sebagai angka asli, bukan teks.
+- Desimal yang disembunyikan format Excel tidak ikut tersalin; tampilkan dulu di Excel bila diperlukan.
 
 **Berita Acara BBM/Pelumas** — format persis dokumen asli: kop UIP & UPK Kendari +
 SMT, No. Dokumen SMT-FM-EPI-01.04, nomor surat tetap per template (default global
@@ -1456,6 +1479,9 @@ Detail penting:
   Security · Laporan Kondisi CCTV · Laporan Mutasi Buku Tamu.
 - **Formulir (3):** Metode Pengujian Peralatan · Evaluasi Hasil Pengujian
   Peralatan · Inspeksi Tempat Kerja dan Fasilitas.
+- Diisi TL & Staf K3 (`k3.pengusahaan.write`); **Koordinator K3** mengisi ke-19
+  input-nya (`k3.pengusahaan.input`, sejak 2026-12-29), bukan Formulir & Laporan.
+  Lembarnya tetap satu per UL, dipakai bersama oleh semua pengisinya.
 - Hari & Jam Kerja Karyawan mengikuti form resmi FMZ-08.4.4.10.
 - Time Frame (halaman, PDF, dan laporan): sel **rencana biru muda**, **realisasi hijau muda**, centang hitam; tidak ada sel gelap (2026-12-28).
 - Isian yang tampil otomatis di halaman input (mis. "Baik", "Normal") baru menjadi hasil pemeriksaan setelah
@@ -2962,6 +2988,10 @@ Aturan data:
 | 2026-12-29 | **Peringatan akhir bulan untuk mengajukan laporan** (§7.3, §9.3). Pada tanggal terakhir bulan, Koordinator (Laporan Project) dan Staf (laporan non project) melihat panel berisi laporan yang belum diajukan beserta tautannya, di desktop dan HP, ditambah notifikasi sekali sehari. Berlanjut sampai tanggal 5 bulan berikutnya bila belum diajukan, dan hilang begitu diajukan. Tanpa migrasi. |
 | 2026-12-29 | **Pengaturan Notifikasi** (§6, §7.3, §7.5). Halaman baru di Administrasi untuk menyalakan, mematikan, dan mengatur waktu sebelas pengingat otomatis beserta jam pengingat harian, yang sebelumnya tertulis di kode. Panel di aplikasi, lonceng, dan notifikasi HP memakai nilai yang sama. Nilai bawaannya sama dengan perilaku lama, jadi tidak ada yang berubah sebelum diatur. Migrasi `2026_12_29_110000_create_reminder_settings_table`. |
 | 2026-12-29 | **Notifikasi yang bisa diatur sepenuhnya** (§7.3, §7.5). Pengaturan Notifikasi kini juga mengatur narasi, penerima, tembusan, dan saluran setiap notifikasi, termasuk kejadian & persetujuan yang sebelumnya tidak ada di sana. Tab baru *Buatan sendiri* untuk menulis notifikasi ke siapa pun: kirim langsung atau terjadwal, lewat lonceng, HP, dan panel. Bawaannya sama dengan perilaku lama. Migrasi `2026_12_29_120000_add_flexible_notifications`. |
+| 2026-12-29 | **Perbaikan Jadwal Kegiatan Pemeliharaan** yang error di server (`Class "App\Models\HarInspeksiP0p5" not found`): nama kelas ditulis dengan huruf yang berbeda dari nama berkasnya, yang diterima Windows tetapi tidak oleh Linux. Dijaga tes `ClassNameCaseTest`. |
+| 2026-12-29 | **Koordinator Operasi, Pemeliharaan & K3 ikut mengisi input Akses 2 (Pengusahaan) divisinya** (user: "berikan saja juga akses input pengusahaan") (§5.1, §5.2, §8.3, §8.7). Izin baru `operasi.pengusahaan.input_all` dan `k3.pengusahaan.input`, diberikan lewat migrasi `2026_12_29_130000`; Koordinator Pemeliharaan sudah memegang input-nya sejak 2026-12-08. Berita Acara, Formulir K3, dan Laporan per bidang (alur Staf → TL → Manager UL) tidak ikut dibuka. Di sidebar dan HP, menu lama koordinator bernama "Input Project", yang baru "Input Operasi" / "Input K3 & Keamanan". |
+| 2026-12-29 | **Salin & tempel Excel ↔ aplikasi diperbaiki di semua halaman input** (user: "hasil paste ke aplikasi masih berantakan dan tidak sama persis dengan excel … harusnya saat saya control v … langsung datanya masuk") (§8.3). Penyebab: angka Excel seperti `8.713` dan `30.207,64` ditolak diam-diam oleh kolom yang hanya menerima dua desimal, sehingga hanya bilangan kecil yang masuk; menempel dari label TGL/judul kolom bergeser; tanpa sel terpilih tidak terjadi apa-apa; dan angka dari aplikasi menjadi teks atau 1000× lebih besar di Excel. Sekarang angka dibaca menurut format Excel-nya, blok selalu sejajar (kolom TGL, judul, dan JUMLAH boleh ikut disalin), Ctrl+V langsung mengisi tabel tanpa memilih sel, dropdown, kotak centang, tanggal, dan jam ikut terisi, dan pesan setelah menempel menyebut sel yang dilewati, dibulatkan, atau tidak muat serta punya tombol **Batalkan**. Berlaku di semua halaman input dan formulir (desktop): Operasi, Pemeliharaan, K3 & Keamanan, PdM, Logistik, Fuel Facility, UP Kendari, Project Leader, Operator. Salin ke Excel membawa angka asli. Diuji per halaman di server uji (sqlite) dan hasil salin dibuka di Excel. Batas: desimal yang disembunyikan format Excel tidak ikut tersalin. Tidak ada perubahan backend. | Selesai |
+| 2026-12-29 | **Gambar Broadcast WhatsApp memakai tata letak contoh pengguna, bergaya korporat** (§7.5). User: "untuk layout gambarnya buat seperti ini", lalu "buat style corporate, jangan terlalu polos style pesan whatsapp nya". `EngineCardImage` digambar ulang: kop biru tua (logo, judul + unit, tanggal/pukul), tabel Data Engine per mesin + Total, HOP BBM per jenis, Safety Stock Pelumas, Mesin PO/MO/FO, Data Cuaca. "PO/MO/FO" pada contoh dibaca sebagai status mesin (Planned, Maintenance, Forced Outage), bukan jenis mesin, sehingga kolom tabel utama = nama mesin unit. Data baru dari opname yang sudah ada: `OpnameSheet::hariOperasiPerJenis()` dan `sisaPelumas()`, disimpan di `broadcast_logs.card` (`fuels`, `lubricants`, `total_kvar`); kartu lama tetap dapat digambar. Pesan teks: judul, unit, mesin, status, dan total ditebalkan (`DataEngineBlock`, `CuacaBlock`); teks di bawah gambar disusun per baris. Migrasi `2026_12_29_141546` menebalkan baris judul template yang belum diubah pengguna. |
 
 ## 17. Standar Teknis
 

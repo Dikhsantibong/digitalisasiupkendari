@@ -50,3 +50,6 @@ User (2026-12-28): only the units the application was introduced to are open; th
 - Lists of accounts and every message to accounts take `User::withOpenAccess()` (`isLockedOut()` for one account; `EnsureUserIsActive` signs it out).
 - Only the menus Unit Pembangkit and Unit Layanan use `manageableBy()`, where the Super Admin also finds the closed ones.
 - A new unit list needs a line in `tests/Feature/Admin/UnitAccessTest.php`.
+
+## Class names in the exact letter case of their file
+The PCs run Windows, the server Linux: `HarInspeksiP0p5` loads here and is "Class not found" there (Jadwal Kegiatan Pemeliharaan, 2026-12-29). `tests/Unit/ClassNameCaseTest.php` checks every `App\…` name (under a second): run it after adding or renaming a class.

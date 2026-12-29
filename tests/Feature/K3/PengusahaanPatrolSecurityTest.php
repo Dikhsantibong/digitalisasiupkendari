@@ -148,7 +148,7 @@ class PengusahaanPatrolSecurityTest extends TestCase
         $unit = Unit::factory()->create(['is_active' => true]);
 
         $unauthorizedRoles = [
-            RoleName::KoordinatorK3,
+            RoleName::KoordinatorOperasi,
             RoleName::StafOperasi,
             RoleName::StafPemeliharaan,
             RoleName::Operator,

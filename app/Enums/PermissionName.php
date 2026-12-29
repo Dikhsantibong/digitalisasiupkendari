@@ -77,6 +77,9 @@ enum PermissionName: string
     // The operators (every unit, containerized or not) fill the Pengusahaan
     // Operasi daily inputs too — not the Berita Acara nor the Laporan Pengusahaan.
     case OperasiPengusahaanInput = 'operasi.pengusahaan.input';
+    // The Koordinator Operasi fills every Operasi input of its unit (user,
+    // 2026-12-29), without the per-unit switch of the operators.
+    case OperasiPengusahaanInputAll = 'operasi.pengusahaan.input_all';
 
     // Operasi input pages opened to shift operators, one per page (see operasiLapangan()).
     case OperasiLapanganDailyReport = 'operasi.lapangan.daily_report';
@@ -157,6 +160,9 @@ enum PermissionName: string
 
     case K3PengusahaanView = 'k3.pengusahaan.view';
     case K3PengusahaanWrite = 'k3.pengusahaan.write';
+    // The Koordinator K3 fills the K3 inputs (user, 2026-12-29) — not the
+    // Formulir nor the Laporan of Akses 2.
+    case K3PengusahaanInput = 'k3.pengusahaan.input';
 
     case LogistikInputView = 'logistik.input.view';
     case LogistikInputWrite = 'logistik.input.write';
@@ -295,7 +301,8 @@ enum PermissionName: string
 
             self::OperasiPengusahaanView,
             self::OperasiPengusahaanWrite,
-            self::OperasiPengusahaanInput => PermissionGroup::OperasiPengusahaan,
+            self::OperasiPengusahaanInput,
+            self::OperasiPengusahaanInputAll => PermissionGroup::OperasiPengusahaan,
 
             self::OperasiLapanganDailyReport,
             self::OperasiLapanganStarStop,
@@ -370,7 +377,8 @@ enum PermissionName: string
             self::K3MasterManage => PermissionGroup::K3,
 
             self::K3PengusahaanView,
-            self::K3PengusahaanWrite => PermissionGroup::K3Pengusahaan,
+            self::K3PengusahaanWrite,
+            self::K3PengusahaanInput => PermissionGroup::K3Pengusahaan,
 
             self::LogistikInputView,
             self::LogistikInputWrite,
@@ -498,6 +506,7 @@ enum PermissionName: string
             self::OperasiPengusahaanView => 'Membuka menu & Laporan Operasi',
             self::OperasiPengusahaanWrite => 'Mengisi & menyimpan Laporan Operasi',
             self::OperasiPengusahaanInput => 'Mengisi input Operasi (operator; tanpa Berita Acara & Laporan Operasi)',
+            self::OperasiPengusahaanInputAll => 'Mengisi semua input Operasi (koordinator; tanpa Berita Acara & Laporan Operasi)',
             self::OperasiLapanganDailyReport => 'Input lapangan: Input Harian',
             self::OperasiLapanganStarStop => 'Input lapangan: Star-Stop Mesin',
             self::OperasiLapanganFeeder => 'Input lapangan: Feeder',
@@ -568,6 +577,7 @@ enum PermissionName: string
             self::K3MasterManage => 'Mengelola master data K3 & keamanan',
             self::K3PengusahaanView => 'Membuka menu & Laporan K3 & keamanan',
             self::K3PengusahaanWrite => 'Mengisi & menyimpan Laporan K3 & keamanan',
+            self::K3PengusahaanInput => 'Mengisi input K3 & keamanan (koordinator; tanpa Formulir & Laporan K3 & keamanan)',
 
             self::LogistikInputView => 'Melihat input logistik & gudang',
             self::LogistikInputWrite => 'Mengisi input logistik & gudang (patrol check, inventaris, stok, permit to work)',

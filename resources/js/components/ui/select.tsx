@@ -2,12 +2,54 @@ import * as SelectPrimitive from "@radix-ui/react-select"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 
+import { offerChoice } from "@/lib/sheet-choice"
+import type { SheetChoice } from "@/lib/sheet-choice"
 import { cn } from "@/lib/utils"
+
+type SelectProps = React.ComponentProps<typeof SelectPrimitive.Root>
+
+/** The props of the Select around a trigger, for a block pasted from Excel. */
+const SelectPropsContext =
+  React.createContext<React.RefObject<SelectProps> | null>(null)
+
+/** The items written in a Select, read only when something is pasted. */
+function itemsIn(children: React.ReactNode): SheetChoice["options"] {
+  return React.Children.toArray(children).flatMap((child) => {
+    if (!React.isValidElement<{ value?: string; children?: React.ReactNode }>(child)) {
+      return []
+    }
+
+    return child.type === SelectItem
+      ? [{ value: child.props.value ?? "", text: textIn(child.props.children) }]
+      : itemsIn(child.props.children)
+  })
+}
+
+function textIn(children: React.ReactNode): string {
+  return React.Children.toArray(children)
+    .map((child) =>
+      React.isValidElement<{ children?: React.ReactNode }>(child)
+        ? textIn(child.props.children)
+        : String(child)
+    )
+    .join("")
+    .trim()
+}
 
 function Select({
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />
+}: SelectProps) {
+  const latest = React.useRef(props)
+
+  React.useLayoutEffect(() => {
+    latest.current = props
+  })
+
+  return (
+    <SelectPropsContext value={latest}>
+      <SelectPrimitive.Root data-slot="select" {...props} />
+    </SelectPropsContext>
+  )
 }
 
 function SelectGroup({
@@ -30,8 +72,24 @@ function SelectTrigger({
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: "sm" | "default"
 }) {
+  const select = React.useContext(SelectPropsContext)
+  const offer = React.useCallback(
+    (trigger: HTMLButtonElement | null) => {
+      if (trigger && select) {
+        offerChoice(trigger, () => ({
+          value: select.current.value ?? "",
+          disabled: select.current.disabled ?? false,
+          options: itemsIn(select.current.children),
+          choose: (value) => select.current.onValueChange?.(value),
+        }))
+      }
+    },
+    [select]
+  )
+
   return (
     <SelectPrimitive.Trigger
+      ref={offer}
       data-slot="select-trigger"
       data-size={size}
       className={cn(

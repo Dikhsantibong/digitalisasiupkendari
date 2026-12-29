@@ -122,14 +122,14 @@ class BroadcastPerJamTest extends TestCase
 
         $this->assertSame(<<<'TEXT'
             Assalamu Alaikum Wr.Wb
-            Laporan Data Engine PLN Nusantara Power
+            *Laporan Data Engine PLN Nusantara Power*
             Unit Pembangkitan Kendari, 25 Desember 2026
             Pukul : 14.00 Wita
 
 
-            PLTD Kolaka
+            *PLTD Kolaka*
             HOP: - hari
-            - DAIHATSU #2:
+            - *DAIHATSU #2*:
               Daya Terpasang: 0.520 MW
               DMN: 0.400 MW
               DMN/SLO: -
@@ -137,10 +137,10 @@ class BroadcastPerJamTest extends TestCase
               Beban: 300 kW
               kVAR: 120.5
               Cos φ: 0.95
-              Status: OPS
+              Status: *OPS*
               Keterangan: -
 
-            - DAIHATSU #10:
+            - *DAIHATSU #10*:
               Daya Terpasang: 1000 kW
               DMN: 850 kW
               DMN/SLO: 900 kW
@@ -148,15 +148,30 @@ class BroadcastPerJamTest extends TestCase
               Beban: - kW
               kVAR: -
               Cos φ: -
-              Status: RSH
+              Status: *RSH*
               Keterangan: Cadangan panas
 
-            Total Beban: 300,00 kW
-            Cadangan Daya: 900,00 kW
+            *Total Beban: 300,00 kW*
+            *Cadangan Daya: 900,00 kW*
 
 
             Barakallahu Fikhum dan Terima Kasih
             TEXT, $this->compose($this->kolaka, '2026-12-25', '14:00'));
+    }
+
+    /** User (2026-12-29): the message is not so plain; a title they changed on the page stays theirs. */
+    public function test_the_title_of_the_template_becomes_bold_unless_it_was_changed(): void
+    {
+        $template = BroadcastTemplate::query()->where('name', 'Laporan Data Engine per Jam')->sole();
+        $own = BroadcastTemplate::factory()->create(['body' => "Laporan Data Engine PLN Nusantara Power UL Kendari\n[[blok:data_engine]]"]);
+        $migration = require database_path('migrations/2026_12_29_141546_bold_title_of_data_engine_broadcast_templates.php');
+
+        $migration->down();
+        $this->assertStringContainsString("Wr.Wb\nLaporan Data Engine PLN Nusantara Power\nUnit", $template->fresh()->body);
+        $migration->up();
+        $migration->up();
+        $this->assertStringContainsString("Wr.Wb\n*Laporan Data Engine PLN Nusantara Power*\nUnit", $template->fresh()->body);
+        $this->assertSame($own->body, $own->fresh()->body);
     }
 
     public function test_midnight_is_the_end_of_the_day_it_closes(): void
@@ -188,7 +203,7 @@ class BroadcastPerJamTest extends TestCase
         $this->assertStringContainsString('Keterangan: Logsheet pukul 14.00 belum diisi', $text);
         $this->assertStringNotContainsString('kVAR: 5', $text);
         $this->assertStringContainsString("DMN: -\n  DMN/SLO: -\n  DMP: -", $text);
-        $this->assertStringContainsString("Total Beban: 0,00 kW\nCadangan Daya: - kW", $text);
+        $this->assertStringContainsString("*Total Beban: 0,00 kW*\n*Cadangan Daya: - kW*", $text);
     }
 
     public function test_hop_is_the_stock_over_the_average_use_of_the_week(): void
@@ -198,8 +213,8 @@ class BroadcastPerJamTest extends TestCase
         $opname('2026-12-23', ['fisik' => ['t1' => ['liter' => 50000]], 'administrasi' => ['m1' => ['awal' => 100, 'akhir' => 2100]]]);
         $opname('2026-12-24', ['fisik' => ['t1' => ['liter' => 20000]], 'administrasi' => ['t2' => ['liter' => 1000], 'm1' => ['awal' => 2100, 'akhir' => 6100]]]);
 
-        $this->assertStringContainsString("PLTD Kolaka\nHOP: 7 hari", $this->compose($this->kolaka, '2026-12-25', '14:00'));
-        $this->assertStringContainsString("PLTD Wua-Wua\nHOP: - hari", $this->compose($this->wuaWua, '2026-12-25', '14:00'));
+        $this->assertStringContainsString("*PLTD Kolaka*\nHOP: 7 hari", $this->compose($this->kolaka, '2026-12-25', '14:00'));
+        $this->assertStringContainsString("*PLTD Wua-Wua*\nHOP: - hari", $this->compose($this->wuaWua, '2026-12-25', '14:00'));
     }
 
     public function test_a_schedule_per_jam_sends_one_message_per_unit_every_hour(): void

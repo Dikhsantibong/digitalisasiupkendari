@@ -42,6 +42,12 @@ export const MOBILE_MENU_GROUPS = [
         home: 'Operasi · Rekap',
     },
     { key: 'op-jadwal', label: 'Jadwal Operasi', home: 'Jadwal' },
+    // Koordinator (user, 2026-12-29): its project inputs apart from the other Input of the divisi, as on the desktop.
+    {
+        key: 'op-project-input',
+        label: 'Input Project Operasi',
+        home: 'Input Project',
+    },
     { key: 'op-input', label: 'Input Operasi' },
     { key: 'op-bbm', label: 'Bahan Bakar Operasi', home: 'Bahan Bakar' },
     { key: 'op-pelumas', label: 'Pelumas Operasi', home: 'Pelumas' },
@@ -55,6 +61,11 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'har-laporan', label: 'Laporan Pemeliharaan' },
     { key: 'laporan-project', label: 'Laporan Project' },
     { key: 'k3p-jadwal', label: 'Jadwal K3 & Lingkungan', home: 'Jadwal' },
+    {
+        key: 'k3p-project-input',
+        label: 'Input Project K3 & Keamanan',
+        home: 'Input Project',
+    },
     { key: 'k3p-input', label: 'Input K3 & Keamanan' },
     { key: 'k3p-formulir', label: 'Formulir K3 & Keamanan' },
     { key: 'k3p-laporan', label: 'Monitoring & Laporan K3' },

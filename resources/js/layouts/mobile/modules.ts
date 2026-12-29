@@ -112,6 +112,22 @@ const OPERATOR_OPERASI_MENUS: MobileMenu[] = (() => {
     ];
 })();
 
+/** The same menus under another section of the phone home; the sections not named keep theirs. */
+const regroup = (
+    menus: MobileMenu[],
+    groups: Partial<Record<MobileMenu['group'], MobileMenu['group']>>,
+): MobileMenu[] =>
+    menus.map((menu) => ({ ...menu, group: groups[menu.group] ?? menu.group }));
+
+/** The inputs of Akses 2 the Koordinator fills too (user, 2026-12-29): not the Berita Acara, Formulir & Laporan. */
+const KOORDINATOR_OPERASI_MENUS = OPERASI_PENGUSAHAAN_MENUS.filter(
+    (menu) => PENGUSAHAAN_GROUP[menu.group] !== undefined,
+);
+const KOORDINATOR_K3_MENUS = regroup(
+    K3_PENGUSAHAAN_MENUS.filter((menu) => menu.group === 'k3-input'),
+    { 'k3-input': 'k3p-input' },
+);
+
 export const MOBILE_MODULES: MobileModule[] = [
     {
         // Super Admin (user, 2026-12-11): a phone layout to review the inputs of every user
@@ -192,7 +208,10 @@ export const MOBILE_MODULES: MobileModule[] = [
             ...NON_SHIFT_ATTENDANCE_MENUS,
             ...OPERATOR_LOGSHEET_MENUS,
             ...MONITORING_OPERASI_MENUS,
-            ...OPERASI_PROJECT_MENUS,
+            ...regroup(OPERASI_PROJECT_MENUS, {
+                'op-input': 'op-project-input',
+            }),
+            ...KOORDINATOR_OPERASI_MENUS,
         ],
     },
     {
@@ -286,7 +305,8 @@ export const MOBILE_MODULES: MobileModule[] = [
         menus: [
             ...NON_SHIFT_ATTENDANCE_MENUS,
             ...MONITORING_K3_MENUS,
-            ...K3_PROJECT_MENUS,
+            ...regroup(K3_PROJECT_MENUS, { 'k3p-input': 'k3p-project-input' }),
+            ...KOORDINATOR_K3_MENUS,
         ],
     },
     {

@@ -12,7 +12,8 @@ use Tests\TestCase;
 /**
  * The daily Operasi inputs and the Berita Acara are Akses 2 — Pengusahaan
  * Operasi: pages under pengusahaan/operasi, routes operasi.pengusahaan.*,
- * filled by the TL & Staf Operasi (Manager UL reads), not by the Koordinator.
+ * filled by the TL & Staf Operasi (Manager UL reads); the Koordinator Operasi
+ * fills the inputs, not the Berita Acara.
  */
 class PengusahaanOperasiAccessTest extends TestCase
 {
@@ -56,24 +57,18 @@ class PengusahaanOperasiAccessTest extends TestCase
         }
     }
 
-    public function test_the_koordinator_operasi_no_longer_opens_them(): void
+    public function test_the_koordinator_operasi_fills_them_without_the_berita_acara(): void
     {
-        $user = $this->userWithRole(RoleName::KoordinatorOperasi, Unit::factory()->create(['is_active' => true]));
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
 
-        foreach (array_keys(self::PAGES) as $route) {
-            if ($route === 'operasi.pengusahaan.resource-pembangkit.index') {
-                continue;
-            }
-
-            $this->actingAs($user)->get(route($route))->assertForbidden();
+        // Closed to the Koordinator from 2026-10-01, open again since 2026-12-29 (user).
+        foreach (self::PAGES as $route => $component) {
+            $this->actingAs($user)
+                ->get(route($route, ['unit_id' => $unit->id]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page->component($component)->where('can_write', true));
         }
-
-        // Resource Pembangkit feeds the Laporan Operasi the Koordinator prepares: readable, not writable.
-        $this->actingAs($user)
-            ->get(route('operasi.pengusahaan.resource-pembangkit.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('can_write', false));
-        $this->actingAs($user)->post(route('operasi.pengusahaan.resource-pembangkit.store'), [])->assertForbidden();
 
         $this->actingAs($user)->get(route('operasi.pengusahaan.berita-acara.index'))->assertForbidden();
     }

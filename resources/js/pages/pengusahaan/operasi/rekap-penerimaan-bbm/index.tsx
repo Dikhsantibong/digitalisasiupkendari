@@ -321,6 +321,10 @@ export default function RekapPenerimaanBbmIndex({
                 onChange={(e) => update(row.key, field, e.target.value)}
                 disabled={!can_write}
                 maxLength={120}
+                // The figure stays as typed (8.713, 30.207,64), see `liters`; Excel still gets a number.
+                data-sheet-number={
+                    NUMBER_FIELDS.includes(field) ? 'text' : undefined
+                }
                 aria-label={`${LABELS[field]} ${row.key}`}
                 className={cn(
                     'h-8 w-full bg-transparent px-2 text-[13px] outline-none focus:bg-primary/5 disabled:cursor-default',

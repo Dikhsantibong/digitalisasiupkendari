@@ -797,7 +797,7 @@ export function MaterialPeralatanPage({
                     )}
                 </TableCell>
                 {can_manage && (
-                    <TableCell className={xlTd}>
+                    <TableCell className={xlTd} data-paste-skip>
                         <PdmCellSelect
                             value={GROUP_LABEL[category]}
                             onChange={(label) => {

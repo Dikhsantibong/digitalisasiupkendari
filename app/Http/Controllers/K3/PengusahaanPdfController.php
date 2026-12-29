@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
@@ -22,14 +23,16 @@ use Illuminate\Support\Str;
  */
 class PengusahaanPdfController extends Controller
 {
-    use EmbedsReportLogo, RendersReportPdf, ResolvesPengusahaanUl;
+    use AuthorizesFieldInput, EmbedsReportLogo, RendersReportPdf, ResolvesPengusahaanUl;
 
     public function __construct(private readonly K3PengusahaanReport $report) {}
 
     public function show(Request $request, string $page): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
+        // The Koordinator K3 fills (and prints) the inputs, not the formulir.
+        $inputPermission = in_array($page, K3PengusahaanReport::FORMULIR, true) ? null : PermissionName::K3PengusahaanInput;
+        abort_unless($this->allowsFieldInput($user, PermissionName::K3PengusahaanView, $inputPermission), 403);
 
         [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
         $now = Carbon::now();

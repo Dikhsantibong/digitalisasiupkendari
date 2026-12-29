@@ -18,13 +18,15 @@ trait AuthorizesFieldInput
     {
         return $user->hasPermissionTo($modulePermission)
             || ($pagePermission !== null && $user->hasPermissionTo($pagePermission))
-            || ($this->isPengusahaanOperasi($modulePermission) && $user->hasPermissionTo(PermissionName::OperasiPengusahaanInput));
+            || ($this->isPengusahaanOperasi($modulePermission)
+                && ($user->hasPermissionTo(PermissionName::OperasiPengusahaanInput) || $user->hasPermissionTo(PermissionName::OperasiPengusahaanInputAll)));
     }
 
     /**
      * The Operasi input pages (gated here with the TL/Staf
      * permission) are also filled by the operators, who hold
-     * operasi.pengusahaan.input. The Berita Acara and the Laporan Pengusahaan
+     * operasi.pengusahaan.input, and by the Koordinator Operasi, who holds
+     * operasi.pengusahaan.input_all. The Berita Acara and the Laporan Pengusahaan
      * check the TL/Staf permission directly, so they stay with TL & Staf.
      */
     private function isPengusahaanOperasi(PermissionName $permission): bool

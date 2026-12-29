@@ -84,6 +84,9 @@ class K3PengusahaanReport
         'evaluasi-pengujian',
     ];
 
+    /** The sheets of the Formulir menu; the others are the Input menu (lib/pengusahaan-menus.ts). */
+    public const FORMULIR = ['inspeksi-tempat-kerja', 'metode-pengujian', 'evaluasi-pengujian'];
+
     private int $days = 31;
 
     /** @var list<int> */

@@ -212,7 +212,9 @@ abstract class TugController extends Controller
 
     protected function canWrite(User $user): bool
     {
-        return $this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite);
+        // A Berita Acara: not part of the koordinator's inputs (operasi.pengusahaan.input_all).
+        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite)
+            || $user->hasPermissionTo(PermissionName::OperasiPengusahaanInput);
     }
 
     /**
