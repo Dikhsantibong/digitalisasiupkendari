@@ -9,6 +9,7 @@ use App\Models\Machine;
 use App\Models\OperasiPerformanceTestMesin;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -261,11 +262,6 @@ class JadwalPerformanceTestController extends Controller
             $machineList = $machines->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->all();
         }
 
-        $logoLeftPath = public_path('logo/sidebar-logo.png');
-        $logoRightPath = public_path('logo/mkp.jpg');
-        $logoLeft = file_exists($logoLeftPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoLeftPath)) : null;
-        $logoRight = file_exists($logoRightPath) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoRightPath)) : null;
-
         return ['operasi.jadwal.performance-test-pdf', [
             'unit' => $unit,
             'year' => $resolvedYear,
@@ -275,8 +271,7 @@ class JadwalPerformanceTestController extends Controller
             'columnTotals' => $columnTotals,
             'grandTotal' => $grandTotal,
             'machines' => $machineList,
-            'logoLeft' => $logoLeft,
-            'logoRight' => $logoRight,
+            ...JadwalPdf::logos(),
         ]];
     }
 

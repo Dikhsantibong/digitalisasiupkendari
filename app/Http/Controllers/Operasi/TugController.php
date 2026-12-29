@@ -60,7 +60,8 @@ abstract class TugController extends Controller
             function () use ($induk, $request, $month, $year): array {
                 $machines = $this->machines($induk);
                 $machine = $machines->firstWhere('id', (int) $request->integer('machine_id')) ?? $machines->first();
-                $documents = $machines->mapWithKeys(fn (Machine $m): array => [$m->id => $this->document()->build($induk, $m, $month, $year)]);
+                $built = $this->document()->buildMany($induk, $machines, $month, $year);
+                $documents = $machines->values()->mapWithKeys(fn (Machine $m, int $index): array => [$m->id => $built[$index]]);
 
                 return ['machines' => $machines, 'machine' => $machine, 'documents' => $documents];
             },
@@ -152,7 +153,7 @@ abstract class TugController extends Controller
 
                 return [
                     'machines' => $machines,
-                    'documents' => $machines->map(fn (Machine $machine): array => $this->document()->build($induk, $machine, $month, $year))->all(),
+                    'documents' => $this->document()->buildMany($induk, $machines, $month, $year),
                 ];
             },
         );
@@ -160,7 +161,7 @@ abstract class TugController extends Controller
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
         if ($request->attributes->getBoolean('embedded_in_report')) {
             $machineList = $machines->values();
-            $documents = $machineList->map(fn (Machine $machine, int $index): array => $this->document()->forReport($documents[$index], $machine))->all();
+            $documents = $this->document()->forReportMany($documents, $machineList);
             if ($request->boolean('all')) {
                 $shared = UlReportScope::run($induk, fn (): array => $this->document()->sharedDocuments($induk, $month, $year));
                 if ($shared !== []) {

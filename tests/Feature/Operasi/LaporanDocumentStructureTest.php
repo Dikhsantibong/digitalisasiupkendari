@@ -41,6 +41,9 @@ use App\Models\WorkScheduleEntry;
 use App\Services\Operasi\OperasiReportTables;
 use App\Services\Reports\Chart3d;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ScopedHtmlFragment;
+use App\Support\PdfPhoto;
+use App\Support\PrintLogo;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -837,5 +840,74 @@ class LaporanDocumentStructureTest extends TestCase
         // 1 Aug 2026 is a Saturday, 2 Aug a Sunday: highlighted like the page.
         $this->assertMatchesRegularExpression('/op-js-weekend[^>]*>Sab</', $section);
         $this->assertMatchesRegularExpression('/op-js-weekend[^>]*>Min</', $section);
+    }
+
+    public function test_static_styles_cover_every_scope_and_saved_pdf_renders_without_rebuilding_body(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $tables = app(OperasiReportTables::class);
+        $staticCss = $tables->staticStyles();
+        $built = $tables->build($unit, 8, 2026);
+
+        $scopes = array_values(array_unique(array_column($built['tables'], 'scope')));
+        $this->assertNotEmpty($scopes);
+        foreach ($scopes as $scope) {
+            $this->assertStringContainsString('.'.$scope.' ', $staticCss, $scope);
+        }
+
+        // Save a document matching the current version so pdf() takes the saved-HTML fast path.
+        $savedHtml = $this->content($unit, $engine);
+        OperasiReportDocument::query()->create([
+            'unit_id' => $unit->id,
+            'report_code' => self::REPORT,
+            'engine_id' => $engine->id,
+            'month' => 8,
+            'year' => 2026,
+            'format' => 'html',
+            'content_version' => LaporanDocumentController::BODY_VERSION,
+            'content_html' => $savedHtml,
+        ]);
+
+        // Mock build() to verify the saved HTML PDF path never rebuilds all 15 tables & 3D charts.
+        $mock = $this->mock(OperasiReportTables::class)->makePartial();
+        $mock->shouldNotReceive('build');
+
+        $response = $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $unit))
+            ->get(route('operasi.laporan.document.pdf', [
+                'report' => self::REPORT,
+                'unit_id' => $unit->id,
+                'engine_id' => $engine->id,
+                'month' => 8,
+                'year' => 2026,
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+    }
+
+    public function test_pdf_thumbnails_are_right_sized_and_un_inline_logos_reverts_print_logo(): void
+    {
+        Storage::fake('public');
+        $image = imagecreatetruecolor(1200, 900);
+        imagefilledrectangle($image, 0, 0, 1200, 900, imagecolorallocate($image, 20, 80, 160));
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+        Storage::disk('public')->put('test-evidence/sample.png', $png);
+
+        foreach ([280, 480] as $maxSide) {
+            $uri = PdfPhoto::dataUri('test-evidence/sample.png', maxSide: $maxSide);
+            $this->assertNotNull($uri);
+            $raw = base64_decode(substr($uri, strpos($uri, ',') + 1), true);
+            $size = getimagesizefromstring((string) $raw);
+            $this->assertIsArray($size);
+            $this->assertLessThanOrEqual($maxSide, max($size[0], $size[1]));
+        }
+
+        $logoUri = PrintLogo::dataUri('logo/sidebar-logo.png', 'image/png');
+        $this->assertNotNull($logoUri);
+        $fragment = app(ScopedHtmlFragment::class)->extract('<body><img src="'.$logoUri.'"></body>', 'test-scope');
+        $this->assertSame('<img src="/logo/sidebar-logo.png">', $fragment['body']);
     }
 }

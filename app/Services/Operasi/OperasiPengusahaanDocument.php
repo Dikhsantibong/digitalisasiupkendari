@@ -37,7 +37,7 @@ class OperasiPengusahaanDocument
      *
      * @return array{document: array{number: string, title: string}, report: array<string, mixed>, pengusahaan: list<array<string, mixed>>, chapters: list<array<string, mixed>>}
      */
-    public function build(Unit $unit, int $month, int $year, User $user): array
+    public function build(Unit $unit, int $month, int $year, User $user, bool $includeGridSections = true): array
     {
         $unit->loadMissing('serviceUnit');
 
@@ -61,7 +61,7 @@ class OperasiPengusahaanDocument
                 ],
                 'signatories' => $this->signatoriesPayload($unit, $month, $year),
             ],
-            'pengusahaan' => $this->report->sections($unit, $month, $year),
+            'pengusahaan' => $includeGridSections ? $this->report->sections($unit, $month, $year) : [],
             'chapters' => $this->book->chapters($unit, $month, $year, $user),
         ];
     }
@@ -173,7 +173,7 @@ class OperasiPengusahaanDocument
         $css = [];
         foreach ($data['chapters'] ?? [] as $chapter) {
             foreach ($chapter['parts'] as $part) {
-                $css[] = $part['css'];
+                $css[$part['scope']] = $part['css'];
             }
         }
 

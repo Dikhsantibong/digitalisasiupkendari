@@ -45,7 +45,7 @@ class LaporanPengusahaanController extends Controller
 
     public const REPORT_CODE = 'pengusahaan';
 
-    private const BODY_VERSION = 5;
+    private const BODY_VERSION = 6;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN OPERASI';
 
@@ -70,7 +70,7 @@ class LaporanPengusahaanController extends Controller
             'filters' => $this->ulFilters($unit, $ul, $month, $year),
             // The document body is built from every input of the month: loaded right after the page opens.
             ...$this->deferredDocument(fn (): array => UlReportScope::run($unit, function () use ($month, $record, $request, $unit, $year): array {
-                $data = $this->document->build($unit, $month, $year, $request->user());
+                $data = $this->document->build($unit, $month, $year, $request->user(), includeGridSections: $record?->content_grid === null);
 
                 return [
                     'document_number' => $data['document']['number'],
@@ -102,11 +102,10 @@ class LaporanPengusahaanController extends Controller
 
     private function renderPdf(Request $request, OrientationPdfMerger $merger, Unit $unit, int $month, int $year): Response
     {
-        $data = $this->document->build($unit, $month, $year, $request->user());
         $record = $this->currentRecord($unit->id, $month, $year);
-        $styles = $this->document->styles($data);
-
         $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        $data = $this->document->build($unit, $month, $year, $request->user(), includeGridSections: $isGrid);
+        $styles = $this->document->styles($data);
         $body = $isGrid
             ? $this->embedAssets($this->document->letterhead($data).$this->grids->gridToHtml($record->content_grid))
             // Every chapter prints in its own orientation; portrait and landscape pages are merged in order.

@@ -6,8 +6,7 @@
     where the page itself embeds it (a report body keeps "/logo/…").
 --}}
 @php
-    $kopLogoPath = public_path('logo/sidebar-logo.png');
-    $kopLogo ??= is_file($kopLogoPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($kopLogoPath)) : null;
+    $kopLogo ??= \App\Support\PrintLogo::dataUri('logo/sidebar-logo.png', 'image/png');
 @endphp
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 6px;">
     <tr>

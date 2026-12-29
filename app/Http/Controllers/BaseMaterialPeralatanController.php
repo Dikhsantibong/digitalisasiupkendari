@@ -9,6 +9,7 @@ use App\Models\OperasiMaterialPeralatan;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -463,11 +464,6 @@ abstract class BaseMaterialPeralatanController extends Controller
         ];
         $monthName = $monthNames[$month] ?? '';
 
-        $logoLeftPath = public_path('logo/sidebar-logo.png');
-        $logoRightPath = public_path('logo/mkp.jpg');
-        $logoLeft = file_exists($logoLeftPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoLeftPath)) : null;
-        $logoRight = file_exists($logoRightPath) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoRightPath)) : null;
-
         return ['operasi.input.material-peralatan-pdf', [
             'unit' => $unit,
             'month' => $month,
@@ -475,8 +471,7 @@ abstract class BaseMaterialPeralatanController extends Controller
             'monthName' => $monthName,
             'peralatan' => $peralatan,
             'material' => $material,
-            'logoLeft' => $logoLeft,
-            'logoRight' => $logoRight,
+            ...JadwalPdf::logos(),
         ]];
     }
 

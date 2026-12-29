@@ -196,16 +196,21 @@ class MesinHarianSheet
      */
     public function bebanPerJam(Unit $unit, int $month, int $year): array
     {
-        $machineIds = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->pluck('id')->all();
+        return OperasiBookMemo::remember(
+            'beban-per-jam:'.OperasiBookMemo::scopeKey($unit, $month, $year),
+            function () use ($unit, $month, $year): array {
+                $machineIds = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->pluck('id')->all();
 
-        $loads = [];
-        foreach ($this->loadReadings($unit, $month, $year, $machineIds) as $row) {
-            $day = (int) Carbon::parse($row->log_date)->day;
-            $jam = substr((string) $row->time_slot, 0, 5);
-            $loads[$day][$jam][$row->engine_id] = max((float) $row->value, $loads[$day][$jam][$row->engine_id] ?? 0.0);
-        }
+                $loads = [];
+                foreach ($this->loadReadings($unit, $month, $year, $machineIds) as $row) {
+                    $day = (int) Carbon::parse($row->log_date)->day;
+                    $jam = substr((string) $row->time_slot, 0, 5);
+                    $loads[$day][$jam][$row->engine_id] = max((float) $row->value, $loads[$day][$jam][$row->engine_id] ?? 0.0);
+                }
 
-        return $loads;
+                return $loads;
+            },
+        );
     }
 
     /**

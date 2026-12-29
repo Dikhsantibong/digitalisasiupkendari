@@ -312,7 +312,7 @@ class FlmMonitoringController extends Controller
         }
 
         return $embed
-            ? PdfPhoto::dataUri($path)
+            ? PdfPhoto::dataUri($path, maxSide: 280)
             : PublicMediaController::url($path);
     }
 

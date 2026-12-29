@@ -11,6 +11,7 @@ use App\Models\OperasiResourcePembangkit;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\UlReportScope;
+use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -232,11 +233,6 @@ class PengusahaanResourcePembangkitController extends Controller
         ];
         $monthName = $monthNames[$month] ?? '';
 
-        $logoLeftPath = public_path('logo/sidebar-logo.png');
-        $logoRightPath = public_path('logo/mkp.jpg');
-        $logoLeft = file_exists($logoLeftPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoLeftPath)) : null;
-        $logoRight = file_exists($logoRightPath) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoRightPath)) : null;
-
         return ['operasi.input.resource-pembangkit-pdf', [
             'unit' => $unit,
             'month' => $month,
@@ -246,8 +242,7 @@ class PengusahaanResourcePembangkitController extends Controller
             'totalPemakaian' => $totalPemakaian,
             'totalPengiriman' => $totalPengiriman,
             'latestStokAkhir' => $latestStokAkhir,
-            'logoLeft' => $logoLeft,
-            'logoRight' => $logoRight,
+            ...JadwalPdf::logos(),
         ]];
     }
 

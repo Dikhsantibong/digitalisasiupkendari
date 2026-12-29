@@ -503,6 +503,6 @@ class Program5s5rInputController extends Controller
 
     private function embed(string $path): string
     {
-        return PdfPhoto::dataUri($path) ?? '';
+        return PdfPhoto::dataUri($path, maxSide: 480) ?? '';
     }
 }

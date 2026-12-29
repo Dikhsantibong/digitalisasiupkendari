@@ -39,6 +39,7 @@ class RincianBbmSheet
     ) {}
 
     /**
+     * @param  array<string, float|null>|null  $carriedOpeningOverride  precomputed carried opening from the prior month (O(M) yearly carry-over)
      * @return array{
      *     fuels: list<array{key: string, name: string, code: string|null}>,
      *     machines: list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null}>,
@@ -51,68 +52,85 @@ class RincianBbmSheet
      *     },
      *     manual: array<string, array{pengembalian: array{tanggal: string|null, amount: float}, koreksi: array{keterangan: string|null, amount: float}, fisik: float|null, lain: array<int, array<string, float>>}>,
      *     record: OperasiRekap|null,
-     *     manager: string|null
+     *     manager: string|null,
+     *     persediaan_akhir: array<string, float>,
+     *     persediaan_record_exists: bool
      * }
      */
-    public function build(Unit $unit, int $month, int $year): array
+    public function build(Unit $unit, int $month, int $year, ?array $carriedOpeningOverride = null): array
     {
-        $jenis = PersediaanJenis::Bbm;
-        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $fuels = $this->persediaan->items($unit, $jenis);
-        $codes = array_column($fuels, 'key');
-        $persediaanRecord = $this->persediaan->record($unit, $jenis, $month, $year);
-        $opening = $this->persediaan->openingOf($persediaanRecord, $this->persediaan->carriedOpening($unit, $jenis, $month, $year, $fuels), $fuels);
-        $sheet = $this->persediaan->compute($jenis, $fuels, $opening, $this->persediaan->entries($unit, $jenis, $month, $year, $fuels, $persediaanRecord), $this->persediaan->pemakaian($unit, $jenis, $month, $year, $fuels), $daysInMonth);
-        $periods = $this->persediaan->periods($jenis, $daysInMonth);
-        $kirimFields = array_keys($this->persediaan->kirimColumns($jenis));
+        $memoKey = 'rincian-bbm:'.OperasiBookMemo::scopeKey($unit, $month, $year);
+        $compute = function () use ($unit, $month, $year, $carriedOpeningOverride): array {
+            $jenis = PersediaanJenis::Bbm;
+            $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+            $fuels = $this->persediaan->items($unit, $jenis);
+            $codes = array_column($fuels, 'key');
+            $persediaanRecord = $this->persediaan->record($unit, $jenis, $month, $year);
+            $carried = $carriedOpeningOverride ?? $this->persediaan->carriedOpening($unit, $jenis, $month, $year, $fuels);
+            $opening = $this->persediaan->openingOf($persediaanRecord, $carried, $fuels);
+            $sheet = $this->persediaan->compute($jenis, $fuels, $opening, $this->persediaan->entries($unit, $jenis, $month, $year, $fuels, $persediaanRecord), $this->persediaan->pemakaian($unit, $jenis, $month, $year, $fuels), $daysInMonth);
+            $periods = $this->persediaan->periods($jenis, $daysInMonth);
+            $kirimFields = array_keys($this->persediaan->kirimColumns($jenis));
 
-        $penerimaan = [];
-        $pengiriman = [];
-        foreach ($codes as $code) {
-            $penerimaan[$code] = array_map(fn (array $period, int $index): array => [
-                'label' => $period['label'],
-                'from' => $period['from'],
-                'to' => $period['to'],
-                'amount' => (float) $sheet[$code]['periods'][$index]['penerimaan'],
-            ], $periods, array_keys($periods));
-            $pengiriman[$code] = round(array_sum(array_map(fn (string $field): float => (float) $sheet[$code]['total'][$field], $kirimFields)), 2);
-        }
-
-        $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'merk', 'type', 'serial_number']);
-        $readings = $this->bbm->effectiveReadings($unit, $month, $year)['readings'];
-        $pemakaian = [];
-        foreach ($machines as $machine) {
+            $penerimaan = [];
+            $pengiriman = [];
             foreach ($codes as $code) {
-                $pemakaian[$machine->id][$code] = round(array_sum(array_map('floatval', $readings["{$code}_{$machine->id}"] ?? [])), 2);
+                $penerimaan[$code] = array_map(fn (array $period, int $index): array => [
+                    'label' => $period['label'],
+                    'from' => $period['from'],
+                    'to' => $period['to'],
+                    'amount' => (float) $sheet[$code]['periods'][$index]['penerimaan'],
+                ], $periods, array_keys($periods));
+                $pengiriman[$code] = round(array_sum(array_map(fn (string $field): float => (float) $sheet[$code]['total'][$field], $kirimFields)), 2);
             }
+
+            $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'merk', 'type', 'serial_number']);
+            $readings = $this->bbm->effectiveReadings($unit, $month, $year)['readings'];
+            $pemakaian = [];
+            foreach ($machines as $machine) {
+                foreach ($codes as $code) {
+                    $pemakaian[$machine->id][$code] = round(array_sum(array_map('floatval', $readings["{$code}_{$machine->id}"] ?? [])), 2);
+                }
+            }
+
+            $tanks = array_fill_keys($codes, []);
+            FuelTank::query()->with('bbmType')->where('unit_id', $unit->id)->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
+                ->each(function (FuelTank $tank) use (&$tanks): void {
+                    $code = $tank->bbmType?->code ?? strtoupper((string) $tank->fuel_type?->value);
+                    if (array_key_exists($code, $tanks)) {
+                        $tanks[$code][] = ['name' => $tank->name, 'capacity_liter' => $tank->capacity_liter === null ? null : (float) $tank->capacity_liter];
+                    }
+                });
+
+            $record = UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year));
+
+            return [
+                'fuels' => array_map(fn (array $fuel): array => ['key' => $fuel['key'], 'name' => $fuel['name'], 'code' => $fuel['code']], $fuels),
+                'machines' => $machines->map(fn (Machine $machine): array => [
+                    'id' => $machine->id,
+                    'name' => $machine->name,
+                    'merk' => Machine::resolveMerk($machine->merk, $machine->name),
+                    'type' => $machine->type,
+                    'serial_number' => $machine->serial_number,
+                ])->all(),
+                'tanks' => $tanks,
+                'auto' => ['awal' => $opening, 'penerimaan' => $penerimaan, 'pengiriman' => $pengiriman, 'pemakaian' => $pemakaian],
+                'manual' => $this->sanitize($record?->overrides ?? [], $codes, $machines->pluck('id')->all()),
+                'record' => $record,
+                'manager' => $unit->manager()?->name,
+                'persediaan_akhir' => array_map(fn (array $block): float => $block['total']['akhir'], $sheet),
+                'persediaan_record_exists' => $persediaanRecord !== null,
+            ];
+        };
+
+        if ($carriedOpeningOverride === null) {
+            return OperasiBookMemo::remember($memoKey, $compute);
         }
 
-        $tanks = array_fill_keys($codes, []);
-        FuelTank::query()->with('bbmType')->where('unit_id', $unit->id)->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
-            ->each(function (FuelTank $tank) use (&$tanks): void {
-                $code = $tank->bbmType?->code ?? strtoupper((string) $tank->fuel_type?->value);
-                if (array_key_exists($code, $tanks)) {
-                    $tanks[$code][] = ['name' => $tank->name, 'capacity_liter' => $tank->capacity_liter === null ? null : (float) $tank->capacity_liter];
-                }
-            });
+        $result = $compute();
+        OperasiBookMemo::put($memoKey, $result);
 
-        $record = UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year));
-
-        return [
-            'fuels' => array_map(fn (array $fuel): array => ['key' => $fuel['key'], 'name' => $fuel['name'], 'code' => $fuel['code']], $fuels),
-            'machines' => $machines->map(fn (Machine $machine): array => [
-                'id' => $machine->id,
-                'name' => $machine->name,
-                'merk' => Machine::resolveMerk($machine->merk, $machine->name),
-                'type' => $machine->type,
-                'serial_number' => $machine->serial_number,
-            ])->all(),
-            'tanks' => $tanks,
-            'auto' => ['awal' => $opening, 'penerimaan' => $penerimaan, 'pengiriman' => $pengiriman, 'pemakaian' => $pemakaian],
-            'manual' => $this->sanitize($record?->overrides ?? [], $codes, $machines->pluck('id')->all()),
-            'record' => $record,
-            'manager' => $unit->manager()?->name,
-        ];
+        return $result;
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Support\HarTabel\AbnormalGangguanTabel;
+use App\Support\JadwalPdf;
 use App\Support\PdfPhoto;
 use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -350,11 +351,6 @@ class KondisiAbnormalController extends Controller
             9 => 'SEPTEMBER', 10 => 'OKTOBER', 11 => 'NOVEMBER', 12 => 'DESEMBER',
         ];
 
-        $logoLeftPath = public_path('logo/sidebar-logo.png');
-        $logoRightPath = public_path('logo/mkp.jpg');
-        $logoLeft = file_exists($logoLeftPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoLeftPath)) : null;
-        $logoRight = file_exists($logoRightPath) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoRightPath)) : null;
-
         return ['operasi.input.kondisi-abnormal-pdf', [
             'unit' => $unit,
             'month' => $month,
@@ -381,8 +377,7 @@ class KondisiAbnormalController extends Controller
             'totalGangguanCount' => $summary['total_gangguan_count'],
             'totalGangguanDurasi' => $summary['total_gangguan_durasi'],
             'totalTindakPendek' => $summary['tindak_pendek'],
-            'logoLeft' => $logoLeft,
-            'logoRight' => $logoRight,
+            ...JadwalPdf::logos(),
         ]];
     }
 
@@ -638,7 +633,7 @@ class KondisiAbnormalController extends Controller
         }
 
         return $embed
-            ? PdfPhoto::dataUri($path)
+            ? PdfPhoto::dataUri($path, maxSide: 280)
             : $disk->url($path);
     }
 

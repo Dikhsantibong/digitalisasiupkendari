@@ -11,10 +11,33 @@ class PrintLogo
     private const WIDTH = 600;
 
     /** Letterhead logos with an alpha channel. */
-    private const TRANSPARENT = ['logo/sidebar-logo.png', 'logo/k3.png'];
+    private const TRANSPARENT = ['logo/sidebar-logo.png', 'logo/k3.png', 'images/laporan/pita-kop.png'];
 
     /** @var array<string, string>|null data URI => the same logo on white */
     private static ?array $onWhite = null;
+
+    /** @var array<string, string|null> relativePath|mime => base64 data URI */
+    private static array $dataUris = [];
+
+    /** Memoized data URI for a public image (uses {@see png()} for sidebar-logo.png). */
+    public static function dataUri(string $relativePath, string $mime = 'image/png'): ?string
+    {
+        $key = $relativePath.'|'.$mime;
+        if (array_key_exists($key, self::$dataUris)) {
+            return self::$dataUris[$key];
+        }
+
+        $fullPath = public_path($relativePath);
+        if (! is_file($fullPath)) {
+            return self::$dataUris[$key] = null;
+        }
+
+        $bytes = $relativePath === 'logo/sidebar-logo.png'
+            ? self::png($fullPath)
+            : (string) file_get_contents($fullPath);
+
+        return self::$dataUris[$key] = 'data:'.$mime.';base64,'.base64_encode($bytes);
+    }
 
     /** The logo at most 600 px wide, transparency kept. */
     public static function png(string $path): string

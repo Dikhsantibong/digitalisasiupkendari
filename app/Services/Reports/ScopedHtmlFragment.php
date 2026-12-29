@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
+use App\Support\PrintLogo;
 
 /**
  * Turns a standalone PDF view (a full HTML document with its own `<style>`)
@@ -73,10 +74,20 @@ class ScopedHtmlFragment
 
     private function unInlineLogos(string $html): string
     {
-        $this->logoPaths ??= collect(self::LOGOS)
-            ->filter(fn (string $file): bool => is_file(public_path($file)))
-            ->mapWithKeys(fn (string $file): array => [md5(base64_encode((string) file_get_contents(public_path($file)))) => "/{$file}"])
-            ->all();
+        if ($this->logoPaths === null) {
+            $map = [];
+            foreach (self::LOGOS as $file) {
+                $fullPath = public_path($file);
+                if (! is_file($fullPath)) {
+                    continue;
+                }
+                $map[md5(base64_encode((string) file_get_contents($fullPath)))] = "/{$file}";
+                if ($file === 'logo/sidebar-logo.png') {
+                    $map[md5(base64_encode(PrintLogo::png($fullPath)))] = "/{$file}";
+                }
+            }
+            $this->logoPaths = $map;
+        }
 
         return (string) preg_replace_callback(
             '#data:image/[\w.+-]+;base64,([A-Za-z0-9+/=]+)#',

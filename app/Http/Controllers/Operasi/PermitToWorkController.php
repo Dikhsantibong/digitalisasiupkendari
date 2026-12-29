@@ -11,6 +11,7 @@ use App\Http\Controllers\PublicMediaController;
 use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Support\JadwalPdf;
 use App\Support\PdfPhoto;
 use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -323,11 +324,6 @@ class PermitToWorkController extends Controller
         ];
         $monthName = $monthNames[$month] ?? '';
 
-        $logoLeftPath = public_path('logo/sidebar-logo.png');
-        $logoRightPath = public_path('logo/mkp.jpg');
-        $logoLeft = file_exists($logoLeftPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoLeftPath)) : null;
-        $logoRight = file_exists($logoRightPath) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoRightPath)) : null;
-
         return ['operasi.input.permit-to-work-pdf', [
             'unit' => $unit,
             'month' => $month,
@@ -337,8 +333,7 @@ class PermitToWorkController extends Controller
             'totalOpen' => $totalOpen,
             'totalClose' => $totalClose,
             'totalEviden' => $totalEviden,
-            'logoLeft' => $logoLeft,
-            'logoRight' => $logoRight,
+            ...JadwalPdf::logos(),
         ]];
     }
 
@@ -376,7 +371,7 @@ class PermitToWorkController extends Controller
         }
 
         return $embed
-            ? PdfPhoto::dataUri($path)
+            ? PdfPhoto::dataUri($path, maxSide: 280)
             : PublicMediaController::url($path);
     }
 }

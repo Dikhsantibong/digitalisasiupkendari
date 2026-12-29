@@ -13,12 +13,9 @@ class JadwalPdf
      */
     public static function logos(): array
     {
-        $left = public_path('logo/sidebar-logo.png');
-        $right = public_path('logo/mkp.jpg');
-
         return [
-            'logoLeft' => file_exists($left) ? 'data:image/png;base64,'.base64_encode(PrintLogo::png($left)) : null,
-            'logoRight' => file_exists($right) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($right)) : null,
+            'logoLeft' => PrintLogo::dataUri('logo/sidebar-logo.png', 'image/png'),
+            'logoRight' => PrintLogo::dataUri('logo/mkp.jpg', 'image/jpeg'),
         ];
     }
 
@@ -30,11 +27,9 @@ class JadwalPdf
      */
     public static function harLogos(): array
     {
-        $k3 = public_path('logo/k3.png');
-
         return [
             'logoLeft' => self::logos()['logoLeft'],
-            'logoK3' => file_exists($k3) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($k3)) : null,
+            'logoK3' => PrintLogo::dataUri('logo/k3.png', 'image/png'),
         ];
     }
 

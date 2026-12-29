@@ -10,6 +10,7 @@ use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * TUG 9 — Rekap Bon Pemakaian Energi Primer of one machine for one month.
@@ -51,6 +52,35 @@ abstract class TugDocument
     }
 
     /**
+     * Prepare shared unit-level data once before building TUG documents for many machines.
+     *
+     * @param  Collection<int, Machine>  $machines
+     * @return array<string, mixed>
+     */
+    protected function prepareBatch(Unit $unit, Collection $machines, int $month, int $year): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $batch
+     * @return list<Column>
+     */
+    protected function columnsForBatch(Unit $unit, Machine $machine, array $batch): array
+    {
+        return $this->columns($unit, $machine);
+    }
+
+    /**
+     * @param  array<string, mixed>  $batch
+     * @return array{readings: callable(string, int): float, has_sheet: bool, from_opname?: bool, note?: string|null}
+     */
+    protected function sourceForBatch(Unit $unit, Machine $machine, int $month, int $year, array $batch): array
+    {
+        return $this->source($unit, $machine, $month, $year);
+    }
+
+    /**
      * @return array{
      *     jenis: string,
      *     machine: array{id: int, name: string, serial_number: string|null},
@@ -69,50 +99,103 @@ abstract class TugDocument
      */
     public function build(Unit $unit, Machine $machine, int $month, int $year): array
     {
-        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $columns = $this->columns($unit, $machine);
-        $source = $this->source($unit, $machine, $month, $year);
+        return $this->buildMany($unit, new Collection([$machine]), $month, $year)[0];
+    }
 
-        $days = [];
-        $totals = array_fill_keys(array_column($columns, 'key'), 0.0);
+    /**
+     * Build TUG 9 documents for multiple machines while preloading unit-level
+     * signatories, sheet data, and saved/previous TUG headers in batched queries.
+     *
+     * @param  Collection<int, Machine>  $machines
+     * @return list<array{
+     *     jenis: string,
+     *     machine: array{id: int, name: string, serial_number: string|null},
+     *     period_label: string,
+     *     header: array{nomor: string|null, pekerjaan: string, no_spk: string|null, cost_center: string|null, kode_perkiraan: string|null, tanggal_dokumen: string|null},
+     *     header_saved: bool,
+     *     columns: list<Column>,
+     *     days: list<array{day: int, date: string, values: array<string, float>, total: float}>,
+     *     totals: array<string, float>,
+     *     grand_total: float,
+     *     has_sheet: bool,
+     *     from_opname: bool,
+     *     note: string|null,
+     *     signatories: array{manager: string|null, tl_operasi: string|null, tl_operasi_jabatan: string}
+     * }>
+     */
+    public function buildMany(Unit $unit, Collection $machines, int $month, int $year): array
+    {
+        $machines = $machines->values();
+        if ($machines->isEmpty()) {
+            return [];
+        }
+
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $periodLabel = Indonesian::monthName($month).' '.$year;
+        $dates = [];
         for ($day = 1; $day <= $daysInMonth; $day++) {
-            $values = [];
-            foreach ($columns as $column) {
-                $value = round($source['readings']($column['key'], $day), 2);
-                $values[$column['key']] = $value;
-                $totals[$column['key']] += $value;
+            $dates[$day] = Carbon::create($year, $month, $day)->toDateString();
+        }
+        $nextMonthDate = Carbon::create($year, $month, 1)->addMonth()->toDateString();
+
+        $signatoryService = app(ReportSignatories::class);
+        $signatories = [
+            'manager' => $unit->manager()?->name,
+            'tl_operasi' => $signatoryService->holder($unit, EmployeePosition::TeamLeaderOperasi)?->name,
+            'tl_operasi_jabatan' => $signatoryService->positionLabel($unit, EmployeePosition::TeamLeaderOperasi),
+        ];
+
+        $batch = $this->prepareBatch($unit, $machines, $month, $year);
+        [$currentHeaders, $previousHeaders] = $this->preloadHeaders($machines, $month, $year);
+
+        $documents = [];
+        foreach ($machines as $machine) {
+            $columns = $this->columnsForBatch($unit, $machine, $batch);
+            $source = $this->sourceForBatch($unit, $machine, $month, $year, $batch);
+
+            $days = [];
+            $totals = array_fill_keys(array_column($columns, 'key'), 0.0);
+            for ($day = 1; $day <= $daysInMonth; $day++) {
+                $values = [];
+                foreach ($columns as $column) {
+                    $value = round($source['readings']($column['key'], $day), 2);
+                    $values[$column['key']] = $value;
+                    $totals[$column['key']] += $value;
+                }
+
+                $days[] = [
+                    'day' => $day,
+                    'date' => $dates[$day],
+                    'values' => $values,
+                    'total' => round(array_sum($values), 2),
+                ];
             }
 
-            $days[] = [
-                'day' => $day,
-                'date' => Carbon::create($year, $month, $day)->toDateString(),
-                'values' => $values,
-                'total' => round(array_sum($values), 2),
+            $totals = array_map(fn (float $total): float => round($total, 2), $totals);
+            [$header, $saved] = $this->resolveHeader(
+                $currentHeaders->get($machine->id),
+                $previousHeaders->get($machine->id),
+                $nextMonthDate,
+            );
+
+            $documents[] = [
+                'jenis' => $this->jenis()->value,
+                'machine' => ['id' => $machine->id, 'name' => $machine->name, 'serial_number' => $machine->serial_number],
+                'period_label' => $periodLabel,
+                'header' => $header,
+                'header_saved' => $saved,
+                'columns' => $columns,
+                'days' => $days,
+                'totals' => $totals,
+                'grand_total' => round(array_sum($totals), 2),
+                'has_sheet' => $source['has_sheet'],
+                'from_opname' => (bool) ($source['from_opname'] ?? false),
+                'note' => $source['note'] ?? null,
+                'signatories' => $signatories,
             ];
         }
 
-        $totals = array_map(fn (float $total): float => round($total, 2), $totals);
-        [$header, $saved] = $this->header($machine, $month, $year);
-
-        return [
-            'jenis' => $this->jenis()->value,
-            'machine' => ['id' => $machine->id, 'name' => $machine->name, 'serial_number' => $machine->serial_number],
-            'period_label' => Indonesian::monthName($month).' '.$year,
-            'header' => $header,
-            'header_saved' => $saved,
-            'columns' => $columns,
-            'days' => $days,
-            'totals' => $totals,
-            'grand_total' => round(array_sum($totals), 2),
-            'has_sheet' => $source['has_sheet'],
-            'from_opname' => (bool) ($source['from_opname'] ?? false),
-            'note' => $source['note'] ?? null,
-            'signatories' => [
-                'manager' => $unit->manager()?->name,
-                'tl_operasi' => app(ReportSignatories::class)->holder($unit, EmployeePosition::TeamLeaderOperasi)?->name,
-                'tl_operasi_jabatan' => app(ReportSignatories::class)->positionLabel($unit, EmployeePosition::TeamLeaderOperasi),
-            ],
-        ];
+        return $documents;
     }
 
     /**
@@ -127,17 +210,64 @@ abstract class TugDocument
     }
 
     /**
-     * The saved header of the TUG, or one carried over from the machine's
-     * previous TUG of the same jenis (pekerjaan, cost center, kode perkiraan)
-     * dated the first day of the following month.
+     * Apply {@see self::forReport()} across a batch of documents built for the given machines.
+     *
+     * @param  list<array<string, mixed>>  $documents
+     * @param  Collection<int, Machine>  $machines
+     * @return list<array<string, mixed>>
+     */
+    public function forReportMany(array $documents, Collection $machines): array
+    {
+        return $machines->values()->map(
+            fn (Machine $machine, int $index): array => $this->forReport($documents[$index], $machine),
+        )->all();
+    }
+
+    /**
+     * Preload current-month headers and previous headers (for machines missing one)
+     * in at most two queries.
+     *
+     * @param  Collection<int, Machine>  $machines
+     * @return array{0: Collection<int, OperasiTug>, 1: Collection<int, OperasiTug>}
+     */
+    private function preloadHeaders(Collection $machines, int $month, int $year): array
+    {
+        $machineIds = $machines->pluck('id')->all();
+
+        $current = OperasiTug::query()
+            ->whereIn('machine_id', $machineIds)
+            ->where('jenis', $this->jenis())
+            ->where('month', $month)
+            ->where('year', $year)
+            ->get()
+            ->keyBy('machine_id');
+
+        $missingIds = array_values(array_diff($machineIds, $current->keys()->all()));
+
+        $previous = $missingIds === []
+            ? new Collection
+            : OperasiTug::query()
+                ->whereIn('machine_id', $missingIds)
+                ->where('jenis', $this->jenis())
+                ->where(fn ($query) => $query->where('year', '<', $year)->orWhere(fn ($q) => $q->where('year', $year)->where('month', '<', $month)))
+                ->orderByDesc('year')
+                ->orderByDesc('month')
+                ->get()
+                ->unique('machine_id')
+                ->keyBy('machine_id');
+
+        return [$current, $previous];
+    }
+
+    /**
+     * Resolve the header from preloaded current/previous TUG records, carrying
+     * over pekerjaan, cost center, and kode perkiraan from the previous month
+     * when the current month has not been saved yet.
      *
      * @return array{0: array{nomor: string|null, pekerjaan: string, no_spk: string|null, cost_center: string|null, kode_perkiraan: string|null, tanggal_dokumen: string|null}, 1: bool}
      */
-    private function header(Machine $machine, int $month, int $year): array
+    private function resolveHeader(?OperasiTug $tug, ?OperasiTug $previous, string $defaultTanggalDokumen): array
     {
-        $tugs = OperasiTug::query()->where('machine_id', $machine->id)->where('jenis', $this->jenis());
-        $tug = (clone $tugs)->where('month', $month)->where('year', $year)->first();
-
         if ($tug !== null) {
             return [[
                 'nomor' => $tug->nomor,
@@ -149,19 +279,13 @@ abstract class TugDocument
             ], true];
         }
 
-        $previous = $tugs
-            ->where(fn ($query) => $query->where('year', '<', $year)->orWhere(fn ($q) => $q->where('year', $year)->where('month', '<', $month)))
-            ->orderByDesc('year')
-            ->orderByDesc('month')
-            ->first();
-
         return [[
             'nomor' => null,
             'pekerjaan' => $previous->pekerjaan ?? 'RUTIN',
             'no_spk' => null,
             'cost_center' => $previous?->cost_center,
             'kode_perkiraan' => $previous?->kode_perkiraan,
-            'tanggal_dokumen' => Carbon::create($year, $month, 1)->addMonth()->toDateString(),
+            'tanggal_dokumen' => $defaultTanggalDokumen,
         ], false];
     }
 }

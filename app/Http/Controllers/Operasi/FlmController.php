@@ -11,6 +11,7 @@ use App\Services\ActivityLogger;
 use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
+use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -323,14 +324,9 @@ class FlmController extends Controller
         $monthNames = [1 => 'JANUARI', 2 => 'FEBRUARI', 3 => 'MARET', 4 => 'APRIL', 5 => 'MEI', 6 => 'JUNI', 7 => 'JULI', 8 => 'AGUSTUS', 9 => 'SEPTEMBER', 10 => 'OKTOBER', 11 => 'NOVEMBER', 12 => 'DESEMBER'];
         $monthName = $monthNames[$month] ?? '';
 
-        $logoLeftPath = public_path('logo/sidebar-logo.png');
-        $logoRightPath = public_path('logo/mkp.jpg');
-        $logoLeft = file_exists($logoLeftPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoLeftPath)) : null;
-        $logoRight = file_exists($logoRightPath) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoRightPath)) : null;
-
         return ['operasi.jadwal.flm-pdf', [
             'unit' => $unit, 'month' => $month, 'year' => $year, 'monthName' => $monthName,
-            'daysInMonth' => $daysInMonth, 'rows' => $rows, 'has_saved' => $saved->isNotEmpty(), 'logoLeft' => $logoLeft, 'logoRight' => $logoRight,
+            'daysInMonth' => $daysInMonth, 'rows' => $rows, 'has_saved' => $saved->isNotEmpty(), ...JadwalPdf::logos(),
         ]];
     }
 

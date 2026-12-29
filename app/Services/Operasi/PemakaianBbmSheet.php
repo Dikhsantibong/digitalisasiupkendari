@@ -145,35 +145,39 @@ class PemakaianBbmSheet
      */
     public function effectiveReadings(Unit $unit, int $month, int $year, ?array $columns = null): array
     {
-        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $columns ??= $this->columns($unit);
-        $record = UlReportScope::first(
-            OperasiPemakaianBbm::query()
-                ->where('unit_id', $unit->id)
-                ->where('month', $month)
-                ->where('year', $year)
-        );
-        $readings = $this->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
-        $source = $this->fromStandMeter($unit, $month, $year, $columns, $daysInMonth);
-        $fromSource = false;
+        $key = 'pemakaian-bbm:'.OperasiBookMemo::scopeKey($unit, $month, $year, $columns === null ? '*' : implode(',', array_column($columns, 'code')));
 
-        foreach ($source as $key => $days) {
-            foreach ($days as $day => $amount) {
-                if (! isset($readings[$key][$day])) {
-                    $readings[$key][$day] = $amount;
-                    $fromSource = true;
+        return OperasiBookMemo::remember($key, function () use ($unit, $month, $year, $columns): array {
+            $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+            $columns ??= $this->columns($unit);
+            $record = UlReportScope::first(
+                OperasiPemakaianBbm::query()
+                    ->where('unit_id', $unit->id)
+                    ->where('month', $month)
+                    ->where('year', $year)
+            );
+            $readings = $this->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+            $source = $this->fromStandMeter($unit, $month, $year, $columns, $daysInMonth);
+            $fromSource = false;
+
+            foreach ($source as $fuelMachineKey => $days) {
+                foreach ($days as $day => $amount) {
+                    if (! isset($readings[$fuelMachineKey][$day])) {
+                        $readings[$fuelMachineKey][$day] = $amount;
+                        $fromSource = true;
+                    }
+                }
+                if (isset($readings[$fuelMachineKey])) {
+                    ksort($readings[$fuelMachineKey]);
                 }
             }
-            if (isset($readings[$key])) {
-                ksort($readings[$key]);
-            }
-        }
 
-        return [
-            'readings' => $readings,
-            'has_saved' => $record !== null,
-            'from_source' => $fromSource,
-        ];
+            return [
+                'readings' => $readings,
+                'has_saved' => $record !== null,
+                'from_source' => $fromSource,
+            ];
+        });
     }
 
     public function key(string $fuelCode, int $machineId): string

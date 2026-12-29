@@ -64,104 +64,107 @@ class OperasiPengusahaanBook
      */
     public function chapters(Unit $unit, int $month, int $year, User $user): array
     {
-        $fuels = $this->fuels->forUnit($unit);
-        // "PLTD Wua-Wua" → "WUA-WUA", as the unit writes it in its Daftar Isi.
-        $place = strtoupper(trim((string) preg_replace('/^PLT[A-Z]+\s+/i', '', $unit->name)));
-        $periodLabel = strtoupper(Indonesian::monthName($month)).' '.$year;
-        $call = fn (string $controller, string $method, array $query = [], array $args = []): Closure => fn () => app($controller)->{$method}($this->request($unit, $month, $year, $user, $query), ...$args);
-        // A page of LaporanPembangkitPages in its view under operasi.laporan.pembangkit.
-        $page = fn (string $view, string $orientation, Closure $data): Closure => fn (): array => [
-            'html' => View::make("operasi.laporan.pembangkit.{$view}", [...$data(), 'unit' => $unit, 'period_label' => $periodLabel])->render(),
-            'orientation' => $orientation,
-        ];
+        return OperasiBookMemo::run(function () use ($unit, $month, $year, $user): array {
+            $fuels = $this->fuels->forUnit($unit);
+            // "PLTD Wua-Wua" → "WUA-WUA", as the unit writes it in its Daftar Isi.
+            $place = strtoupper(trim((string) preg_replace('/^PLT[A-Z]+\s+/i', '', $unit->name)));
+            $periodLabel = strtoupper(Indonesian::monthName($month)).' '.$year;
+            $call = fn (string $controller, string $method, array $query = [], array $args = []): Closure => fn () => app($controller)->{$method}($this->request($unit, $month, $year, $user, $query), ...$args);
+            // A page of LaporanPembangkitPages in its view under operasi.laporan.pembangkit.
+            $page = fn (string $view, string $orientation, Closure $data): Closure => fn (): array => [
+                'html' => View::make("operasi.laporan.pembangkit.{$view}", [...$data(), 'unit' => $unit, 'period_label' => $periodLabel])->render(),
+                'orientation' => $orientation,
+            ];
 
-        $specs = [
-            ['ikhtisar', 'IKHTISAR SENTRAL', [$call(PengusahaanDailyReportController::class, 'pdf')]],
-            ['ba-feeder', 'BERITA ACARA KWH FEEDER', [$call(PengusahaanBeritaAcaraController::class, 'pdf', [], [BeritaAcaraType::Feeder->value])]],
-            ['ba-fisik', 'BERITA ACARA PEMERIKSAAN FISIK BBM DAN PELUMAS', [
-                // The BBM berita acara exist per jenis the BA module knows; only the unit's own jenis are printed.
-                ...array_values(array_filter(array_map(
-                    fn (array $fuel): ?Closure => ($type = BeritaAcaraType::tryFrom(strtolower($fuel['code']))) !== null && $type->isFuel()
-                        ? $call(PengusahaanBeritaAcaraController::class, 'pdf', [], [$type->value])
-                        : null,
-                    $fuels,
-                ))),
-                $call(PengusahaanBaFisikPelumasController::class, 'pdf'),
-            ]],
-            ['rekap-bbm-tahunan', 'REKAP BBM DARI JANUARI SAMPAI SEKARANG', [fn (): array => $this->rekapTahunan($unit, $month, $year, $fuels)]],
-            ['rekap-pelumas', 'REKAP PELUMAS', [$call(PengusahaanRincianPelumasController::class, 'pdf', [], ['rekap-pelumas'])]],
-            ['pelumas', 'PELUMAS', [$call(PengusahaanPemakaianPelumasController::class, 'pdf')]],
-            ...array_map(fn (array $fuel): array => [
-                'rincian-bbm-'.Str::slug($fuel['code']),
-                'RINCIAN BBM '.strtoupper($fuel['code']).' '.$place,
-                [$call(PengusahaanRincianBbmController::class, 'pdf', ['fuel' => $fuel['code']], ['perincian-bbm'])],
-            ], $fuels),
-            ['rincian-pelumas', 'RINCIAN PELUMAS', [$call(PengusahaanRincianPelumasController::class, 'pdf', [], ['perincian-pelumas'])]],
-            ['neraca-daya', 'NERACA DAYA & INVENTARISASI', [
-                $page('neraca-daya', 'portrait', fn (): array => $this->pages->neracaDaya($unit, $month, $year)),
-                $call(PengusahaanKinerjaController::class, 'pdf'),
-                $call(PengusahaanInventarisController::class, 'pdf'),
-            ]],
-            ['beban-tinggi', 'BEBAN TINGGI', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::BebanTinggi])]],
-            ['beban-harian', 'BEBAN HARIAN TERTINGGI', [$page('beban-harian', 'portrait', fn (): array => $this->pages->bebanHarian($unit, $month, $year))]],
-            ['indikator', 'INDIKATOR', [$page('nerc-gads', 'landscape', fn (): array => [...$this->pages->nercGads($unit, $month, $year), 'title' => 'INDIKATOR KINERJA PEMBANGKIT (NERC - GADS)'])]],
-            ['data-kinerja', 'DATA KINERJA', [$call(PengusahaanKinerjaTermalController::class, 'pdf')]],
-            ['jam-operasi', 'JAM OPERASI', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Operasi])]],
-            // HAR hours are kept as PO and MO.
-            ['jam-har', 'JAM HAR', array_map(
-                fn (JamMesinJenis $jenis): Closure => $call(PengusahaanJamMesinController::class, 'pdf', [], [$jenis]),
-                [JamMesinJenis::Pemeliharaan, JamMesinJenis::MaintenanceOutage],
-            )],
-            ['jam-gangguan', 'JAM GANGGUAN', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Gangguan])]],
-            ['kali-gangguan', 'KALI GANGGUAN', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::KaliGangguan])]],
-            ['fjk-mesin', 'FJK MESIN', [$call(PengusahaanFjkController::class, 'pdf')]],
-            ['kwh-kit', 'KWH KIT', [$call(PengusahaanKwhController::class, 'energiPdf', [], ['dibangkit'])]],
-            ['kwh-ps', 'KWH PS', [$call(PengusahaanKwhController::class, 'energiPdf', [], ['pemakaian-sendiri'])]],
-            ['stand-kwh', 'STAND KWH METER', [$call(PengusahaanKwhController::class, 'transferPricingPdf')]],
-            ...array_map(fn (array $fuel): array => [
-                'bbm-'.Str::slug($fuel['code']),
-                'BBM ('.strtoupper($fuel['code']).')',
-                [$call(PengusahaanPemakaianBbmController::class, 'pdf', ['fuel' => $fuel['code']])],
-            ], $fuels),
-            ['rekap-bbm', 'REKAP BBM '.$place, [$call(PengusahaanRincianBbmController::class, 'pdf', [], ['rekap-bbm'])]],
-            ['tara-kalor', 'TARA KALOR', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::TaraKalor])]],
-            ['sfc', 'SFC', [$call(PengusahaanKwhController::class, 'sfcPdf', [], ['sfc'])]],
-            ['gangguan-feeder', 'GANGGUAN FEEDER', [$page('gangguan-feeder', 'portrait', fn (): array => $this->pages->gangguanFeeder($unit, $month, $year))]],
-            ['tug-9', 'TUG 9 BBM & PELUMAS', [$call(PengusahaanTugBbmController::class, 'pdf', ['all' => 1]), $call(PengusahaanTugPelumasController::class, 'pdf', ['all' => 1])]],
-        ];
+            $specs = [
+                ['ikhtisar', 'IKHTISAR SENTRAL', [$call(PengusahaanDailyReportController::class, 'pdf')]],
+                ['ba-feeder', 'BERITA ACARA KWH FEEDER', [$call(PengusahaanBeritaAcaraController::class, 'pdf', [], [BeritaAcaraType::Feeder->value])]],
+                ['ba-fisik', 'BERITA ACARA PEMERIKSAAN FISIK BBM DAN PELUMAS', [
+                    // The BBM berita acara exist per jenis the BA module knows; only the unit's own jenis are printed.
+                    ...array_values(array_filter(array_map(
+                        fn (array $fuel): ?Closure => ($type = BeritaAcaraType::tryFrom(strtolower($fuel['code']))) !== null && $type->isFuel()
+                            ? $call(PengusahaanBeritaAcaraController::class, 'pdf', [], [$type->value])
+                            : null,
+                        $fuels,
+                    ))),
+                    $call(PengusahaanBaFisikPelumasController::class, 'pdf'),
+                ]],
+                ['rekap-bbm-tahunan', 'REKAP BBM DARI JANUARI SAMPAI SEKARANG', [fn (): array => $this->rekapTahunan($unit, $month, $year, $fuels)]],
+                ['rekap-pelumas', 'REKAP PELUMAS', [$call(PengusahaanRincianPelumasController::class, 'pdf', [], ['rekap-pelumas'])]],
+                ['pelumas', 'PELUMAS', [$call(PengusahaanPemakaianPelumasController::class, 'pdf')]],
+                ...array_map(fn (array $fuel): array => [
+                    'rincian-bbm-'.Str::slug($fuel['code']),
+                    'RINCIAN BBM '.strtoupper($fuel['code']).' '.$place,
+                    [$call(PengusahaanRincianBbmController::class, 'pdf', ['fuel' => $fuel['code']], ['perincian-bbm'])],
+                ], $fuels),
+                ['rincian-pelumas', 'RINCIAN PELUMAS', [$call(PengusahaanRincianPelumasController::class, 'pdf', [], ['perincian-pelumas'])]],
+                ['neraca-daya', 'NERACA DAYA & INVENTARISASI', [
+                    $page('neraca-daya', 'portrait', fn (): array => $this->pages->neracaDaya($unit, $month, $year)),
+                    $call(PengusahaanKinerjaController::class, 'pdf'),
+                    $call(PengusahaanInventarisController::class, 'pdf'),
+                ]],
+                ['beban-tinggi', 'BEBAN TINGGI', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::BebanTinggi])]],
+                ['beban-harian', 'BEBAN HARIAN TERTINGGI', [$page('beban-harian', 'portrait', fn (): array => $this->pages->bebanHarian($unit, $month, $year))]],
+                ['indikator', 'INDIKATOR', [$page('nerc-gads', 'landscape', fn (): array => [...$this->pages->nercGads($unit, $month, $year), 'title' => 'INDIKATOR KINERJA PEMBANGKIT (NERC - GADS)'])]],
+                ['data-kinerja', 'DATA KINERJA', [$call(PengusahaanKinerjaTermalController::class, 'pdf')]],
+                ['jam-operasi', 'JAM OPERASI', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Operasi])]],
+                // HAR hours are kept as PO and MO.
+                ['jam-har', 'JAM HAR', array_map(
+                    fn (JamMesinJenis $jenis): Closure => $call(PengusahaanJamMesinController::class, 'pdf', [], [$jenis]),
+                    [JamMesinJenis::Pemeliharaan, JamMesinJenis::MaintenanceOutage],
+                )],
+                ['jam-gangguan', 'JAM GANGGUAN', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Gangguan])]],
+                ['kali-gangguan', 'KALI GANGGUAN', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::KaliGangguan])]],
+                ['fjk-mesin', 'FJK MESIN', [$call(PengusahaanFjkController::class, 'pdf')]],
+                ['kwh-kit', 'KWH KIT', [$call(PengusahaanKwhController::class, 'energiPdf', [], ['dibangkit'])]],
+                ['kwh-ps', 'KWH PS', [$call(PengusahaanKwhController::class, 'energiPdf', [], ['pemakaian-sendiri'])]],
+                ['stand-kwh', 'STAND KWH METER', [$call(PengusahaanKwhController::class, 'transferPricingPdf')]],
+                ...array_map(fn (array $fuel): array => [
+                    'bbm-'.Str::slug($fuel['code']),
+                    'BBM ('.strtoupper($fuel['code']).')',
+                    [$call(PengusahaanPemakaianBbmController::class, 'pdf', ['fuel' => $fuel['code']])],
+                ], $fuels),
+                ['rekap-bbm', 'REKAP BBM '.$place, [$call(PengusahaanRincianBbmController::class, 'pdf', [], ['rekap-bbm'])]],
+                ['tara-kalor', 'TARA KALOR', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::TaraKalor])]],
+                ['sfc', 'SFC', [$call(PengusahaanKwhController::class, 'sfcPdf', [], ['sfc'])]],
+                ['gangguan-feeder', 'GANGGUAN FEEDER', [$page('gangguan-feeder', 'portrait', fn (): array => $this->pages->gangguanFeeder($unit, $month, $year))]],
+                ['tug-9', 'TUG 9 BBM & PELUMAS', [$call(PengusahaanTugBbmController::class, 'pdf', ['all' => 1]), $call(PengusahaanTugPelumasController::class, 'pdf', ['all' => 1])]],
+            ];
 
-        $chapters = [];
-        foreach ($specs as $index => [$key, $title, $sources]) {
-            $parts = [];
-            foreach ($sources as $part => $source) {
-                $page = $this->page($source);
-                if ($page !== null) {
-                    $parts[] = $this->part("{$key}-{$part}", $page);
+            $chapters = [];
+            foreach ($specs as $index => [$key, $title, $sources]) {
+                $parts = [];
+                foreach ($sources as $part => $source) {
+                    foreach ($this->pages($source) as $subIndex => $page) {
+                        $id = $subIndex === 0 ? "{$key}-{$part}" : "{$key}-{$part}-{$subIndex}";
+                        $parts[] = $this->part($id, $page, scopeId: "{$key}-{$part}");
+                    }
                 }
+
+                if ($parts === []) {
+                    $parts[] = $this->part("{$key}-0", [
+                        'html' => View::make('operasi.laporan.pengusahaan-placeholder', ['unit' => $unit, 'title' => $title, 'period_label' => Indonesian::monthName($month).' '.$year])->render(),
+                        'orientation' => 'portrait',
+                    ]);
+                }
+
+                $chapters[] = ['no' => $index + 1, 'key' => $key, 'title' => $title, 'parts' => $parts];
             }
 
-            if ($parts === []) {
-                $parts[] = $this->part("{$key}-0", [
-                    'html' => View::make('operasi.laporan.pengusahaan-placeholder', ['unit' => $unit, 'title' => $title, 'period_label' => Indonesian::monthName($month).' '.$year])->render(),
-                    'orientation' => 'portrait',
-                ]);
-            }
-
-            $chapters[] = ['no' => $index + 1, 'key' => $key, 'title' => $title, 'parts' => $parts];
-        }
-
-        return $chapters;
+            return $chapters;
+        });
     }
 
     /**
-     * The HTML and orientation a source prints: a menu's pdf action (recorded)
-     * or a page built here. Null when it prints nothing or the user may not
-     * see it.
+     * The HTML and orientation list a source prints: a menu's pdf action
+     * (recorded) or a page built here. Multi-machine TUG 9 documents are split
+     * one sheet per machine so parallel PDF workers render and cache each
+     * machine independently. Empty when it prints nothing or user may not see it.
      *
      * @param  Closure(): mixed  $source
-     * @return array{html: string, orientation: string}|null
+     * @return list<array{html: string, orientation: string}>
      */
-    private function page(Closure $source): ?array
+    private function pages(Closure $source): array
     {
         try {
             $direct = null;
@@ -172,26 +175,41 @@ class OperasiPengusahaanBook
                 }
             });
         } catch (HttpExceptionInterface) {
-            return null;
+            return [];
         }
 
         if ($direct !== null) {
-            return $direct;
+            return [$direct];
         }
 
-        return $recorded === null ? null : [
+        if ($recorded === null) {
+            return [];
+        }
+
+        $documents = $recorded['data']['documents'] ?? null;
+        if ($recorded['view'] === 'operasi.tug.pdf' && is_array($documents) && count($documents) > 1) {
+            return array_values(array_map(
+                fn (array $doc): array => [
+                    'html' => View::make('operasi.tug.pdf', [...$recorded['data'], 'documents' => [$doc]])->render(),
+                    'orientation' => $recorded['orientation'],
+                ],
+                $documents,
+            ));
+        }
+
+        return [[
             'html' => View::make($recorded['view'], $recorded['data'])->render(),
             'orientation' => $recorded['orientation'],
-        ];
+        ]];
     }
 
     /**
      * @param  array{html: string, orientation: string}  $page
      * @return array{id: string, orientation: string, scope: string, body: string, css: string}
      */
-    private function part(string $id, array $page): array
+    private function part(string $id, array $page, ?string $scopeId = null): array
     {
-        $scope = 'op-p-'.$id;
+        $scope = 'op-p-'.($scopeId ?? $id);
         $fragment = $this->fragments->extract($page['html'], $scope);
 
         return ['id' => "bab-{$id}", 'orientation' => $page['orientation'], 'scope' => $scope, 'body' => $fragment['body'], 'css' => $fragment['css']];
@@ -200,7 +218,8 @@ class OperasiPengusahaanBook
     /**
      * Rekap BBM dari Januari sampai bulan ini: per bulan and jenis BBM the
      * persediaan awal, penerimaan, pemakaian, pengiriman and sisa (the same
-     * figures as Perincian Bahan Bakar).
+     * figures as Perincian Bahan Bakar). Carries closing stock linearly
+     * forward (O(M)) instead of recursing back to month 1 for every month.
      *
      * @param  list<array{code: string, name: string}>  $fuels
      * @return array{html: string, orientation: string}
@@ -208,8 +227,13 @@ class OperasiPengusahaanBook
     private function rekapTahunan(Unit $unit, int $month, int $year, array $fuels): array
     {
         $months = [];
+        $carriedOpening = null;
         for ($m = 1; $m <= $month; $m++) {
-            $months[$m] = $this->rincianBbm->totals($this->rincianBbm->build($unit, $m, $year));
+            $built = $this->rincianBbm->build($unit, $m, $year, $carriedOpening);
+            $months[$m] = $this->rincianBbm->totals($built);
+            $carriedOpening = $built['persediaan_record_exists']
+                ? $built['persediaan_akhir']
+                : array_fill_keys(array_column($built['fuels'], 'key'), null);
         }
 
         return [

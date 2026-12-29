@@ -1267,7 +1267,7 @@ class PatrolCheckMesinController extends Controller
             return PublicMediaController::url($path);
         }
 
-        return PdfPhoto::dataUri($path);
+        return PdfPhoto::dataUri($path, maxSide: 280);
     }
 
     /**

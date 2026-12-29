@@ -63,11 +63,61 @@ class OperasiReportTables
         'resource_pembangkit' => [PengusahaanResourcePembangkitController::class, 'Laporan Resource Pembangkit'],
     ];
 
+    /**
+     * All unique PDF Blade views embedded by {@see self::TABLES} (plus the
+     * performance-test fallback view), for fast CSS-only extraction when a
+     * saved document already holds the HTML.
+     *
+     * @var list<string>
+     */
+    private const TABLE_VIEWS = [
+        'reports.jadwal-kegiatan-pdf',
+        'operasi.jadwal.flm-pdf',
+        'operasi.input.flm-monitoring-pdf',
+        'operasi.jadwal.program-5s-5r-pdf',
+        'operasi.jadwal.meeting-shift-pdf',
+        'operasi.jadwal.pembuatan-pdf',
+        'operasi.jadwal.blackstart-pdf',
+        'operasi.jadwal.performance-test-pdf',
+        'operasi.jadwal.commissioning-test-peralatan-pdf',
+        'operasi.jadwal.commissioning-test-pdf',
+        'operasi.input.kondisi-abnormal-pdf',
+        'operasi.input.material-peralatan-pdf',
+        'operasi.input.permit-to-work-pdf',
+        'operasi.input.resource-pembangkit-pdf',
+    ];
+
+    private static ?string $cachedStaticStyles = null;
+
     public function __construct(
         private readonly ScopedHtmlFragment $fragments,
         private readonly Chart3d $charts,
         private readonly ReportWorkflowService $workflows,
     ) {}
+
+    /**
+     * Scoped CSS of all embedded report tables extracted directly from their
+     * Blade templates (no DB queries, no controller calls, no 3D charts).
+     */
+    public function staticStyles(): string
+    {
+        if (self::$cachedStaticStyles !== null) {
+            return self::$cachedStaticStyles;
+        }
+
+        $finder = View::getFinder();
+        $styles = [];
+
+        foreach (self::TABLE_VIEWS as $view) {
+            $path = $finder->find($view);
+            $source = (string) file_get_contents($path);
+            preg_match_all('#<style[^>]*>(.*?)</style>#is', $source, $matches);
+            $scope = 'op-v-'.Str::slug(str_replace('.', '-', $view));
+            $styles[$scope] = $this->fragments->scopeCss(implode("\n", $matches[1]), '.'.$scope);
+        }
+
+        return self::$cachedStaticStyles = implode("\n", $styles);
+    }
 
     /**
      * @param  int  $engineDaysFilled  days of the month with an engine daily report

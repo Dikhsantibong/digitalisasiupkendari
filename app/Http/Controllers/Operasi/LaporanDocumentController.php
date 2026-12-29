@@ -72,8 +72,11 @@ class LaporanDocumentController extends Controller
      *       longer cut off), Meeting Shift / Inventarisasi / Pembuatan IK / Data
      *       Teknis print the page's default rows when nothing is saved, coloured
      *       table headers, Jadwal Shift styled like Operator > Jadwal Shift.
+     * v17 = Static CSS extraction for saved documents (avoids rebuilding all 15
+     *       tables + 3D charts on PDF export), right-sized thumbnails (280px /
+     *       480px for 5S5R), and unified PrintLogo transparency handling.
      */
-    private const BODY_VERSION = 16;
+    private const BODY_VERSION = 17;
 
     /** VI. Lampiran sheets that exist only in the downloaded PDF. */
     private const PDF_LAMPIRAN_IDS = ['sec-lampiran-patrol', 'sec-lampiran-5s5r', 'sec-lampiran-ik'];
@@ -121,7 +124,7 @@ class LaporanDocumentController extends Controller
                     'content' => $record?->content_html !== null
                         ? $this->refreshSavedHtml($record->content_html, $unit, $month, $year)
                         : $this->bodyHtml($definition, $data, $documentNumber, $unit, $month, $year),
-                    'content_styles' => $this->styles($unit, $month, $year, $data),
+                    'content_styles' => $this->styles(),
                     'letterhead' => $this->letterhead($definition, $data),
                     'grid' => $record?->content_grid ?? $this->gridBuilder->forMonthlyReport($data),
                 ];
@@ -147,7 +150,6 @@ class LaporanDocumentController extends Controller
 
         [$definition, $unit, $engine, $month, $year] = $this->resolveTarget($request, $report);
 
-        $data = $definition->build($unit, $month, $year, $engine);
         $record = $this->currentRecord($definition, $unit->id, $engine?->id, $month, $year);
 
         $filename = "Laporan-{$definition->code()}-{$unit->id}-{$month}-{$year}.pdf";
@@ -160,6 +162,7 @@ class LaporanDocumentController extends Controller
         if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
             // Excel mode: the letterhead (logo + kop) is added here — a
             // spreadsheet cannot hold it — above the edited grid body.
+            $data = $definition->build($unit, $month, $year, $engine);
             $content = $this->embedAssets($this->letterhead($definition, $data).$this->gridBuilder->gridToHtml($record->content_grid));
 
             return $this->backgroundPdf()->respond(
@@ -180,14 +183,17 @@ class LaporanDocumentController extends Controller
             ? $merger->externalizeLargeImages($record->content_html, $imageDirectory)
             : [null, []];
 
-        $content = $saved !== null
-            ? $this->refreshSavedHtml($saved, $unit, $month, $year)
-            : $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
+        if ($saved !== null) {
+            $content = $this->refreshSavedHtml($saved, $unit, $month, $year);
+        } else {
+            $data = $definition->build($unit, $month, $year, $engine);
+            $content = $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
+        }
 
         // VI. Lampiran: the full daily Patrol Check & 5S5R sheets, rendered for the PDF only.
         $lampiran = $this->tables->lampiran($unit, $month, $year);
 
-        $styles = $this->styles($unit, $month, $year, $data).PHP_EOL.$lampiran['css'];
+        $styles = $this->styles().PHP_EOL.$lampiran['css'];
         $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
         $sections = max(self::sectionCount($saved ?? ''), self::sectionCount($body), 1);
 
@@ -414,12 +420,10 @@ class LaporanDocumentController extends Controller
 
     /**
      * The report styles plus the scoped styles of every embedded table.
-     *
-     * @param  array<string, mixed>  $data
      */
-    private function styles(Unit $unit, int $month, int $year, array $data): string
+    private function styles(): string
     {
-        return view('operasi.laporan.styles')->render()."\n".$this->tables($unit, $month, $year, $data)['styles'];
+        return view('operasi.laporan.styles')->render()."\n".$this->tables->staticStyles();
     }
 
     /**

@@ -2,23 +2,33 @@
 
 namespace Tests\Feature\Operasi;
 
+use App\Enums\PersediaanJenis;
 use App\Enums\RoleName;
 use App\Enums\TankFuelType;
+use App\Enums\TugJenis;
 use App\Models\BbmType;
 use App\Models\DailyEngineReport;
 use App\Models\DailyFeederReading;
 use App\Models\Feeder;
 use App\Models\FuelReceipt;
 use App\Models\FuelTank;
+use App\Models\LubricantType;
 use App\Models\Machine;
+use App\Models\OperasiPemakaianBbm;
+use App\Models\OperasiPemakaianPelumas;
+use App\Models\OperasiPersediaan;
 use App\Models\OperasiReportDocument;
 use App\Models\OperasiResourcePembangkit;
+use App\Models\OperasiTug;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Operasi\OperasiPengusahaanBook;
 use App\Services\Operasi\OperasiPengusahaanDocument;
 use App\Services\Operasi\OperasiPengusahaanReport;
+use App\Services\Operasi\RincianBbmSheet;
+use App\Services\Operasi\TugBbmDocument;
+use App\Services\Operasi\TugPelumasDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -128,7 +138,7 @@ class LaporanPengusahaanTest extends TestCase
         $saved = '<div class="op-p-section" id="bab-sampul">SAMPUL</div><div class="page-break"></div>'
             .'<div class="op-p-section" id="bab-pengesahan"><div class="section-box"><div class="pk-title">LEMBAR PENGESAHAN LAPORAN OPERASI</div><table id="ttd-pengusahaan" class="sign-table"><tr><td></td></tr></table></div></div><div class="page-break"></div>'
             .'<div class="op-p-section" id="bab-daftar-isi">DAFTAR ISI</div>';
-        OperasiReportDocument::query()->create([...$query, 'report_code' => 'pengusahaan', 'format' => 'html', 'content_version' => 5, 'document_number' => 'X', 'content_html' => $saved, 'updated_by' => $this->tl->id]);
+        OperasiReportDocument::query()->create([...$query, 'report_code' => 'pengusahaan', 'format' => 'html', 'content_version' => 6, 'document_number' => 'X', 'content_html' => $saved, 'updated_by' => $this->tl->id]);
 
         $this->actingAs($this->tl)->get(route('operasi.laporan.pengusahaan.edit', $query))
             ->assertInertia(fn ($page) => $page->where('has_saved', true)->loadDeferredProps('document', fn ($page) => $page
@@ -235,6 +245,149 @@ class LaporanPengusahaanTest extends TestCase
         // "pengusahaan" is its own route and never reaches laporan/{report}.
         $this->assertSame(url('/operasi/laporan/pengusahaan'), route('operasi.laporan.pengusahaan.edit'));
         $this->assertSame(url('/operasi/laporan/laporan-operasi-bulanan/dokumen'), route('operasi.laporan.document.edit', 'laporan-operasi-bulanan'));
+    }
+
+    public function test_multi_machine_tug9_is_split_per_machine_with_single_toc_entry_and_deduped_css(): void
+    {
+        $hsd = BbmType::factory()->forUnit($this->unit)->create(['code' => 'HSD', 'name' => 'Bio Solar', 'sort_order' => 0]);
+        FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
+        $m1 = Machine::factory()->forUnit($this->unit)->create(['name' => 'MESIN #1', 'is_active' => true]);
+        $m2 = Machine::factory()->forUnit($this->unit)->create(['name' => 'MESIN #2', 'is_active' => true]);
+        $lube = LubricantType::factory()->forUnit($this->unit)->create(['name' => 'Salyx 420', 'code' => 'SLX-420']);
+        $m1->lubricantTypes()->sync([$lube->id]);
+        $m2->lubricantTypes()->sync([$lube->id]);
+
+        OperasiPemakaianBbm::query()->create([
+            'unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026,
+            'raw_readings' => ["HSD_{$m1->id}" => ['1' => 111], "HSD_{$m2->id}" => ['1' => 222]],
+            'grand_total_liter' => 333,
+        ]);
+        OperasiPemakaianPelumas::query()->create([
+            'unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026,
+            'raw_readings' => ["{$lube->id}_{$m1->id}" => ['2' => 11], "{$lube->id}_{$m2->id}" => ['2' => 22]],
+            'grand_total_liter' => 33,
+        ]);
+
+        $docService = app(OperasiPengusahaanDocument::class);
+        $data = $docService->build($this->unit, 8, 2026, $this->tl);
+        $tugChapters = array_values(array_filter($data['chapters'], fn (array $c): bool => $c['key'] === 'tug-9'));
+
+        // Still ONE Daftar Isi chapter for TUG 9 BBM & PELUMAS.
+        $this->assertCount(1, $tugChapters);
+        $parts = $tugChapters[0]['parts'];
+        // 2 machines × (TUG 9 BBM + TUG 9 Pelumas) = 4 independent sections.
+        $this->assertCount(4, $parts);
+        $this->assertSame(['bab-tug-9-0', 'bab-tug-9-0-1', 'bab-tug-9-1', 'bab-tug-9-1-1'], array_column($parts, 'id'));
+        $this->assertSame(['op-p-tug-9-0', 'op-p-tug-9-0', 'op-p-tug-9-1', 'op-p-tug-9-1'], array_column($parts, 'scope'));
+
+        $body = $docService->bodyHtml($data);
+        $this->assertSame(1, substr_count($body, 'TUG 9 BBM &amp; PELUMAS'));
+        $this->assertStringContainsString('MESIN #1', $body);
+        $this->assertStringContainsString('MESIN #2', $body);
+        $this->assertStringContainsString('111', $body);
+        $this->assertStringContainsString('222', $body);
+
+        // Shared scope CSS is emitted once per scope, not duplicated per machine.
+        $styles = $docService->styles($data);
+        $this->assertSame(1, substr_count($styles, '.op-p-tug-9-0 table {display: table;}'));
+        $this->assertSame(1, substr_count($styles, '.op-p-tug-9-1 table {display: table;}'));
+
+        $response = $this->actingAs($this->tl)
+            ->get(route('operasi.laporan.pengusahaan.pdf', ['unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk();
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+    }
+
+    public function test_rekap_tahunan_linear_carry_over_matches_rincian_bbm_sheet_and_skipping_grid_sections_keeps_chapters(): void
+    {
+        $hsd = BbmType::factory()->forUnit($this->unit)->create(['code' => 'HSD', 'name' => 'Bio Solar', 'sort_order' => 0]);
+        FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
+        $machine = Machine::factory()->forUnit($this->unit)->create(['name' => 'MESIN #1', 'is_active' => true]);
+
+        // Month 1 has a saved persediaan record; month 2 has none (must NOT fall back to recursive carry-over); month 3 has one.
+        OperasiPersediaan::query()->create([
+            'unit_id' => $this->unit->id, 'jenis' => PersediaanJenis::Bbm, 'month' => 1, 'year' => 2026,
+            'opening' => ['HSD' => 5000], 'entries' => ['HSD' => ['2' => ['terima' => 1000]]], 'closing' => ['HSD' => 5700],
+        ]);
+        OperasiPemakaianBbm::query()->create([
+            'unit_id' => $this->unit->id, 'month' => 1, 'year' => 2026,
+            'raw_readings' => ["HSD_{$machine->id}" => ['3' => 300]], 'grand_total_liter' => 300,
+        ]);
+        OperasiPersediaan::query()->create([
+            'unit_id' => $this->unit->id, 'jenis' => PersediaanJenis::Bbm, 'month' => 3, 'year' => 2026,
+            'opening' => ['HSD' => 4200], 'entries' => ['HSD' => ['5' => ['terima' => 800]]], 'closing' => ['HSD' => 4800],
+        ]);
+        OperasiPemakaianBbm::query()->create([
+            'unit_id' => $this->unit->id, 'month' => 3, 'year' => 2026,
+            'raw_readings' => ["HSD_{$machine->id}" => ['6' => 200]], 'grand_total_liter' => 200,
+        ]);
+
+        $rincian = app(RincianBbmSheet::class);
+        $book = app(OperasiPengusahaanBook::class);
+        $method = new \ReflectionMethod($book, 'rekapTahunan');
+        $fuels = [['code' => 'HSD', 'name' => 'Bio Solar']];
+
+        $html = $method->invoke($book, $this->unit, 3, 2026, $fuels)['html'];
+
+        // Verify exact match against non-overridden RincianBbmSheet::build() for every month.
+        foreach ([1, 2, 3] as $m) {
+            $totals = $rincian->totals($rincian->build($this->unit, $m, 2026));
+            $this->assertStringContainsString(number_format($totals['HSD']['awal'], 0, ',', '.'), $html);
+            $this->assertStringContainsString(number_format($totals['HSD']['akhir'], 0, ',', '.'), $html);
+        }
+
+        // Skipping grid sections leaves pengusahaan empty while keeping every chapter intact.
+        $docService = app(OperasiPengusahaanDocument::class);
+        $full = $docService->build($this->unit, 3, 2026, $this->tl, includeGridSections: true);
+        $lite = $docService->build($this->unit, 3, 2026, $this->tl, includeGridSections: false);
+
+        $this->assertNotEmpty($full['pengusahaan']);
+        $this->assertSame([], $lite['pengusahaan']);
+        $this->assertSame(array_column($full['chapters'], 'key'), array_column($lite['chapters'], 'key'));
+    }
+
+    public function test_tug_build_many_matches_build_for_bbm_and_pelumas(): void
+    {
+        $hsd = BbmType::factory()->forUnit($this->unit)->create(['code' => 'HSD', 'name' => 'Bio Solar', 'sort_order' => 0]);
+        FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
+        $lube = LubricantType::factory()->forUnit($this->unit)->create(['name' => 'Salyx 420', 'code' => 'SLX-420']);
+        $m1 = Machine::factory()->forUnit($this->unit)->create(['name' => 'MESIN #1', 'is_active' => true]);
+        $m2 = Machine::factory()->forUnit($this->unit)->create(['name' => 'MESIN #2', 'is_active' => true]);
+        $m1->lubricantTypes()->sync([$lube->id]);
+        $m2->lubricantTypes()->sync([$lube->id]);
+
+        OperasiTug::query()->create([
+            'unit_id' => $this->unit->id, 'machine_id' => $m1->id, 'jenis' => TugJenis::Bbm,
+            'month' => 7, 'year' => 2026, 'nomor' => 'PREV-1', 'pekerjaan' => 'HAR RUTIN', 'cost_center' => 'CC-01', 'kode_perkiraan' => 'KP-01',
+        ]);
+        OperasiTug::query()->create([
+            'unit_id' => $this->unit->id, 'machine_id' => $m2->id, 'jenis' => TugJenis::Bbm,
+            'month' => 8, 'year' => 2026, 'nomor' => 'CURR-2', 'pekerjaan' => 'OVERHAUL', 'cost_center' => 'CC-02', 'kode_perkiraan' => 'KP-02',
+        ]);
+        OperasiPemakaianBbm::query()->create([
+            'unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026,
+            'raw_readings' => ["HSD_{$m1->id}" => ['4' => 400], "HSD_{$m2->id}" => ['5' => 500]], 'grand_total_liter' => 900,
+        ]);
+        OperasiPemakaianPelumas::query()->create([
+            'unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026,
+            'raw_readings' => ["{$lube->id}_{$m1->id}" => ['4' => 15], "{$lube->id}_{$m2->id}" => ['5' => 25]], 'grand_total_liter' => 40,
+        ]);
+
+        $machines = collect([$m1, $m2]);
+
+        foreach ([TugBbmDocument::class, TugPelumasDocument::class] as $class) {
+            $service = app($class);
+            $batched = $service->buildMany($this->unit, $machines, 8, 2026);
+            $individual = $machines->map(fn (Machine $m): array => $service->build($this->unit, $m, 8, 2026))->all();
+
+            $this->assertSame($individual, $batched, $class);
+            $this->assertSame(
+                $machines->map(fn (Machine $m, int $i): array => $service->forReport($individual[$i], $m))->all(),
+                $service->forReportMany($batched, $machines),
+                $class.' forReportMany',
+            );
+        }
     }
 
     private function seedInputs(): void

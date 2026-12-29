@@ -8,8 +8,8 @@
     the page itself embeds them (Berita Acara text, EmbedsReportLogo).
 --}}
 @php
-    $kopGambar = fn (string $path): string => ($embed ?? true) && is_file(public_path($path))
-        ? 'data:image/png;base64,'.base64_encode((string) file_get_contents(public_path($path)))
+    $kopGambar = fn (string $path): string => ($embed ?? true)
+        ? (\App\Support\PrintLogo::dataUri($path, 'image/png') ?? '/'.$path)
         : '/'.$path;
 @endphp
 <table class="kop-pita" style="width: 100%; border-collapse: collapse; margin: -4mm 0 6px;">

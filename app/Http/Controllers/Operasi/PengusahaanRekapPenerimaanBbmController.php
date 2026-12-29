@@ -17,6 +17,7 @@ use App\Services\ActivityLogger;
 use App\Services\Operasi\RekapPenerimaanBbmSheet;
 use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
+use App\Support\PrintLogo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -133,8 +134,6 @@ class PengusahaanRekapPenerimaanBbmController extends Controller
             ];
         }, $rows);
 
-        $logo = public_path('logo/sidebar-logo.png');
-
         return $this->streamReportPdf(
             $request,
             'fuel-facility.rekap-penerimaan-bbm-pdf',
@@ -147,7 +146,7 @@ class PengusahaanRekapPenerimaanBbmController extends Controller
                     'halaman' => '',
                 ],
                 'rows' => $printed,
-                'logo_pln' => is_file($logo) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logo)) : null,
+                'logo_pln' => PrintLogo::dataUri('logo/sidebar-logo.png', 'image/png'),
             ],
             sprintf('Rekap_Penerimaan_BBM_%s_%02d_%d.pdf', str_replace(' ', '_', $ulLabel), $month, $year),
             'landscape',

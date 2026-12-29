@@ -12,6 +12,7 @@ use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,7 +35,93 @@ class TugPelumasDocument extends TugDocument
 
     protected function columns(Unit $unit, Machine $machine): array
     {
-        return collect($this->sheet->columns($unit))
+        return $this->columnsFromList($this->sheet->columns($unit), $machine);
+    }
+
+    protected function prepareBatch(Unit $unit, Collection $machines, int $month, int $year): array
+    {
+        $rawColumns = $this->sheet->columns($unit);
+        $scopedColumns = $this->scopedColumns($unit, $rawColumns);
+        $sheet = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
+        $rawReadings = $sheet?->raw_readings ?? [];
+        $filled = $this->opname->fill($unit, $month, $year, $rawReadings, $scopedColumns);
+
+        return [
+            'raw_columns' => $rawColumns,
+            'scoped_columns' => $scopedColumns,
+            'sheet' => $sheet,
+            'raw_readings' => $rawReadings,
+            'filled' => $filled,
+        ];
+    }
+
+    protected function columnsForBatch(Unit $unit, Machine $machine, array $batch): array
+    {
+        return $this->columnsFromList($batch['raw_columns'], $machine);
+    }
+
+    protected function sourceForBatch(Unit $unit, Machine $machine, int $month, int $year, array $batch): array
+    {
+        return $this->sourceFromFilled($batch['scoped_columns'], $batch['sheet'], $batch['raw_readings'], $batch['filled'], $machine);
+    }
+
+    /**
+     * In a UL report a jenis pelumas without mesin in the master belongs to the
+     * mesin of every unit: keep those of the mesin's own unit, and any other
+     * that has pemakaian on this mesin.
+     */
+    public function forReport(array $document, Machine $machine): array
+    {
+        $own = LubricantType::query()->whereIn('unit_id', [$machine->unit_id])->pluck('id')->all();
+
+        return $this->filterReportColumns($document, $own);
+    }
+
+    public function forReportMany(array $documents, Collection $machines): array
+    {
+        $unitIds = $machines->pluck('unit_id')->filter()->unique()->values()->all();
+        $ownByUnit = $unitIds === []
+            ? collect()
+            : LubricantType::query()->whereIn('unit_id', $unitIds)->get(['id', 'unit_id'])->groupBy('unit_id')
+                ->map(fn ($group): array => $group->pluck('id')->all());
+
+        return $machines->values()->map(function (Machine $machine, int $index) use ($documents, $ownByUnit): array {
+            return $this->filterReportColumns($documents[$index], $ownByUnit->get($machine->unit_id, []));
+        })->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     * @param  list<int>  $ownLubricantIds
+     * @return array<string, mixed>
+     */
+    private function filterReportColumns(array $document, array $ownLubricantIds): array
+    {
+        $document['columns'] = array_values(array_filter(
+            $document['columns'],
+            fn (array $column): bool => in_array((int) $column['key'], $ownLubricantIds, true) || $document['totals'][$column['key']] > 0,
+        ));
+
+        return $document;
+    }
+
+    protected function source(Unit $unit, Machine $machine, int $month, int $year): array
+    {
+        $sheet = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
+        $rawReadings = $sheet?->raw_readings ?? [];
+        $columns = $this->scopedColumns($unit);
+        $filled = $this->opname->fill($unit, $month, $year, $rawReadings, $columns);
+
+        return $this->sourceFromFilled($columns, $sheet, $rawReadings, $filled, $machine);
+    }
+
+    /**
+     * @param  list<array{id: int, name: string, code: string|null, unit_label: string, machines: list<array{id: int}>}>  $lubricants
+     * @return list<array{key: string, name: string, code: string|null, unit_label: string}>
+     */
+    private function columnsFromList(array $lubricants, Machine $machine): array
+    {
+        return collect($lubricants)
             ->filter(fn (array $lubricant): bool => in_array($machine->id, array_column($lubricant['machines'], 'id'), true))
             ->map(fn (array $lubricant): array => [
                 'key' => (string) $lubricant['id'],
@@ -47,27 +134,13 @@ class TugPelumasDocument extends TugDocument
     }
 
     /**
-     * In a UL report a jenis pelumas without mesin in the master belongs to the
-     * mesin of every unit: keep those of the mesin's own unit, and any other
-     * that has pemakaian on this mesin.
+     * @param  list<array{id: int}>  $columns
+     * @param  array<string, array<int, mixed>>  $rawReadings
+     * @param  array{readings: array<string, array<int, mixed>>, shared: array<int, array<int, mixed>>, used: bool}  $filled
+     * @return array{readings: callable(string, int): float, has_sheet: bool, from_opname: bool, note: string|null}
      */
-    public function forReport(array $document, Machine $machine): array
+    private function sourceFromFilled(array $columns, ?OperasiPemakaianPelumas $sheet, array $rawReadings, array $filled, Machine $machine): array
     {
-        $own = LubricantType::query()->whereIn('unit_id', [$machine->unit_id])->pluck('id')->all();
-        $document['columns'] = array_values(array_filter(
-            $document['columns'],
-            fn (array $column): bool => in_array((int) $column['key'], $own, true) || $document['totals'][$column['key']] > 0,
-        ));
-
-        return $document;
-    }
-
-    protected function source(Unit $unit, Machine $machine, int $month, int $year): array
-    {
-        $sheet = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
-        $rawReadings = $sheet?->raw_readings ?? [];
-        $columns = $this->scopedColumns($unit);
-        $filled = $this->opname->fill($unit, $month, $year, $rawReadings, $columns);
         $readings = $filled['readings'];
         $machineUsedOpname = false;
 
@@ -206,11 +279,12 @@ class TugPelumasDocument extends TugDocument
      * Columns with unlinked lubricants (no machine_lubricant_type pivot rows)
      * scoped to their own unit's machines (falling back to all UL machines).
      *
+     * @param  list<array{id: int, name: string, code: string|null, unit_of_measure: string, unit_label: string, machines: list<array{id: int, name: string}>}>|null  $columns
      * @return list<array{id: int, name: string, code: string|null, unit_of_measure: string, unit_label: string, machines: list<array{id: int, name: string}>}>
      */
-    private function scopedColumns(Unit $unit): array
+    private function scopedColumns(Unit $unit, ?array $columns = null): array
     {
-        $columns = $this->sheet->columns($unit);
+        $columns ??= $this->sheet->columns($unit);
         $ids = array_column($columns, 'id');
         if ($ids === []) {
             return [];

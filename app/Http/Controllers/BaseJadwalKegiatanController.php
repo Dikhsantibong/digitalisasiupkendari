@@ -11,6 +11,7 @@ use App\Services\ActivityLogger;
 use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\JadwalKegiatanGroups;
+use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -286,10 +287,6 @@ abstract class BaseJadwalKegiatanController extends Controller
             $groups[] = ['roman' => $roman, 'label' => $label, 'rows' => $rows];
         }
 
-        $logo = fn (string $path, string $mime): ?string => file_exists(public_path($path))
-            ? "data:{$mime};base64,".base64_encode((string) file_get_contents(public_path($path)))
-            : null;
-
         return [$this->pdfTemplate(), [
             'unit' => $unit,
             'month' => $month,
@@ -305,8 +302,7 @@ abstract class BaseJadwalKegiatanController extends Controller
                 'operasi', 'k3' => $syncModule,
                 default => null,
             },
-            'logoLeft' => $logo('logo/sidebar-logo.png', 'image/png'),
-            'logoRight' => $logo('logo/mkp.jpg', 'image/jpeg'),
+            ...JadwalPdf::logos(),
             'has_saved' => $records->isNotEmpty(),
             'rows' => array_merge(...array_column($groups, 'rows')),
         ]];

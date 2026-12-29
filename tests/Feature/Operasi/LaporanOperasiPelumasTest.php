@@ -207,11 +207,26 @@ class LaporanOperasiPelumasTest extends TestCase
         $this->pelumas($this->induk, 'Total Aurelia');
         $this->pelumas($this->lain, 'Meditran SX Plus');
 
-        [, $pelumas] = $this->report()['tug-9'];
-        [$mirrlees, $cummins] = array_slice(preg_split('/REKAP BON PEMAKAIAN/i', $pelumas), 1);
+        // Multi-machine TUG 9 splits one part per machine (BBM parts first, then Pelumas parts).
+        $pelumasParts = array_values(array_filter(
+            $this->report()['tug-9'],
+            fn (string $part): bool => str_contains(mb_strtoupper($part), 'PELUMAS'),
+        ));
+        $this->assertCount(2, $pelumasParts);
 
-        $this->assertStringContainsStringIgnoringCase('Total Aurelia', $mirrlees);
-        $this->assertStringNotContainsStringIgnoringCase('Meditran SX Plus', $mirrlees);
-        $this->assertStringContainsStringIgnoringCase('Meditran SX Plus', $cummins);
+        $byMachine = collect($pelumasParts)->mapWithKeys(function (string $part): array {
+            if (str_contains($part, 'MIRRLEES #1')) {
+                return ['MIRRLEES #1' => $part];
+            }
+            if (str_contains($part, 'CUMMINS #1')) {
+                return ['CUMMINS #1' => $part];
+            }
+
+            return [];
+        });
+
+        $this->assertStringContainsStringIgnoringCase('Total Aurelia', (string) $byMachine->get('MIRRLEES #1'));
+        $this->assertStringNotContainsStringIgnoringCase('Meditran SX Plus', (string) $byMachine->get('MIRRLEES #1'));
+        $this->assertStringContainsStringIgnoringCase('Meditran SX Plus', (string) $byMachine->get('CUMMINS #1'));
     }
 }
