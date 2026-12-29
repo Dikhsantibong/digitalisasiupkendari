@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\ActivityEvent;
+use App\Enums\RoleName;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
@@ -22,7 +23,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,15 +35,71 @@ class UserController extends Controller
     use EmbedsReportLogo;
     use RendersReportPdf;
 
+    /**
+     * Exact role hierarchy order used when the Pengguna list is filtered by Unit:
+     * Manager UL → TL (Operasi–K3) → Project Leader & Koordinator → Operator (per Regu) → Non Shift.
+     *
+     * @var array<string, int>
+     */
+    private const ROLE_RANK = [
+        RoleName::ManagerUl->value => 10,
+        RoleName::TeamLeaderOperasi->value => 20,
+        RoleName::TeamLeaderOphar->value => 21,
+        RoleName::TeamLeaderPemeliharaan->value => 22,
+        RoleName::TeamLeaderK3->value => 23,
+        RoleName::ProjectLeaderOperasi->value => 30,
+        RoleName::SiteLeader->value => 31,
+        RoleName::ProjectKoordinatorUp->value => 32,
+        RoleName::KoordinatorOperasi->value => 33,
+        RoleName::KoordinatorPemeliharaan->value => 34,
+        RoleName::KoordinatorK3->value => 35,
+        RoleName::KoordinatorLogistik->value => 36,
+        RoleName::KoordinatorPdm->value => 37,
+        RoleName::KoordinatorFuelFacility->value => 38,
+        RoleName::KoordinatorCbmPdmUp->value => 39,
+        RoleName::Operator->value => 40,
+        RoleName::Harmes->value => 50,
+        RoleName::Harlist->value => 51,
+        RoleName::StafOperasi->value => 52,
+        RoleName::StafPemeliharaan->value => 53,
+        RoleName::StafK3->value => 54,
+        RoleName::OfficerCbmPdmUp->value => 55,
+        RoleName::AdminProjectUp->value => 56,
+        RoleName::PegawaiUp->value => 57,
+        RoleName::JofAdministrasiUmum->value => 58,
+        RoleName::AdminUl->value => 59,
+        RoleName::AkunUnit->value => 60,
+    ];
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', User::class);
 
-        $users = $this->filteredQuery($request)
-            ->paginate(15)
-            ->withQueryString();
+        if ($request->filled('unit_id')) {
+            $unitId = $request->integer('unit_id');
+            $selectedUnit = Unit::query()->find($unitId);
+            $sorted = $this->sortUsersForUnit(
+                $this->filteredQuery($request)->get(),
+                $unitId,
+                $selectedUnit?->service_unit_id,
+            );
+
+            $perPage = 100;
+            $currentPage = LengthAwarePaginator::resolveCurrentPage();
+            $users = (new LengthAwarePaginator(
+                $sorted->forPage($currentPage, $perPage)->values(),
+                $sorted->count(),
+                $perPage,
+                $currentPage,
+                ['path' => $request->url()],
+            ))->withQueryString();
+        } else {
+            $users = $this->filteredQuery($request)
+                ->paginate(15)
+                ->withQueryString();
+        }
 
         return Inertia::render('admin/users/index', [
             'users' => $users->through(fn (User $user): array => $this->presentUser($user)),
@@ -227,6 +286,7 @@ class UserController extends Controller
             'is_active' => $user->is_active,
             'regu' => $employee?->regu,
             'is_shift_leader' => (bool) ($employee?->is_shift_leader ?? false),
+            'role_group' => $user->getAttribute('role_group'),
             'employee_record_id' => $employee?->id,
             'last_login_at' => $user->last_login_at?->toIso8601String(),
             'created_at' => $user->created_at?->toIso8601String(),
@@ -332,7 +392,7 @@ class UserController extends Controller
             ->withOpenAccess()
             ->with([
                 'employee:id,user_id,unit_id,nip,regu,is_shift_leader',
-                'roleAssignments.role:id,display_name',
+                'roleAssignments.role:id,name,display_name',
                 'roleAssignments.unit:id,name',
                 'roleAssignments.serviceUnit:id,name',
             ])
@@ -353,7 +413,19 @@ class UserController extends Controller
                 $query->whereHas('roleAssignments', fn (Builder $query) => $query->where('role_id', $roleId));
             })
             ->when($request->input('unit_id'), function (Builder $query, $unitId): void {
-                $query->whereHas('roleAssignments', fn (Builder $query) => $query->where('unit_id', $unitId));
+                $selectedUnit = Unit::query()->find((int) $unitId);
+                $serviceUnitId = $selectedUnit?->service_unit_id;
+
+                $query->whereHas('roleAssignments', function (Builder $query) use ($unitId, $serviceUnitId): void {
+                    $query->where('unit_id', (int) $unitId);
+
+                    if ($serviceUnitId !== null) {
+                        $query->orWhere(function (Builder $sub) use ($serviceUnitId): void {
+                            $sub->where('service_unit_id', $serviceUnitId)
+                                ->whereHas('role', fn (Builder $roleQuery) => $roleQuery->where('name', RoleName::ManagerUl->value));
+                        });
+                    }
+                });
             })
             ->when($request->input('regu'), function (Builder $query, string $regu): void {
                 if ($regu === 'leader') {
@@ -369,6 +441,74 @@ class UserController extends Controller
     }
 
     /**
+     * Sort users in organisational hierarchy when filtered by a single unit,
+     * and attach a human-readable `role_group` label for table section headers.
+     *
+     * @param  Collection<int, User>  $users
+     * @return Collection<int, User>
+     */
+    private function sortUsersForUnit(Collection $users, int $unitId, ?int $serviceUnitId): Collection
+    {
+        $reguOrder = ['A' => 1, 'B' => 2, 'C' => 3, 'D' => 4];
+
+        $decorated = $users->map(function (User $user) use ($unitId, $serviceUnitId, $reguOrder): array {
+            $assignments = $user->roleAssignments;
+            $relevant = $assignments->filter(function (RoleAssignment $assignment) use ($unitId, $serviceUnitId): bool {
+                if ((int) $assignment->unit_id === $unitId) {
+                    return true;
+                }
+
+                return $serviceUnitId !== null
+                    && (int) $assignment->service_unit_id === $serviceUnitId
+                    && $assignment->role?->name === RoleName::ManagerUl->value;
+            });
+
+            $pool = $relevant->isNotEmpty() ? $relevant : $assignments;
+            $bestRank = $pool
+                ->map(fn (RoleAssignment $a): int => self::ROLE_RANK[$a->role?->name ?? ''] ?? 70)
+                ->min() ?? 70;
+
+            $employee = $user->employee;
+            if ($employee === null && filled($user->employee_id)) {
+                $employee = Employee::query()
+                    ->where('nip', $user->employee_id)
+                    ->first(['id', 'user_id', 'unit_id', 'nip', 'regu', 'is_shift_leader']);
+            }
+
+            $regu = $employee?->regu;
+            $isOperator = $bestRank === 40;
+            $shiftRank = $isOperator ? ($reguOrder[$regu ?? ''] ?? 9) : 0;
+            $leaderRank = $isOperator ? ($employee?->is_shift_leader ? 0 : 1) : 0;
+
+            $groupLabel = match (true) {
+                $bestRank === 10 => 'Manager UL',
+                $bestRank >= 20 && $bestRank <= 29 => 'Team Leader',
+                $bestRank >= 30 && $bestRank <= 39 => 'Project Leader & Koordinator',
+                $isOperator => $regu ? "Operator — Regu {$regu}" : 'Operator (Tanpa Regu)',
+                default => 'Non Shift',
+            };
+
+            $user->setAttribute('role_group', $groupLabel);
+
+            return [
+                'user' => $user,
+                'role_rank' => $bestRank,
+                'shift_rank' => $shiftRank,
+                'leader_rank' => $leaderRank,
+                'name' => mb_strtolower($user->name),
+            ];
+        });
+
+        return $decorated
+            ->sort(fn (array $a, array $b): int => ($a['role_rank'] <=> $b['role_rank'])
+                ?: ($a['shift_rank'] <=> $b['shift_rank'])
+                ?: ($a['leader_rank'] <=> $b['leader_rank'])
+                ?: strcmp($a['name'], $b['name']))
+            ->pluck('user')
+            ->values();
+    }
+
+    /**
      * @return array{0: array<string, mixed>, 1: string, 2: string, 3: list<array<string, mixed>>}
      */
     private function buildExportPayload(Request $request): array
@@ -377,6 +517,9 @@ class UserController extends Controller
         $unit = $request->filled('unit_id')
             ? Unit::query()->find($request->integer('unit_id'))
             : null;
+        if ($unit !== null) {
+            $users = $this->sortUsersForUnit($users, $unit->id, $unit->service_unit_id);
+        }
         $role = $request->filled('role_id')
             ? Role::query()->find($request->integer('role_id'))
             : null;

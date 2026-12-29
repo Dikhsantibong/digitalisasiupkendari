@@ -51,6 +51,7 @@ class KoordinatorController extends Controller
             ],
             'groups' => $groups,
             'totals' => $this->workforce->totals(array_merge(...array_column($groups, 'employees'))),
+            ...$this->workforce->attendanceSheets($selected, $month, $year),
         ]);
     }
 

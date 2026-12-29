@@ -501,6 +501,65 @@ class BotWhatsappTest extends TestCase
         yield 'last month' => ['laporan pdm poasia bulan lalu', BotCommand::REPORT, ['PLTD Poasia'], ['division' => 'pdm', 'lastMonth' => true]];
         yield 'numeric month' => ['laporan operasi poasia 11/2026', BotCommand::REPORT, ['PLTD Poasia'], ['month' => 11, 'year' => 2026]];
         yield 'typing error' => ['data poasai', BotCommand::DATA, [], ['unknown' => ['poasai']]];
+        yield 'beban shortcut' => ['beban poasia jam 14', BotCommand::DATA, ['PLTD Poasia'], ['hour' => 14]];
+        yield 'kondisi shortcut' => ['kondisi poasia', BotCommand::STATUS, ['PLTD Poasia']];
+        yield 'gangguan shortcut' => ['gangguan poasia', BotCommand::STATUS, ['PLTD Poasia']];
+        yield 'absensi shortcut' => ['absensi pegawai poasia', BotCommand::ATTENDANCE, ['PLTD Poasia']];
+        yield 'daftar unit' => ['daftar unit', BotCommand::UNITS];
+        yield 'non project report' => ['laporan non project k3 poasia november', BotCommand::REPORT, ['PLTD Poasia'], ['division' => 'k3', 'month' => 11, 'pengusahaan' => true, 'project' => false]];
+        yield 'pengusahaan report' => ['laporan pengusahaan operasi poasia 11/2026', BotCommand::REPORT, ['PLTD Poasia'], ['division' => 'operasi', 'month' => 11, 'year' => 2026, 'pengusahaan' => true]];
+        yield 'project shorthand' => ['project operasi poasia november', BotCommand::REPORT, ['PLTD Poasia'], ['division' => 'operasi', 'month' => 11, 'project' => true]];
+        yield 'last month kemarin' => ['lap operasi poasia bulan kemarin', BotCommand::REPORT, ['PLTD Poasia'], ['division' => 'operasi', 'lastMonth' => true]];
+    }
+
+    public function test_interactive_numbered_choices_and_new_non_ai_commands(): void
+    {
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+        $admin->update(['phone' => '6281200000002']);
+
+        // Bare number without an active menu is ignored and never stored.
+        $this->chat('1', '6281200000002')->assertOk();
+        Http::assertNothingSent();
+        $this->assertSame(0, BotMessage::query()->count());
+
+        // Menu registers numbered choices: replying "1" runs Data Engine prompt.
+        $this->chat('menu', '6281200000002')->assertOk();
+        $this->assertStringContainsString('*1.*', $this->answers()[0]);
+        $this->chat('1', '6281200000002')->assertOk();
+        $this->assertStringContainsString('*Unit yang mana?*', $this->answers()[1]);
+
+        // Disambiguation prompt registers unit numbers: replying "2" picks the second unit.
+        $this->chat('data kolaka', '6281200000002')->assertOk();
+        $this->assertStringContainsString('Atau balas angka: *1*', $this->answers()[2]);
+        $this->chat('2', '6281200000002')->assertOk();
+        $this->assertStringContainsString('*Data Engine*', $this->answers()[3]);
+        $this->assertStringContainsString('PLTG Kolaka', $this->answers()[3]);
+
+        // Report prompt without division lets user reply with number.
+        $this->fakeReport('%PDF-1.7 isi');
+        $this->chat('laporan operasi poasia november')->assertOk();
+        $this->assertStringContainsString('Laporan Project Operasi', $this->answers()[4]);
+
+        $this->chat('daftar unit', '6281200000002')->assertOk();
+        $this->assertStringContainsString('*Daftar Unit*', $this->answers()[6]);
+        $this->assertStringContainsString('PLTD Poasia', $this->answers()[6]);
+
+        $this->chat('absensi poasia', '6281200000002')->assertOk();
+        $this->assertStringContainsString('*Rekap Absensi*', $this->answers()[7]);
+    }
+
+    public function test_explicit_non_project_and_project_report_commands(): void
+    {
+        $this->fakeReport('%PDF-1.7 isi');
+        $tl = $this->userWithRole(RoleName::TeamLeaderK3, $this->kolaka);
+        $tl->update(['phone' => '6281200000008']);
+
+        $this->chat('laporan non project k3 kolaka 11/2026', '6281200000008')->assertOk();
+        $this->assertStringContainsString('*Laporan K3 & Keamanan*', $this->answers()[0]);
+        $this->assertStringNotContainsStringIgnoringCase('pengusahaan', preg_replace('#https?://\S+#', '', $this->answers()[0]));
+
+        $this->chat('laporan project k3 pltd kolaka 11/2026', '6281200000008')->assertOk();
+        $this->assertStringContainsString('*Laporan Project K3 & Keamanan*', $this->answers()[2]);
     }
 
     public function test_numbers_are_compared_in_one_form(): void

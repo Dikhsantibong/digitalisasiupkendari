@@ -20,6 +20,10 @@ final readonly class BotCommand
 
     public const LOGSHEET = 'logsheet';
 
+    public const ATTENDANCE = 'absensi';
+
+    public const UNITS = 'unit';
+
     public const REPORT = 'laporan';
 
     public const DIVISIONS = ['operasi', 'har', 'k3', 'logistik', 'pdm'];
@@ -31,6 +35,7 @@ final readonly class BotCommand
      * @param  bool  $project  "laporan project …"
      * @param  bool  $understood  false = addressed to the bot, but no command in it: the menu is only a guess
      * @param  bool  $byAi  read from a free sentence by {@see BotQuestions}
+     * @param  bool  $pengusahaan  "laporan pengusahaan …" / "laporan non project …"
      */
     public function __construct(
         public string $intent,
@@ -45,5 +50,6 @@ final readonly class BotCommand
         public bool $lastMonth = false,
         public bool $understood = true,
         public bool $byAi = false,
+        public bool $pengusahaan = false,
     ) {}
 }

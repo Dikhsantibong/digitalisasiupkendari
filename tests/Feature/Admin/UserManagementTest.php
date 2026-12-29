@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\ActivityEvent;
 use App\Enums\RoleName;
+use App\Models\Employee;
 use App\Models\Role;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -300,5 +301,83 @@ class UserManagementTest extends TestCase
             ->assertOk();
 
         $this->assertSame('application/pdf', $pdfResponse->headers->get('Content-Type'));
+    }
+
+    public function test_filtering_by_unit_orders_users_by_role_hierarchy_and_shift(): void
+    {
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $serviceUnit = ServiceUnit::factory()->create(['name' => 'UL Uji']);
+        $unit = Unit::factory()->forServiceUnit($serviceUnit)->create(['name' => 'PLTD Hierarki']);
+
+        $makeUser = function (string $name, RoleName $role, ?string $regu = null, bool $isLeader = false) use ($unit, $serviceUnit): User {
+            $user = User::factory()->create(['name' => $name]);
+            $scope = $role === RoleName::ManagerUl ? $serviceUnit : $unit;
+            $user->assignRole($role, $scope);
+
+            if ($regu !== null) {
+                Employee::factory()->forUnit($unit)->create([
+                    'user_id' => $user->id,
+                    'name' => $name,
+                    'regu' => $regu,
+                    'is_shift_leader' => $isLeader,
+                    'is_active' => true,
+                ]);
+            }
+
+            return $user;
+        };
+
+        $makeUser('Zaki Manager', RoleName::ManagerUl);
+        $makeUser('Wawan TL K3', RoleName::TeamLeaderK3);
+        $makeUser('Budi TL Operasi', RoleName::TeamLeaderOperasi);
+        $makeUser('Dedi TL Har', RoleName::TeamLeaderPemeliharaan);
+        $makeUser('Yunus Koord PdM', RoleName::KoordinatorPdm);
+        $makeUser('Aldi Project Leader', RoleName::ProjectLeaderOperasi);
+        $makeUser('Candra Koord Operasi', RoleName::KoordinatorOperasi);
+        $makeUser('Rian Op B', RoleName::Operator, 'B', false);
+        $makeUser('Fajar Leader B', RoleName::Operator, 'B', true);
+        $makeUser('Eko Op A', RoleName::Operator, 'A', false);
+        $makeUser('Gita Leader A', RoleName::Operator, 'A', true);
+        $makeUser('Hadi Harmes', RoleName::Harmes);
+        $makeUser('Indra Staf', RoleName::StafOperasi);
+
+        $expectedOrder = [
+            'Zaki Manager',
+            'Budi TL Operasi',
+            'Dedi TL Har',
+            'Wawan TL K3',
+            'Aldi Project Leader',
+            'Candra Koord Operasi',
+            'Yunus Koord PdM',
+            'Gita Leader A',
+            'Eko Op A',
+            'Fajar Leader B',
+            'Rian Op B',
+            'Hadi Harmes',
+            'Indra Staf',
+        ];
+
+        $response = $this->withoutVite()
+            ->actingAs($superAdmin)
+            ->get(route('admin.users.index', ['unit_id' => $unit->id]))
+            ->assertOk();
+
+        $rows = collect($response->viewData('page')['props']['users']['data']);
+        $this->assertSame($expectedOrder, $rows->pluck('name')->all());
+
+        $groups = $rows->pluck('role_group', 'name');
+        $this->assertSame('Manager UL', $groups['Zaki Manager']);
+        $this->assertSame('Team Leader', $groups['Budi TL Operasi']);
+        $this->assertSame('Project Leader & Koordinator', $groups['Aldi Project Leader']);
+        $this->assertSame('Operator — Regu A', $groups['Gita Leader A']);
+        $this->assertSame('Operator — Regu B', $groups['Fajar Leader B']);
+        $this->assertSame('Non Shift', $groups['Hadi Harmes']);
+
+        $export = $this->actingAs($superAdmin)
+            ->getJson(route('admin.users.export-data', ['unit_id' => $unit->id]))
+            ->assertOk()
+            ->json('accounts');
+
+        $this->assertSame($expectedOrder, array_column($export, 'name'));
     }
 }

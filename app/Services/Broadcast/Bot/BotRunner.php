@@ -63,6 +63,7 @@ class BotRunner
         private readonly BotReportPdf $reports,
         private readonly BroadcastGateways $gateways,
         private readonly MaintenanceMode $maintenance,
+        private readonly BotChoices $choices,
     ) {}
 
     public static function enabled(): bool
@@ -88,10 +89,13 @@ class BotRunner
         $inGroup = str_contains($sender, '@g.us') || filled($chat['member'] ?? null);
         $number = BotNumbers::normalize($sender);
 
-        if ($inGroup || $number === null || ! $this->questions->accepts($text)) {
+        $resolved = $number !== null ? $this->choices->resolve($number, $text) : null;
+
+        if ($inGroup || $number === null || ($resolved === null && ! $this->questions->accepts($text))) {
             return;
         }
 
+        $effectiveText = $resolved ?? $text;
         $id = is_scalar($chat['inboxid'] ?? null) && filled($chat['inboxid'])
             ? (string) $chat['inboxid']
             : sha1($number.'|'.$text.'|'.(is_scalar($chat['timestamp'] ?? null) ? $chat['timestamp'] : ''));
@@ -106,7 +110,7 @@ class BotRunner
         $message = BotMessage::query()->createOrFirst(['inbox_key' => $key], [
             'user_id' => $accounts->count() === 1 ? $accounts->first()->id : null,
             'sender' => $number,
-            'text' => $text,
+            'text' => $effectiveText,
             'status' => BotMessageStatus::Pending,
         ]);
 
@@ -159,7 +163,7 @@ class BotRunner
             }
 
             $message->read_by_ai = $command->byAi;
-            $reply = $this->answers->to($user, $command, $now);
+            $reply = $this->answers->to($user, $command, $now, $message->sender);
             $error = $this->say($message, $reply->text);
 
             if ($error === null && $reply->report !== null) {

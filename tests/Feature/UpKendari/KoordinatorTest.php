@@ -190,7 +190,13 @@ class KoordinatorTest extends TestCase
                 ->where('groups.1.employees.0.percent', 50)
                 ->where('groups.1.totals', ['pegawai' => 1, 'jadwal_kerja' => 2, 'hadir' => 1, 'terlambat' => 0, 'tidak_hadir' => 1, 'sakit' => 1, 'izin' => 0, 'cuti' => 0, 'alpha' => 0, 'percent' => 50])
                 ->where('totals.pegawai', 2)
-                ->where('totals.percent', 50));
+                ->where('totals.percent', 50)
+                ->has('days', 31)
+                ->has('codes')
+                ->has('sheets', 2)
+                ->where('sheets.1.unit.name', 'PLTD Wua-Wua')
+                ->where('sheets.1.sections.0.employees.0.cells.1', 'P')
+                ->where('sheets.1.sections.0.employees.0.presence.1.in', fn ($in): bool => is_string($in) && $in !== ''));
 
         $this->get(route('up-kendari.koordinator.absensi.index', ['unit_id' => $this->up->id, 'month' => 11, 'year' => 2026]))
             ->assertInertia(fn ($page) => $page->has('groups', 1)->where('filters', ['unit_id' => $this->up->id, 'month' => 11, 'year' => 2026])->where('totals.percent', null));

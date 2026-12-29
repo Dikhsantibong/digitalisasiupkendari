@@ -2,13 +2,21 @@
 
 namespace App\Services\UpKendari;
 
+use App\Enums\ScheduleGroupType;
 use App\Enums\UnitType;
 use App\Enums\UpKendariPosition;
+use App\Models\AttendanceCode;
 use App\Models\Employee;
+use App\Models\EmployeePresence;
+use App\Models\Holiday;
 use App\Models\Unit;
+use App\Models\WorkSchedule;
 use App\Services\Monitoring\OperationalMonitoring;
+use App\Services\Operator\AttendanceRoster;
+use App\Services\Operator\PresenceRecorder;
 use App\Services\ProjectLeader\WorkforceRoster;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as SupportCollection;
 
 /**
@@ -23,9 +31,12 @@ class KoordinatorWorkforce
 {
     private const COUNTS = ['jadwal_kerja', 'hadir', 'terlambat', 'tidak_hadir', 'sakit', 'izin', 'cuti', 'alpha'];
 
+    private const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
     public function __construct(
         private readonly OperationalMonitoring $monitoring,
         private readonly WorkforceRoster $roster,
+        private readonly AttendanceRoster $attendanceRoster,
     ) {}
 
     /**
@@ -95,6 +106,114 @@ class KoordinatorWorkforce
             'percent' => $sums['jadwal_kerja'] > 0
                 ? (int) round(max(0, $sums['jadwal_kerja'] - $sums['tidak_hadir']) / $sums['jadwal_kerja'] * 100)
                 : null,
+        ];
+    }
+
+    /**
+     * Daily Jadwal Shift & Absensi sheets (matching Operator Absensi) for all
+     * selected units, loaded in batch queries.
+     *
+     * @param  Collection<int, Unit>  $units
+     * @return array{days: list<array<string, mixed>>, codes: list<array<string, mixed>>, today: string, sheets: list<array<string, mixed>>}
+     */
+    public function attendanceSheets(Collection $units, int $month, int $year): array
+    {
+        $codes = AttendanceCode::query()->where('is_active', true)->orderBy('sort_order')->orderBy('id')->get();
+        $codeById = $codes->keyBy('id');
+        $holidays = Holiday::query()->whereYear('date', $year)->whereMonth('date', $month)->get(['date', 'description']);
+        $unitIds = $units->pluck('id')->all();
+
+        $cells = [];
+        $notes = [];
+        if ($unitIds !== []) {
+            $schedules = WorkSchedule::query()->with('entries')
+                ->whereIn('unit_id', $unitIds)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->get();
+
+            foreach ($schedules as $schedule) {
+                foreach ($schedule->entries as $entry) {
+                    $day = (int) $entry->work_date->day;
+                    $code = $codeById->get($entry->attendance_code_id)?->code;
+                    if ($code !== null) {
+                        $cells[$schedule->unit_id][$entry->employee_id][$day] = $code;
+                    }
+                    if ($entry->attendance_request_id !== null && $entry->note !== null) {
+                        $notes[$schedule->unit_id][$entry->employee_id][$day] = $entry->note;
+                    }
+                }
+            }
+        }
+
+        $presence = [];
+        if ($unitIds !== []) {
+            $presences = EmployeePresence::query()
+                ->whereIn('unit_id', $unitIds)
+                ->whereYear('work_date', $year)
+                ->whereMonth('work_date', $month)
+                ->get();
+
+            foreach ($presences as $p) {
+                $presence[$p->unit_id][$p->employee_id][(int) $p->work_date->day] = [
+                    'in' => $p->check_in_at->timezone(PresenceRecorder::TIMEZONE)->format('H:i'),
+                    'out' => $p->check_out_at?->timezone(PresenceRecorder::TIMEZONE)->format('H:i'),
+                    'late' => $p->late_minutes,
+                    'shift' => $p->shift_code,
+                    'note' => $p->check_in_note,
+                ];
+            }
+        }
+
+        $days = collect(range(1, Carbon::create($year, $month, 1)->daysInMonth))
+            ->map(function (int $day) use ($year, $month, $holidays): array {
+                $date = Carbon::create($year, $month, $day);
+                $holiday = $holidays->first(fn (Holiday $h): bool => $h->date->day === $day);
+
+                return [
+                    'day' => $day,
+                    'name' => self::DAY_NAMES[$date->dayOfWeek],
+                    'is_weekend' => $date->isWeekend(),
+                    'is_holiday' => $holiday !== null,
+                    'holiday' => $holiday?->description,
+                ];
+            })->all();
+
+        $sheets = $units->map(function (Unit $unit) use ($cells, $notes, $presence): array {
+            $section = fn (ScheduleGroupType $group): array => [
+                'key' => $group->value,
+                'label' => $group === ScheduleGroupType::Shift ? 'Kerja Shift' : 'Non Shift',
+                'employees' => $this->attendanceRoster->employees($unit, $group)->map(fn (Employee $e): array => [
+                    'id' => $e->id,
+                    'name' => $e->name,
+                    'nip' => $e->nip,
+                    'position' => $e->position,
+                    'regu' => $e->regu,
+                    'is_shift_leader' => (bool) $e->is_shift_leader,
+                    'cells' => $cells[$unit->id][$e->id] ?? (object) [],
+                    'notes' => $notes[$unit->id][$e->id] ?? (object) [],
+                    'presence' => $presence[$unit->id][$e->id] ?? (object) [],
+                ])->all(),
+            ];
+
+            return [
+                'unit' => ['id' => $unit->id, 'name' => $unit->name],
+                'sections' => [$section(ScheduleGroupType::Shift), $section(ScheduleGroupType::NonShift)],
+            ];
+        })->values()->all();
+
+        return [
+            'days' => $days,
+            'codes' => $codes->map(fn (AttendanceCode $c): array => [
+                'code' => $c->code,
+                'label' => $c->label,
+                'type' => $c->type->value,
+                'hitung_hadir' => $c->hitung_hadir,
+                'jam_mulai' => $c->jam_mulai,
+                'jam_selesai' => $c->jam_selesai,
+            ])->all(),
+            'today' => Carbon::now(PresenceRecorder::TIMEZONE)->toDateString(),
+            'sheets' => $sheets,
         ];
     }
 }

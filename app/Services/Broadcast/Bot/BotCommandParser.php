@@ -21,8 +21,13 @@ class BotCommandParser
 
     private const INTENTS = [
         'menu' => BotCommand::MENU, 'bantuan' => BotCommand::MENU, 'help' => BotCommand::MENU, 'perintah' => BotCommand::MENU,
-        'data' => BotCommand::DATA, 'engine' => BotCommand::DATA, 'status' => BotCommand::STATUS, 'cuaca' => BotCommand::WEATHER,
-        'logsheet' => BotCommand::LOGSHEET, 'laporan' => BotCommand::REPORT, 'lap' => BotCommand::REPORT,
+        'data' => BotCommand::DATA, 'engine' => BotCommand::DATA, 'beban' => BotCommand::DATA, 'daya' => BotCommand::DATA,
+        'status' => BotCommand::STATUS, 'kondisi' => BotCommand::STATUS, 'gangguan' => BotCommand::STATUS, 'fo' => BotCommand::STATUS,
+        'cuaca' => BotCommand::WEATHER,
+        'logsheet' => BotCommand::LOGSHEET,
+        'absensi' => BotCommand::ATTENDANCE, 'absen' => BotCommand::ATTENDANCE, 'kehadiran' => BotCommand::ATTENDANCE,
+        'laporan' => BotCommand::REPORT, 'lap' => BotCommand::REPORT, 'report' => BotCommand::REPORT,
+        'project' => BotCommand::REPORT, 'proyek' => BotCommand::REPORT, 'pengusahaan' => BotCommand::REPORT,
     ];
 
     /** Words around a command that change nothing. */
@@ -33,8 +38,11 @@ class BotCommandParser
     ];
 
     private const DIVISIONS = [
-        'operasi' => 'operasi', 'har' => 'har', 'pemeliharaan' => 'har', 'k3' => 'k3', 'k3l' => 'k3', 'keamanan' => 'k3', 'kam' => 'k3',
-        'logistik' => 'logistik', 'gudang' => 'logistik', 'pdm' => 'pdm',
+        'operasi' => 'operasi', 'ops' => 'operasi',
+        'har' => 'har', 'pemeliharaan' => 'har', 'harmes' => 'har', 'harlist' => 'har',
+        'k3' => 'k3', 'k3l' => 'k3', 'keamanan' => 'k3', 'kam' => 'k3',
+        'logistik' => 'logistik', 'gudang' => 'logistik',
+        'pdm' => 'pdm', 'cbm' => 'pdm',
     ];
 
     private const MONTHS = [
@@ -55,12 +63,19 @@ class BotCommandParser
         }
 
         $text = (string) preg_replace(self::ADDRESSED, '', $text, 1, $addressed);
+        // Normalize "non-project" / "non project" / "non proyek" before tokenization so it maps cleanly to pengusahaan.
+        $text = (string) preg_replace('/\bnon[\s-]*pro(?:ject|yek)\b/i', 'pengusahaan', $text);
+
+        if (preg_match('/^(?:daftar|list)\s+unit\b/', $text) === 1) {
+            return new BotCommand(BotCommand::UNITS, collect());
+        }
+
         [$text, $hour] = $this->takeHour($text);
         [$text, $month, $year] = $this->takeNumericMonth($text);
 
         $all = preg_split('/[^a-z0-9]+/', $text, flags: PREG_SPLIT_NO_EMPTY) ?: [];
         $words = array_values(array_diff($all, self::FILLERS));
-        [$intent, $words] = $this->takeIntent($words);
+        [$intent, $words, $project, $pengusahaan] = $this->takeIntent($words);
 
         if ($intent === null) {
             return $addressed > 0 ? new BotCommand(BotCommand::MENU, collect(), understood: $all === []) : null;
@@ -71,7 +86,6 @@ class BotCommandParser
         }
 
         $division = null;
-        $project = false;
         $lastMonth = false;
         $yesterday = false;
         $names = [];
@@ -80,14 +94,20 @@ class BotCommandParser
                 $division ??= self::DIVISIONS[$word];
             } elseif ($intent === BotCommand::REPORT && in_array($word, ['project', 'proyek'], true)) {
                 $project = true;
+            } elseif ($intent === BotCommand::REPORT && in_array($word, ['pengusahaan', 'bidang', 'divisi'], true)) {
+                $pengusahaan = true;
             } elseif ($intent === BotCommand::REPORT && isset(self::MONTHS[$word])) {
                 $month ??= self::MONTHS[$word];
             } elseif ($intent === BotCommand::REPORT && preg_match('/^20\d{2}$/', $word) === 1) {
                 $year ??= (int) $word;
-            } elseif ($intent === BotCommand::REPORT && $word === 'lalu') {
+            } elseif ($intent === BotCommand::REPORT && in_array($word, ['lalu', 'kemarin'], true)) {
                 $lastMonth = true;
             } elseif (in_array($intent, [BotCommand::DATA, BotCommand::STATUS], true) && $word === 'kemarin') {
                 $yesterday = true;
+            } elseif ($intent === BotCommand::LOGSHEET && in_array($word, ['kosong', 'lengkap'], true)) {
+                continue;
+            } elseif ($intent === BotCommand::ATTENDANCE && in_array($word, ['hadir', 'rekap', 'pegawai', 'karyawan'], true)) {
+                continue;
             } else {
                 $names[] = $word;
             }
@@ -97,11 +117,23 @@ class BotCommandParser
         $unknown = $names !== [] && $units->isEmpty() ? $names : [];
 
         // A name typed wrong gets help; a sentence that only starts like a command is a chat with a person.
-        if ($unknown !== [] && $addressed === 0 && (count($unknown) > 2 || count($all) > 5)) {
+        if ($unknown !== [] && $addressed === 0 && (count($unknown) > 2 || count($all) > 5 || in_array('berapa', $unknown, true) || str_ends_with($text, '?'))) {
             return null;
         }
 
-        return new BotCommand($intent, $units, $unknown, $hour, $yesterday, $division, $project, $month, $year, $lastMonth);
+        return new BotCommand(
+            $intent,
+            $units,
+            $unknown,
+            $hour,
+            $yesterday,
+            $division,
+            $project,
+            $month,
+            $year,
+            $lastMonth,
+            pengusahaan: $pengusahaan,
+        );
     }
 
     /**
@@ -125,16 +157,25 @@ class BotCommandParser
      * "laporan data engine", "data cuaca".
      *
      * @param  list<string>  $words
-     * @return array{0: string|null, 1: list<string>}
+     * @return array{0: string|null, 1: list<string>, 2: bool, 3: bool}
      */
     private function takeIntent(array $words): array
     {
         $intent = null;
+        $project = false;
+        $pengusahaan = false;
+
         while ($words !== [] && isset(self::INTENTS[$words[0]])) {
-            $intent = self::INTENTS[array_shift($words)];
+            $token = array_shift($words);
+            $intent = self::INTENTS[$token];
+            if (in_array($token, ['project', 'proyek'], true)) {
+                $project = true;
+            } elseif ($token === 'pengusahaan') {
+                $pengusahaan = true;
+            }
         }
 
-        return [$intent, $words];
+        return [$intent, $words, $project, $pengusahaan];
     }
 
     /**

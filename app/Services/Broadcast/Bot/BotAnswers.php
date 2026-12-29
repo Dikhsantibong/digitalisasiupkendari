@@ -12,6 +12,7 @@ use App\Services\Broadcast\EngineReport;
 use App\Services\Broadcast\MessageComposer;
 use App\Services\Broadcast\UnitWeather;
 use App\Services\Dashboard\SuperAdminOversight;
+use App\Services\Monitoring\OperationalMonitoring;
 use App\Services\Operasi\Reports\ReportRegistry;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\UlReportScope;
@@ -52,12 +53,18 @@ class BotAnswers
         private readonly ReportRegistry $operasiReports,
         private readonly ReportWorkflowService $workflows,
         private readonly BotQuestions $questions,
+        private readonly BotChoices $choices,
+        private readonly OperationalMonitoring $monitoring,
     ) {}
 
-    public function to(User $user, BotCommand $command, Carbon $now): BotReply
+    public function to(User $user, BotCommand $command, Carbon $now, ?string $sender = null): BotReply
     {
         if ($command->intent === BotCommand::MENU) {
-            return new BotReply(($command->byAi ? "*Pertanyaan itu belum dapat dijawab*\n\n" : '').$this->menu($user));
+            return new BotReply(($command->byAi ? "*Pertanyaan itu belum dapat dijawab*\n\n" : '').$this->menu($user, $sender));
+        }
+
+        if ($command->intent === BotCommand::UNITS) {
+            return new BotReply($this->unitList($user, $sender));
         }
 
         if ($command->unknown !== []) {
@@ -65,49 +72,73 @@ class BotAnswers
         }
 
         return match ($command->intent) {
-            BotCommand::DATA => new BotReply($this->data($user, $command, $now)),
+            BotCommand::DATA => new BotReply($this->data($user, $command, $now, $sender)),
             BotCommand::STATUS => new BotReply($this->status($user, $command, $now)),
-            BotCommand::WEATHER => new BotReply($this->weather($user, $command, $now)),
+            BotCommand::WEATHER => new BotReply($this->weather($user, $command, $now, $sender)),
             BotCommand::LOGSHEET => new BotReply($this->logsheet($user, $command, $now)),
-            default => $this->report($user, $command, $now),
+            BotCommand::ATTENDANCE => new BotReply($this->attendance($user, $command, $now)),
+            default => $this->report($user, $command, $now, $sender),
         };
     }
 
-    /** The commands this account can use. */
-    public function menu(User $user): string
+    /** The commands this account can use, numbered so users can reply with "1", "2", etc. */
+    public function menu(User $user, ?string $sender = null): string
     {
-        $unit = $this->visible($user)->first();
+        $visible = $this->visible($user);
+        $unit = $visible->first();
         if ($unit === null) {
             return "*Bot KIT-SIPP*\nAkun Anda belum ditugaskan pada unit mana pun.";
         }
 
         $name = $this->units->typed($unit);
         $lines = [];
+        $choices = [];
+        $add = function (string $text, string $command) use (&$lines, &$choices): void {
+            $num = count($lines) + 1;
+            $lines[] = "*{$num}.* {$text}";
+            $choices[$num] = $command;
+        };
+
         if ($user->hasPermissionTo(PermissionName::OperatorLogsheetView)) {
-            $lines = [
-                "*data {$name}*\nData tiap mesin pada jam terakhir. Jam lain: *data {$name} jam 14*",
-                "*status mesin*\nStatus mesin semua unit. Satu unit: *status mesin {$name}*",
-                "*logsheet*\nMesin yang logsheetnya belum lengkap hari ini.",
-            ];
+            $add("*data {$name}*\nData tiap mesin pada jam terakhir (alias: *beban {$name} jam 14*).", $visible->count() === 1 ? "data {$name}" : 'data');
+            $add("*status mesin*\nStatus & gangguan mesin (alias: *kondisi {$name}*, *gangguan*).", 'status mesin');
+            $add("*logsheet*\nMesin yang logsheetnya belum lengkap hari ini.", 'logsheet');
+        }
+        if ($user->hasPermissionTo(PermissionName::OperatorAbsensiView) || $user->hasPermissionTo(PermissionName::MonitoringView)) {
+            $add("*absensi {$name}*\nRekap kehadiran pegawai bulan ini.", $visible->count() === 1 ? "absensi {$name}" : 'absensi');
         }
         if ($this->weather->configured()) {
-            $lines[] = "*cuaca {$name}*\nCuaca terkini di unit.";
+            $add("*cuaca {$name}*\nCuaca terkini di unit.", $visible->count() === 1 ? "cuaca {$name}" : 'cuaca');
         }
 
         $divisions = $this->divisions($user);
         if ($divisions !== []) {
             $month = Str::lower(Indonesian::monthName((int) now(config('wa_broadcast.timezone'))->month));
-            $lines[] = "*laporan {$divisions[0]} {$name} {$month}*\nBerkas PDF laporan bulanan. Bidang: ".implode(', ', $divisions).'.';
+            $add(
+                "*laporan {$divisions[0]} {$name} {$month}*\nPDF laporan bulanan. Bidang: ".implode(', ', $divisions).'.',
+                count($divisions) === 1 && $visible->count() === 1 ? "laporan {$divisions[0]} {$name} {$month}" : 'laporan',
+            );
 
             // Whoever may open both forms of a divisi gets the one per bidang; the other has to be named.
             $both = array_search(true, array_map(fn (array $forms): bool => $forms[0] !== null && $user->hasPermissionTo($forms[0]->viewPermission()) && $user->hasPermissionTo($forms[1]->viewPermission()), self::REPORTS), true);
             if ($both !== false) {
-                $lines[] = '*laporan project '.self::DIVISION_WORDS[$both]." {$name} {$month}*\nLaporan Project dari bidang yang sama.";
+                $add(
+                    '*laporan project '.self::DIVISION_WORDS[$both]." {$name} {$month}*\nLaporan Project dari bidang yang sama (alias: *laporan non project*).",
+                    'laporan project',
+                );
             }
+        }
+
+        if ($visible->count() > 1) {
+            $add("*daftar unit*\nLihat nama singkat seluruh unit yang dapat diakses.", 'daftar unit');
         }
 
         if ($lines === []) {
             return "*Bot KIT-SIPP*\nAkun Anda tidak memiliki akses ke data atau laporan yang dapat diminta di sini.";
+        }
+
+        if ($sender !== null) {
+            $this->choices->remember($sender, $choices);
         }
 
         if ($this->questions->configured()) {
@@ -115,12 +146,64 @@ class BotAnswers
             $lines[] = "*bot, {$example}*\nPertanyaan dengan kalimat biasa. Awali dengan kata bot.";
         }
 
-        return "*Bot KIT-SIPP*\nKetik salah satu perintah ini:\n\n".implode("\n\n", $lines);
+        $total = count($choices);
+
+        return "*Bot KIT-SIPP*\nKetik salah satu perintah ini:\n\n".implode("\n\n", $lines)."\n\nBalas *angka* (1–{$total}) untuk cepat.";
     }
 
-    private function data(User $user, BotCommand $command, Carbon $now): string
+    private function unitList(User $user, ?string $sender = null): string
     {
-        $unit = $this->oneUnit($user, $command, BotCommand::DATA);
+        $visible = $this->visible($user);
+        if ($visible->isEmpty()) {
+            return $this->noAccess();
+        }
+
+        if ($sender !== null) {
+            $this->choices->clear($sender);
+        }
+
+        $lines = $visible->map(fn (Unit $unit): string => "- {$unit->name} → ketik *".$this->units->typed($unit).'*');
+
+        return "*Daftar Unit*\nNama singkat unit yang dapat Anda akses:\n\n".$lines->implode("\n");
+    }
+
+    private function attendance(User $user, BotCommand $command, Carbon $now): string
+    {
+        if (! $user->hasPermissionTo(PermissionName::OperatorAbsensiView) && ! $user->hasPermissionTo(PermissionName::MonitoringView)) {
+            return $this->noAccess();
+        }
+
+        $units = $this->candidates($user, $command);
+        if ($units->isEmpty()) {
+            return $this->noAccess($command);
+        }
+
+        $period = Indonesian::monthName($now->month).' '.$now->year;
+        $data = $this->monitoring->attendance($units, $now->month, $now->year);
+        $byUnit = collect($data['employees'])->groupBy('unit_id');
+
+        $lines = $units->map(function (Unit $unit) use ($byUnit): string {
+            $rows = $byUnit->get($unit->id, collect());
+            if ($rows->isEmpty()) {
+                return "- {$unit->name}: belum ada jadwal pegawai";
+            }
+
+            $hadir = (int) $rows->sum('hadir');
+            $jadwal = (int) $rows->sum('jadwal_kerja');
+            $tidakHadir = (int) $rows->sum('tidak_hadir');
+            $terlambat = (int) $rows->sum('terlambat');
+            $sic = (int) $rows->sum('sakit') + (int) $rows->sum('izin') + (int) $rows->sum('cuti');
+            $pct = $jadwal > 0 ? round(max(0, $jadwal - $tidakHadir) / $jadwal * 100).'%' : 'belum dihitung';
+
+            return "- *{$unit->name}* ({$rows->count()} org): hadir {$hadir}/{$jadwal} ({$pct}), telat {$terlambat}, tidak hadir {$tidakHadir}, S/I/C {$sic}";
+        });
+
+        return "*Rekap Absensi*\n{$period}\n\n".$lines->implode("\n");
+    }
+
+    private function data(User $user, BotCommand $command, Carbon $now, ?string $sender = null): string
+    {
+        $unit = $this->oneUnit($user, $command, BotCommand::DATA, sender: $sender);
         if (is_string($unit)) {
             return $unit;
         }
@@ -164,13 +247,13 @@ class BotAnswers
         return "*Status Mesin*\n{$time}\n\n".$lines->implode("\n");
     }
 
-    private function weather(User $user, BotCommand $command, Carbon $now): string
+    private function weather(User $user, BotCommand $command, Carbon $now, ?string $sender = null): string
     {
         if (! $this->weather->configured()) {
             return "*Cuaca*\nData cuaca belum diaktifkan di aplikasi.";
         }
 
-        $unit = $this->oneUnit($user, $command, BotCommand::WEATHER, needsLogsheet: false);
+        $unit = $this->oneUnit($user, $command, BotCommand::WEATHER, needsLogsheet: false, sender: $sender);
 
         return is_string($unit) ? $unit : $this->composer->compose("*Cuaca*\n[[blok:cuaca]]", new BroadcastContext($now->copy()->startOfDay(), $unit));
     }
@@ -201,7 +284,7 @@ class BotAnswers
         return "*Logsheet belum lengkap*\n{$time}\n\n".$lines->implode("\n").($complete > 0 ? "\n\nSudah lengkap: {$complete} unit" : '');
     }
 
-    private function report(User $user, BotCommand $command, Carbon $now): BotReply
+    private function report(User $user, BotCommand $command, Carbon $now, ?string $sender = null): BotReply
     {
         $divisions = $this->divisions($user);
         if ($divisions === []) {
@@ -209,11 +292,64 @@ class BotAnswers
         }
 
         if ($command->division === null) {
-            return new BotReply("*Laporan*\nSebutkan bidangnya: ".implode(', ', $divisions).".\nContoh: *".$this->reportExample($user, $divisions[0], $now).'*');
+            $filtered = array_values(array_filter(
+                $divisions,
+                function (string $word) use ($user, $command): bool {
+                    $key = array_search($word, self::DIVISION_WORDS, true);
+                    if ($key === false) {
+                        return false;
+                    }
+                    [$perField, $project] = self::REPORTS[$key];
+                    if ($command->pengusahaan) {
+                        return $perField !== null && $user->hasPermissionTo($perField->viewPermission());
+                    }
+                    if ($command->project) {
+                        return $user->hasPermissionTo($project->viewPermission());
+                    }
+
+                    return true;
+                },
+            ));
+
+            if ($filtered === []) {
+                return new BotReply("*Laporan*\nAkun Anda tidak memiliki akses ke jenis laporan tersebut.");
+            }
+
+            $prefix = $command->project ? 'laporan project ' : ($command->pengusahaan ? 'laporan bidang ' : 'laporan ');
+            $suffix = $command->units->count() === 1 ? ' '.$this->units->typed($command->units->first()) : '';
+            if ($command->month !== null) {
+                $suffix .= ' '.Str::lower(Indonesian::monthName($command->month)).($command->year !== null ? " {$command->year}" : '');
+            } elseif ($command->lastMonth) {
+                $suffix .= ' bulan lalu';
+            }
+
+            $choiceLines = [];
+            $choiceMap = [];
+            foreach ($filtered as $idx => $word) {
+                $num = $idx + 1;
+                $cmd = trim("{$prefix}{$word}{$suffix}");
+                $choiceMap[$num] = $cmd;
+                $choiceLines[] = "*{$num}.* {$cmd}";
+            }
+            if ($sender !== null) {
+                $this->choices->remember($sender, $choiceMap);
+            }
+
+            return new BotReply(
+                "*Laporan*\nSebutkan bidangnya: ".implode(', ', $filtered).".\n\n"
+                .implode("\n", $choiceLines)
+                ."\n\nBalas *angka* (1–".count($filtered).') atau contoh: *'.$this->reportExample($user, $filtered[0], $now).'*',
+            );
         }
 
         [$perField, $project] = self::REPORTS[$command->division];
-        $module = ! $command->project && $perField !== null && $user->hasPermissionTo($perField->viewPermission()) ? $perField : $project;
+        if ($command->project) {
+            $module = $project;
+        } elseif ($command->pengusahaan) {
+            $module = $perField ?? $project;
+        } else {
+            $module = $perField !== null && $user->hasPermissionTo($perField->viewPermission()) ? $perField : $project;
+        }
 
         [$month, $year] = $this->period($command, $now);
         $period = Indonesian::monthName($month)." {$year}";
@@ -232,7 +368,9 @@ class BotAnswers
             $candidates = $candidates->take(1);
         }
         if ($candidates->count() > 1) {
-            return new BotReply($this->whichUnit($candidates, 'laporan '.($command->project ? 'project ' : '').self::DIVISION_WORDS[$command->division], ' '.Str::lower($period)));
+            $kindWord = $command->project ? 'project ' : ($command->pengusahaan ? 'bidang ' : '');
+
+            return new BotReply($this->whichUnit($candidates, "laporan {$kindWord}".self::DIVISION_WORDS[$command->division], ' '.Str::lower($period), $sender));
         }
 
         if (Carbon::create($year, $month, 1, 0, 0, 0, $now->timezone)->gt($now)) {
@@ -314,7 +452,7 @@ class BotAnswers
     }
 
     /** The one unit a command is about, or the question / refusal to send instead. */
-    private function oneUnit(User $user, BotCommand $command, string $typed, bool $needsLogsheet = true): Unit|string
+    private function oneUnit(User $user, BotCommand $command, string $typed, bool $needsLogsheet = true, ?string $sender = null): Unit|string
     {
         if ($needsLogsheet && ! $user->hasPermissionTo(PermissionName::OperatorLogsheetView)) {
             return $this->noAccess();
@@ -325,7 +463,7 @@ class BotAnswers
             return $this->noAccess($command);
         }
 
-        return $units->count() === 1 ? $units->first() : $this->whichUnit($units, $typed);
+        return $units->count() === 1 ? $units->first() : $this->whichUnit($units, $typed, sender: $sender);
     }
 
     /**
@@ -396,9 +534,25 @@ class BotAnswers
     /**
      * @param  Collection<int, Unit>  $units
      */
-    private function whichUnit(Collection $units, string $typed, string $after = ''): string
+    private function whichUnit(Collection $units, string $typed, string $after = '', ?string $sender = null): string
     {
-        return "*Unit yang mana?*\nKetik salah satu:\n\n".$units->map(fn (Unit $unit): string => "- {$typed} ".$this->units->typed($unit).$after)->implode("\n");
+        $lines = [];
+        $choices = [];
+        $hints = [];
+
+        foreach ($units->values() as $idx => $unit) {
+            $num = $idx + 1;
+            $cmd = "{$typed} ".$this->units->typed($unit).$after;
+            $lines[] = "- {$cmd}";
+            $choices[$num] = trim($cmd);
+            $hints[] = "*{$num}* ({$unit->name})";
+        }
+
+        if ($sender !== null) {
+            $this->choices->remember($sender, $choices);
+        }
+
+        return "*Unit yang mana?*\nKetik salah satu:\n\n".implode("\n", $lines)."\n\nAtau balas angka: ".implode(', ', $hints);
     }
 
     private function unknownUnit(User $user, BotCommand $command): string

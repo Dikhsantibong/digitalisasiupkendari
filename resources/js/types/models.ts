@@ -195,6 +195,7 @@ export type UserRow = {
     is_active: boolean;
     regu?: string | null;
     is_shift_leader?: boolean;
+    role_group?: string | null;
     employee_record_id?: number | null;
     last_login_at: string | null;
     created_at: string | null;

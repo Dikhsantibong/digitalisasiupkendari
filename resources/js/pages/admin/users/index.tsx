@@ -8,7 +8,7 @@ import {
     Pencil,
     Plus,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
 import UserController from '@/actions/App/Http/Controllers/Admin/UserController';
 import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
@@ -383,157 +383,186 @@ export default function UsersIndex({ users: page, filters, options }: Props) {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {page.data.map((user) => (
-                                    <TableRow key={user.id}>
-                                        <TableCell>
-                                            <Link
-                                                href={users.show(user.id)}
-                                                className="font-medium text-foreground hover:underline"
-                                            >
-                                                {user.name}
-                                            </Link>
-                                            <span className="block text-xs text-muted-foreground">
-                                                {user.email}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell className="tabular-nums">
-                                            {user.employee_id ?? '—'}
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex flex-col gap-1">
-                                                {user.assignments.length ===
-                                                0 ? (
-                                                    <span className="text-xs text-muted-foreground">
-                                                        Belum ditugaskan
-                                                    </span>
-                                                ) : (
-                                                    <ul className="flex flex-col gap-0.5">
-                                                        {user.assignments.map(
-                                                            (assignment) => (
-                                                                <li
-                                                                    key={
-                                                                        assignment.id
-                                                                    }
-                                                                    className="text-[13px]"
-                                                                >
-                                                                    <span className="font-medium">
-                                                                        {
-                                                                            assignment.role
-                                                                        }
-                                                                    </span>
-                                                                    <span className="text-muted-foreground">
-                                                                        {' '}
-                                                                        ·{' '}
-                                                                        {
-                                                                            assignment.scope_label
-                                                                        }
-                                                                    </span>
-                                                                </li>
-                                                            ),
+                                {page.data.map((user, index) => {
+                                    const showGroupHeader =
+                                        Boolean(values.unit_id) &&
+                                        Boolean(user.role_group) &&
+                                        user.role_group !==
+                                            page.data[index - 1]?.role_group;
+
+                                    return (
+                                        <Fragment key={user.id}>
+                                            {showGroupHeader && (
+                                                <TableRow className="bg-muted/60 hover:bg-muted/60">
+                                                    <TableCell
+                                                        colSpan={6}
+                                                        className="py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                                                    >
+                                                        {user.role_group}
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                            <TableRow>
+                                                <TableCell>
+                                                    <Link
+                                                        href={users.show(
+                                                            user.id,
                                                         )}
-                                                    </ul>
-                                                )}
-                                                {user.regu && (
-                                                    <div className="flex flex-wrap items-center gap-1">
-                                                        <StatusBadge tone="info">
-                                                            Regu {user.regu}
-                                                        </StatusBadge>
-                                                        {user.is_shift_leader && (
-                                                            <StatusBadge tone="warning">
-                                                                Leader Shift
-                                                            </StatusBadge>
+                                                        className="font-medium text-foreground hover:underline"
+                                                    >
+                                                        {user.name}
+                                                    </Link>
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {user.email}
+                                                    </span>
+                                                </TableCell>
+                                                <TableCell className="tabular-nums">
+                                                    {user.employee_id ?? '—'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="flex flex-col gap-1">
+                                                        {user.assignments
+                                                            .length === 0 ? (
+                                                            <span className="text-xs text-muted-foreground">
+                                                                Belum ditugaskan
+                                                            </span>
+                                                        ) : (
+                                                            <ul className="flex flex-col gap-0.5">
+                                                                {user.assignments.map(
+                                                                    (
+                                                                        assignment,
+                                                                    ) => (
+                                                                        <li
+                                                                            key={
+                                                                                assignment.id
+                                                                            }
+                                                                            className="text-[13px]"
+                                                                        >
+                                                                            <span className="font-medium">
+                                                                                {
+                                                                                    assignment.role
+                                                                                }
+                                                                            </span>
+                                                                            <span className="text-muted-foreground">
+                                                                                {' '}
+                                                                                ·{' '}
+                                                                                {
+                                                                                    assignment.scope_label
+                                                                                }
+                                                                            </span>
+                                                                        </li>
+                                                                    ),
+                                                                )}
+                                                            </ul>
+                                                        )}
+                                                        {user.regu && (
+                                                            <div className="flex flex-wrap items-center gap-1">
+                                                                <StatusBadge tone="info">
+                                                                    Regu{' '}
+                                                                    {user.regu}
+                                                                </StatusBadge>
+                                                                {user.is_shift_leader && (
+                                                                    <StatusBadge tone="warning">
+                                                                        Leader
+                                                                        Shift
+                                                                    </StatusBadge>
+                                                                )}
+                                                            </div>
                                                         )}
                                                     </div>
-                                                )}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground">
-                                            {formatDateTime(user.last_login_at)}
-                                        </TableCell>
-                                        <TableCell>
-                                            <StatusBadge
-                                                tone={
-                                                    user.is_active
-                                                        ? 'success'
-                                                        : 'neutral'
-                                                }
-                                            >
-                                                {user.is_active
-                                                    ? 'Aktif'
-                                                    : 'Nonaktif'}
-                                            </StatusBadge>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center justify-end gap-1">
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        handleCopySingleUser(
-                                                            user,
-                                                        )
-                                                    }
-                                                    aria-label={`Salin akun ${user.name}`}
-                                                    title="Salin data akun ke clipboard"
-                                                >
-                                                    {copiedUserId ===
-                                                    user.id ? (
-                                                        <Check className="size-4 text-emerald-600" />
-                                                    ) : (
-                                                        <Copy className="size-4" />
+                                                </TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">
+                                                    {formatDateTime(
+                                                        user.last_login_at,
                                                     )}
-                                                </Button>
-                                                {canImpersonate &&
-                                                    user.is_active &&
-                                                    user.id !== authUserId && (
+                                                </TableCell>
+                                                <TableCell>
+                                                    <StatusBadge
+                                                        tone={
+                                                            user.is_active
+                                                                ? 'success'
+                                                                : 'neutral'
+                                                        }
+                                                    >
+                                                        {user.is_active
+                                                            ? 'Aktif'
+                                                            : 'Nonaktif'}
+                                                    </StatusBadge>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="flex items-center justify-end gap-1">
                                                         <Button
+                                                            type="button"
                                                             variant="ghost"
                                                             size="sm"
                                                             onClick={() =>
-                                                                openAccountSwitcher(
-                                                                    {
-                                                                        id: user.id,
-                                                                        name: user.name,
-                                                                        email: user.email,
-                                                                    },
+                                                                handleCopySingleUser(
+                                                                    user,
                                                                 )
                                                             }
-                                                            aria-label={`Masuk sebagai ${user.name}`}
-                                                            title="Masuk sebagai pengguna ini"
+                                                            aria-label={`Salin akun ${user.name}`}
+                                                            title="Salin data akun ke clipboard"
                                                         >
-                                                            <LogIn className="size-4" />
-                                                        </Button>
-                                                    )}
-                                                {can('user.update') && (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        asChild
-                                                    >
-                                                        <Link
-                                                            href={users.edit(
-                                                                user.id,
+                                                            {copiedUserId ===
+                                                            user.id ? (
+                                                                <Check className="size-4 text-emerald-600" />
+                                                            ) : (
+                                                                <Copy className="size-4" />
                                                             )}
-                                                            aria-label={`Ubah ${user.name}`}
-                                                        >
-                                                            <Pencil className="size-4" />
-                                                        </Link>
-                                                    </Button>
-                                                )}
-                                                {can('user.delete') && (
-                                                    <ConfirmDeleteDialog
-                                                        action={UserController.destroy.form(
-                                                            user.id,
+                                                        </Button>
+                                                        {canImpersonate &&
+                                                            user.is_active &&
+                                                            user.id !==
+                                                                authUserId && (
+                                                                <Button
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        openAccountSwitcher(
+                                                                            {
+                                                                                id: user.id,
+                                                                                name: user.name,
+                                                                                email: user.email,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    aria-label={`Masuk sebagai ${user.name}`}
+                                                                    title="Masuk sebagai pengguna ini"
+                                                                >
+                                                                    <LogIn className="size-4" />
+                                                                </Button>
+                                                            )}
+                                                        {can('user.update') && (
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                asChild
+                                                            >
+                                                                <Link
+                                                                    href={users.edit(
+                                                                        user.id,
+                                                                    )}
+                                                                    aria-label={`Ubah ${user.name}`}
+                                                                >
+                                                                    <Pencil className="size-4" />
+                                                                </Link>
+                                                            </Button>
                                                         )}
-                                                        title="Hapus pengguna?"
-                                                        description={`Akun ${user.name} beserta seluruh penugasan role-nya akan dihapus permanen.`}
-                                                    />
-                                                )}
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
+                                                        {can('user.delete') && (
+                                                            <ConfirmDeleteDialog
+                                                                action={UserController.destroy.form(
+                                                                    user.id,
+                                                                )}
+                                                                title="Hapus pengguna?"
+                                                                description={`Akun ${user.name} beserta seluruh penugasan role-nya akan dihapus permanen.`}
+                                                            />
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        </Fragment>
+                                    );
+                                })}
                             </TableBody>
                         </Table>
                     )}

@@ -142,6 +142,8 @@ function ActiveBot({ bot }: { bot: Bot }) {
 
             {bot.ai && <AiBox ai={bot.ai} />}
 
+            <CommandGuide />
+
             <div className="rounded-md border border-border">
                 <Table>
                     <TableHeader>
@@ -243,6 +245,73 @@ function AiBox({ ai }: { ai: BotAi }) {
                 nama unit, dan waktu. Data mesin, nama, dan nomor pengirim tidak
                 ikut dikirim.
             </p>
+        </div>
+    );
+}
+
+const COMMAND_EXAMPLES: [perintah: string, keterangan: string][] = [
+    [
+        'menu / bantuan',
+        'Menampilkan daftar menu bernomor sesuai hak akses akun. Balas angka (1, 2, …) untuk memilih cepat.',
+    ],
+    [
+        'data poasia · beban poasia jam 14',
+        'Data tiap mesin pada jam terakhir atau jam tertentu (bisa tambah "kemarin").',
+    ],
+    [
+        'status mesin · kondisi poasia · gangguan',
+        'Ringkasan status operasi & gangguan (FO) semua unit atau satu unit.',
+    ],
+    [
+        'logsheet · logsheet kosong poasia',
+        'Daftar mesin yang logsheet-nya belum lengkap hari ini.',
+    ],
+    [
+        'absensi poasia · kehadiran',
+        'Rekap kehadiran pegawai bulan berjalan per unit.',
+    ],
+    [
+        'laporan k3 poasia desember · laporan non project operasi',
+        'Berkas PDF laporan bidang/non-project per UL (bisa pakai "bulan lalu" / "11/2026").',
+    ],
+    [
+        'laporan project operasi poasia desember',
+        'Berkas PDF Laporan Project per unit (alias: "project operasi poasia").',
+    ],
+    ['daftar unit', 'Menampilkan nama singkat seluruh unit yang dapat diakses.'],
+];
+
+function CommandGuide() {
+    return (
+        <div className="rounded-md border border-border bg-card p-4">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+                Daftar Perintah Bot (Tanpa AI)
+                <StatusBadge tone="info">Gratis · Tanpa Kredit API</StatusBadge>
+            </div>
+            <div className="overflow-x-auto">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="min-w-64">
+                                Contoh Chat
+                            </TableHead>
+                            <TableHead>Fungsi</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {COMMAND_EXAMPLES.map(([cmd, desc]) => (
+                            <TableRow key={cmd}>
+                                <TableCell className="font-mono text-xs whitespace-normal">
+                                    {cmd}
+                                </TableCell>
+                                <TableCell className="text-xs whitespace-normal text-muted-foreground">
+                                    {desc}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
         </div>
     );
 }
