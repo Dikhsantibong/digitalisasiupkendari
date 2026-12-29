@@ -330,12 +330,19 @@ class LaporanPengusahaanTest extends TestCase
 
         $html = $method->invoke($book, $this->unit, 3, 2026, $fuels)['html'];
 
-        // Verify exact match against non-overridden RincianBbmSheet::build() for every month.
+        // Verify exact byte-for-byte parity against non-overridden RincianBbmSheet::build() for every month.
+        $expectedMonths = [];
         foreach ([1, 2, 3] as $m) {
-            $totals = $rincian->totals($rincian->build($this->unit, $m, 2026));
-            $this->assertStringContainsString(number_format($totals['HSD']['awal'], 0, ',', '.'), $html);
-            $this->assertStringContainsString(number_format($totals['HSD']['akhir'], 0, ',', '.'), $html);
+            $expectedMonths[$m] = $rincian->totals($rincian->build($this->unit, $m, 2026));
         }
+        $expectedHtml = view('operasi.laporan.rekap-bbm-tahunan', [
+            'unit' => $this->unit,
+            'year' => 2026,
+            'period_label' => 'JANUARI - MARET 2026',
+            'fuels' => $fuels,
+            'months' => $expectedMonths,
+        ])->render();
+        $this->assertSame($expectedHtml, $html);
 
         // Skipping grid sections leaves pengusahaan empty while keeping every chapter intact.
         $docService = app(OperasiPengusahaanDocument::class);

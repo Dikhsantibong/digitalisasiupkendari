@@ -41,6 +41,7 @@ use App\Models\WorkScheduleEntry;
 use App\Services\Operasi\OperasiReportTables;
 use App\Services\Reports\Chart3d;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\PdfPhoto;
 use App\Support\PrintLogo;
@@ -48,6 +49,7 @@ use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use Mockery;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -864,13 +866,18 @@ class LaporanDocumentStructureTest extends TestCase
             'month' => 8,
             'year' => 2026,
             'format' => 'html',
-            'content_version' => LaporanDocumentController::BODY_VERSION,
+            'content_version' => 17,
             'content_html' => $savedHtml,
         ]);
 
         // Mock build() to verify the saved HTML PDF path never rebuilds all 15 tables & 3D charts.
-        $mock = $this->mock(OperasiReportTables::class)->makePartial();
+        $mock = Mockery::mock(OperasiReportTables::class, [
+            app(ScopedHtmlFragment::class),
+            app(Chart3d::class),
+            app(ReportWorkflowService::class),
+        ])->makePartial();
         $mock->shouldNotReceive('build');
+        $this->instance(OperasiReportTables::class, $mock);
 
         $response = $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $unit))
             ->get(route('operasi.laporan.document.pdf', [
