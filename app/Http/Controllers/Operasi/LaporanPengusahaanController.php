@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
-use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\DefersReportDocument;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
@@ -30,7 +29,8 @@ use Inertia\Response as InertiaResponse;
  * Laporan Operasi — Akses 2: the document built from
  * every Operasi input (see {@see OperasiPengusahaanDocument}),
  * viewed by TL / Staf Operasi & Manager UL (operasi.pengusahaan.view), edited
- * and saved by TL / Staf (operasi.pengusahaan.write). Saved as an
+ * and saved by TL / Staf (operasi.pengusahaan.write), completed and submitted
+ * by the Koordinator (operasi.pengusahaan.submit). Saved as an
  * operasi_report_documents row with report_code "pengusahaan".
  *
  * Per UL (user, 2026-12-04): one report combines every unit of the UL,
@@ -58,12 +58,12 @@ class LaporanPengusahaanController extends Controller
     public function edit(Request $request): InertiaResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
+        abort_unless($this->reportWorkflows()->canOpen($user, ReportModule::OperasiPengusahaan), 403);
 
         [$unit, $ul, $month, $year] = $this->ulTarget($request);
         $record = $this->currentRecord($unit->id, $month, $year);
 
-        // Laporan Pengusahaan approval: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan.
+        // Laporan Pengusahaan approval: Koordinator mengajukan → Team Leader menyetujui → Manager UL mengesahkan.
         $workflow = $this->reportWorkflows()->present($user, ReportModule::OperasiPengusahaan, $unit, $month, $year);
 
         return Inertia::render('operasi/laporan/pengusahaan', [
@@ -75,7 +75,7 @@ class LaporanPengusahaanController extends Controller
                 return [
                     'document_number' => $data['document']['number'],
                     'content' => $record?->content_html !== null
-                        ? self::withCurrentCover($this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year, $request->user()))
+                        ? self::withCurrentCover($this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year))
                         : $this->document->bodyHtml($data),
                     'content_styles' => $this->document->styles($data),
                     'letterhead' => $this->document->letterhead($data),
@@ -85,7 +85,7 @@ class LaporanPengusahaanController extends Controller
             'format' => $record?->format ?? 'html',
             'has_saved' => $record !== null,
             'pdf_url' => route('operasi.laporan.pengusahaan.pdf', $ul !== null ? ['service_unit_id' => $ul->id, 'month' => $month, 'year' => $year] : ['unit_id' => $unit->id, 'month' => $month, 'year' => $year]),
-            'can_write' => $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite) && ! $user->isReadOnly() && $workflow['editable'],
+            'can_write' => $this->reportWorkflows()->canEdit($user, ReportModule::OperasiPengusahaan) && $workflow['editable'],
             'workflow' => $workflow,
         ]);
     }
@@ -93,7 +93,7 @@ class LaporanPengusahaanController extends Controller
     public function pdf(Request $request, OrientationPdfMerger $merger): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
+        abort_unless($this->reportWorkflows()->canOpen($user, ReportModule::OperasiPengusahaan), 403);
 
         [$unit, , $month, $year] = $this->ulTarget($request);
 
@@ -111,7 +111,7 @@ class LaporanPengusahaanController extends Controller
             ? $this->embedAssets($this->document->letterhead($data).$this->grids->gridToHtml($record->content_grid))
             // Every chapter prints in its own orientation; portrait and landscape pages are merged in order.
             : $this->embedAssets($record?->content_html !== null
-                ? $this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year, $request->user())
+                ? $this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year)
                 : $this->document->bodyHtml($data));
 
         // Rendered in the background (outside this request, so the UL scope is applied
@@ -135,7 +135,7 @@ class LaporanPengusahaanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, ReportModule::OperasiPengusahaan), 403);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -173,7 +173,7 @@ class LaporanPengusahaanController extends Controller
     public function regenerate(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, ReportModule::OperasiPengusahaan), 403);
 
         [$unit, , $month, $year] = $this->ulTarget($request);
         $this->ensureReportEditable(ReportModule::OperasiPengusahaan, $unit, $month, $year);

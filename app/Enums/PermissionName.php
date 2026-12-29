@@ -80,6 +80,10 @@ enum PermissionName: string
     // The Koordinator Operasi fills every Operasi input of its unit (user,
     // 2026-12-29), without the per-unit switch of the operators.
     case OperasiPengusahaanInputAll = 'operasi.pengusahaan.input_all';
+    // The Koordinator submits (ajukan) the Laporan of the bidang to the Team
+    // Leader (user, 2026-12-30), so it also opens, completes and saves that
+    // document. Not the Berita Acara nor the Formulir.
+    case OperasiPengusahaanSubmit = 'operasi.pengusahaan.submit';
 
     // Operasi input pages opened to shift operators, one per page (see operasiLapangan()).
     case OperasiLapanganDailyReport = 'operasi.lapangan.daily_report';
@@ -119,6 +123,8 @@ enum PermissionName: string
 
     case HarPengusahaanView = 'har.pengusahaan.view';
     case HarPengusahaanWrite = 'har.pengusahaan.write';
+    // The Koordinator Pemeliharaan, as operasi.pengusahaan.submit.
+    case HarPengusahaanSubmit = 'har.pengusahaan.submit';
 
     // Pemeliharaan input & formulir pages opened to Harmes / Harlist, one per page (see harLapangan()).
     case HarLapanganWorkOrder = 'har.lapangan.work_order';
@@ -163,6 +169,8 @@ enum PermissionName: string
     // The Koordinator K3 fills the K3 inputs (user, 2026-12-29) — not the
     // Formulir nor the Laporan of Akses 2.
     case K3PengusahaanInput = 'k3.pengusahaan.input';
+    // The Koordinator K3, as operasi.pengusahaan.submit.
+    case K3PengusahaanSubmit = 'k3.pengusahaan.submit';
 
     case LogistikInputView = 'logistik.input.view';
     case LogistikInputWrite = 'logistik.input.write';
@@ -302,7 +310,8 @@ enum PermissionName: string
             self::OperasiPengusahaanView,
             self::OperasiPengusahaanWrite,
             self::OperasiPengusahaanInput,
-            self::OperasiPengusahaanInputAll => PermissionGroup::OperasiPengusahaan,
+            self::OperasiPengusahaanInputAll,
+            self::OperasiPengusahaanSubmit => PermissionGroup::OperasiPengusahaan,
 
             self::OperasiLapanganDailyReport,
             self::OperasiLapanganStarStop,
@@ -337,7 +346,8 @@ enum PermissionName: string
             self::HarMasterManage => PermissionGroup::Pemeliharaan,
 
             self::HarPengusahaanView,
-            self::HarPengusahaanWrite => PermissionGroup::PemeliharaanPengusahaan,
+            self::HarPengusahaanWrite,
+            self::HarPengusahaanSubmit => PermissionGroup::PemeliharaanPengusahaan,
 
             self::HarLapanganWorkOrder,
             self::HarLapanganServiceRequest,
@@ -378,7 +388,8 @@ enum PermissionName: string
 
             self::K3PengusahaanView,
             self::K3PengusahaanWrite,
-            self::K3PengusahaanInput => PermissionGroup::K3Pengusahaan,
+            self::K3PengusahaanInput,
+            self::K3PengusahaanSubmit => PermissionGroup::K3Pengusahaan,
 
             self::LogistikInputView,
             self::LogistikInputWrite,
@@ -507,6 +518,7 @@ enum PermissionName: string
             self::OperasiPengusahaanWrite => 'Mengisi & menyimpan Laporan Operasi',
             self::OperasiPengusahaanInput => 'Mengisi input Operasi (operator; tanpa Berita Acara & Laporan Operasi)',
             self::OperasiPengusahaanInputAll => 'Mengisi semua input Operasi (koordinator; tanpa Berita Acara & Laporan Operasi)',
+            self::OperasiPengusahaanSubmit => 'Mengajukan Laporan Operasi (koordinator; termasuk membuka & menyimpan laporannya)',
             self::OperasiLapanganDailyReport => 'Input lapangan: Input Harian',
             self::OperasiLapanganStarStop => 'Input lapangan: Star-Stop Mesin',
             self::OperasiLapanganFeeder => 'Input lapangan: Feeder',
@@ -539,6 +551,7 @@ enum PermissionName: string
             self::HarMasterManage => 'Mengelola master data pemeliharaan',
             self::HarPengusahaanView => 'Membuka menu & Laporan Pemeliharaan',
             self::HarPengusahaanWrite => 'Mengisi & menyimpan Laporan Pemeliharaan',
+            self::HarPengusahaanSubmit => 'Mengajukan Laporan Pemeliharaan (koordinator; termasuk membuka & menyimpan laporannya)',
             self::HarLapanganWorkOrder => 'Input lapangan: Work Order',
             self::HarLapanganServiceRequest => 'Input lapangan: Service Request',
             self::HarLapanganActivity => 'Input lapangan: Log Kegiatan',
@@ -578,6 +591,7 @@ enum PermissionName: string
             self::K3PengusahaanView => 'Membuka menu & Laporan K3 & keamanan',
             self::K3PengusahaanWrite => 'Mengisi & menyimpan Laporan K3 & keamanan',
             self::K3PengusahaanInput => 'Mengisi input K3 & keamanan (koordinator; tanpa Formulir & Laporan K3 & keamanan)',
+            self::K3PengusahaanSubmit => 'Mengajukan Laporan K3 & keamanan (koordinator; termasuk membuka & menyimpan laporannya)',
 
             self::LogistikInputView => 'Melihat input logistik & gudang',
             self::LogistikInputWrite => 'Mengisi input logistik & gudang (patrol check, inventaris, stok, permit to work)',

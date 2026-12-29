@@ -336,6 +336,8 @@ enum RoleName: string
                 PermissionName::HarMasterViewAny,
                 PermissionName::HarMasterManage,
                 ...PermissionName::harPengusahaanInputs(),
+                // Submits the Laporan Pemeliharaan to the Team Leader (user, 2026-12-30).
+                PermissionName::HarPengusahaanSubmit,
                 PermissionName::OperatorPresensi,
                 PermissionName::MonitoringView,
             ],
@@ -349,6 +351,8 @@ enum RoleName: string
                 PermissionName::OperasiMasterManage,
                 // Also fills the Input Operasi of Akses 2 (user, 2026-12-29).
                 PermissionName::OperasiPengusahaanInputAll,
+                // ... and submits the Laporan Operasi to the Team Leader (user, 2026-12-30).
+                PermissionName::OperasiPengusahaanSubmit,
                 // The operators work under the Koordinator Operasi: field
                 // logsheets and the shift schedule & attendance.
                 PermissionName::OperatorLogsheetView,
@@ -372,6 +376,8 @@ enum RoleName: string
                 PermissionName::K3MasterManage,
                 // Also fills the Input K3 & Keamanan of Akses 2 (user, 2026-12-29).
                 PermissionName::K3PengusahaanInput,
+                // ... and submits the Laporan K3 & Keamanan to the Team Leader (user, 2026-12-30).
+                PermissionName::K3PengusahaanSubmit,
                 PermissionName::OperatorPresensi,
                 PermissionName::MonitoringView,
             ],

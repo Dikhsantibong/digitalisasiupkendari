@@ -112,9 +112,15 @@ class SignerNamesTest extends TestCase
         $this->assertSame('Staff K3', $data['staff_k3_title']);
     }
 
-    public function test_the_operasi_pengusahaan_dibuat_oleh_is_the_staf_who_submitted_it(): void
+    public function test_the_operasi_pengusahaan_dibuat_oleh_is_whoever_submitted_it(): void
     {
         $this->holder(EmployeePosition::ManagerUl, 'Zulkifli');
+        $this->holder(EmployeePosition::KoordinatorOperasi, 'Ahmad');
+        $signatories = fn (): array => app(OperasiPengusahaanDocument::class)->build($this->unit, 10, 2026, User::factory()->create())['report']['signatories'];
+        // Not submitted yet: the Koordinator who will (user, 2026-12-30), printed as Officer.
+        $this->assertSame(['Ahmad', 'Officer Operasi'], [$signatories()['staf']['name'], $signatories()['staf']['position']]);
+
+        // Submitted by the Staf, before that.
         $staf = User::factory()->create();
         Employee::factory()->create(['name' => 'Rina Staf', 'position' => 'Staf Operasi', 'unit_id' => $this->unit->id, 'user_id' => $staf->id, 'is_active' => true]);
         ReportWorkflow::query()->create([
@@ -122,9 +128,7 @@ class SignerNamesTest extends TestCase
             'status' => ReportStatus::Verifikasi, 'submitted_by' => $staf->id, 'submitted_at' => now(),
         ]);
 
-        $signatories = app(OperasiPengusahaanDocument::class)->build($this->unit, 10, 2026, User::factory()->create())['report']['signatories'];
-
-        $this->assertSame('Rina Staf', $signatories['staf']['name']);
-        $this->assertSame('Zulkifli', $signatories['manager']['name']);
+        $this->assertSame(['Rina Staf', 'Staf Operasi'], [$signatories()['staf']['name'], $signatories()['staf']['position']]);
+        $this->assertSame('Zulkifli', $signatories()['manager']['name']);
     }
 }

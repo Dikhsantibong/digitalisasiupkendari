@@ -59,7 +59,7 @@ class OperasiPengusahaanDocument
                     'month_name' => Indonesian::monthName($month),
                     'formatted_date' => Carbon::create($year, $month, 1)->endOfMonth()->day.' '.Indonesian::monthName($month).' '.$year,
                 ],
-                'signatories' => $this->signatoriesPayload($unit, $month, $year, $user),
+                'signatories' => $this->signatoriesPayload($unit, $month, $year),
             ],
             'pengusahaan' => $this->report->sections($unit, $month, $year),
             'chapters' => $this->book->chapters($unit, $month, $year, $user),
@@ -71,7 +71,7 @@ class OperasiPengusahaanDocument
      * page ({@see self::withoutPengesahan()}), any remaining #ttd-pengusahaan
      * block refreshed with the current workflow signature marks.
      */
-    public function refreshSignatureBlock(string $html, Unit $unit, int $month, int $year, User $user): string
+    public function refreshSignatureBlock(string $html, Unit $unit, int $month, int $year): string
     {
         $html = self::withoutPengesahan($html);
 
@@ -80,7 +80,7 @@ class OperasiPengusahaanDocument
         }
 
         $block = View::make('operasi.laporan.partials.pengusahaan-signatures', [
-            'signatories' => $this->signatoriesPayload($unit, $month, $year, $user),
+            'signatories' => $this->signatoriesPayload($unit, $month, $year),
         ])->render();
 
         return preg_replace('/<table\b[^>]*\bid="ttd-pengusahaan"[^>]*>.*?<\/table>/s', $block, $html, 1) ?? $html;
@@ -98,19 +98,19 @@ class OperasiPengusahaanDocument
     }
 
     /**
-     * Build signatories (Staf Operasi, Team Leader Operasi, Manager UL) along with
+     * Build signatories (whoever submits it, Team Leader Operasi, Manager UL) along with
      * resolved signature marks (QR/image/text) once each workflow step is signed.
      *
      * @return array<string, array<string, mixed>>
      */
-    private function signatoriesPayload(Unit $unit, int $month, int $year, User $user): array
+    private function signatoriesPayload(Unit $unit, int $month, int $year): array
     {
         $workflow = ReportWorkflow::query()
             ->where('module', ReportModule::OperasiPengusahaan)
             ->where('unit_id', $unit->id)
             ->where('month', $month)
             ->where('year', $year)
-            ->with(['submitter.employee', 'steps.employee'])
+            ->with(['submitter.employee', 'logs', 'steps.employee'])
             ->first();
 
         $active = $workflow !== null && $workflow->status !== ReportStatus::Ditolak;
@@ -136,8 +136,8 @@ class OperasiPengusahaanDocument
 
         return [
             'staf' => [
-                'name' => $this->preparedBy($unit, $month, $year, $user, $workflow),
-                'position' => 'Staf Operasi',
+                'name' => $this->preparedBy($unit, $workflow),
+                'position' => EmployeePosition::signerText($workflow?->submitted_by === null ? EmployeePosition::KoordinatorOperasi->value : ($workflow->submitterJabatan() ?? 'Pembuat Laporan')),
                 ...$stafMark,
             ],
             'tl' => $stepSigner(EmployeePosition::TeamLeaderOperasi, 2),
@@ -146,28 +146,15 @@ class OperasiPengusahaanDocument
     }
 
     /**
-     * "Dibuat Oleh" (Staf Operasi): the employee who submitted the report,
-     * else the Staf Operasi of the unit preparing it now; empty (a dotted
+     * "Dibuat Oleh": the employee who submitted the report, else the
+     * Koordinator Operasi who submits it (user, 2026-12-30); empty (a dotted
      * line) otherwise — never the jabatan text.
      */
-    private function preparedBy(Unit $unit, int $month, int $year, User $user, ?ReportWorkflow $workflow = null): string
+    private function preparedBy(Unit $unit, ?ReportWorkflow $workflow): string
     {
-        $submitter = $workflow?->submitted_by !== null
-            ? $workflow->submitter
-            : ReportWorkflow::query()
-                ->where('module', ReportModule::OperasiPengusahaan)
-                ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)
-                ->whereNotNull('submitted_by')
-                ->with('submitter.employee')
-                ->first()?->submitter;
-
-        if ($submitter?->employee !== null) {
-            return $submitter->employee->name;
-        }
-
-        $own = $user->employee;
-
-        return $own !== null && $own->is_active && $own->unit_id === $unit->id && $own->position === 'Staf Operasi' ? $own->name : '';
+        return $workflow?->submitter?->employee?->name
+            ?? ($workflow?->submitted_by === null ? $this->signatories->holder($unit, EmployeePosition::KoordinatorOperasi)?->name : null)
+            ?? '';
     }
 
     /**

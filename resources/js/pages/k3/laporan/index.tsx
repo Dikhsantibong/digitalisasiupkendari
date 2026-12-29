@@ -101,7 +101,10 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                                 />
                             </div>
                         )}
-                        {can('k3.pengusahaan.view') && (
+                        {can([
+                            'k3.pengusahaan.view',
+                            'k3.pengusahaan.submit',
+                        ]) && (
                             <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-3">
                                 <button
                                     type="button"
@@ -206,7 +209,10 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                             </div>
                         )}
 
-                        {can('k3.pengusahaan.view') && (
+                        {can([
+                            'k3.pengusahaan.view',
+                            'k3.pengusahaan.submit',
+                        ]) && (
                             <div className="flex flex-col justify-between gap-4 rounded-md border border-l-4 border-border border-l-primary bg-card p-5 shadow-xs">
                                 <div>
                                     <div className="flex items-center justify-between gap-2">

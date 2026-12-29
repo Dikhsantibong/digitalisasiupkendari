@@ -217,7 +217,10 @@ class PengusahaanBeritaAcaraController extends Controller
     public function pdf(Request $request, string $type)
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
+        // As a chapter of the Laporan Operasi it follows the report: the Koordinator
+        // opens that one, without the menu Berita Acara.
+        $embedded = $request->attributes->getBoolean('embedded_in_report');
+        abort_unless($embedded || $user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
 
         $beritaAcaraType = BeritaAcaraType::tryFrom($type);
         abort_if($beritaAcaraType === null, 404);
@@ -230,8 +233,6 @@ class PengusahaanBeritaAcaraController extends Controller
         if ($year < 2000 || $year > 2100) {
             $year = (int) Carbon::now()->year;
         }
-
-        $embedded = $request->attributes->getBoolean('embedded_in_report');
 
         $content = UlReportScope::run($induk, function () use ($induk, $beritaAcaraType, $month, $year, $embedded): string {
             $record = $this->existingRecord($induk->id, $beritaAcaraType, $month, $year);

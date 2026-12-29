@@ -51,7 +51,7 @@ UP Kendari (2026-12-24) has reminders without being a module of InputCatalog: Sc
 ## Month-end warning to submit the reports (user, 2026-12-29)
 User: at the last date of the month warn to submit the Laporan Project and the non project reports. `ReportSubmissionReminders::pendingFor()` → prop `reportSubmissionAlert` → components/notifications/report-submission-banner.tsx (AppLayout and HomeAlerts); `run()` sends one push per report a day (category Laporan).
 - `periodDue()` (WITA) is the one window of the panel and the push: the last date of the month, then the first days of the next month for the month that ended (`before_end_days` 0 and `grace_days` 5 of Pengaturan Notifikasi).
-- `SUBMITTERS` maps the role that is asked (Koordinator = Laporan Project, Staf = non project) to its report; `ReportWorkflowService::canSubmit()` decides whether it may. Don't widen it to every holder of the write permission: Project Leader and Team Leader hold it too, and whoever submits a report cannot approve it.
+- `SUBMITTERS` maps the role that is asked to its reports: the Koordinator of Operasi, Pemeliharaan and K3 both the Laporan Project and the non project report (user, 2026-12-30; the Staf before), Logistik and PdM the Laporan Project. `ReportWorkflowService::canSubmit()` decides whether it may. Don't widen it to every holder of the write permission: the Project Leader holds it too, and whoever submits a report cannot approve it.
 - A non project report is filed once per UL on its induk unit (`UlReportScope::induk`), so only accounts that reach that unit are asked.
 - Not asked: the reports of the Project Leader and the Laporan UL.
 

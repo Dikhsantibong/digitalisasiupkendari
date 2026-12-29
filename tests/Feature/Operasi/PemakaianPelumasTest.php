@@ -141,6 +141,49 @@ class PemakaianPelumasTest extends TestCase
         }
     }
 
+    public function test_pelumas_tambah_ganti_displays_all_lubricant_blocks_without_filter(): void
+    {
+        $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);
+        $sallyxKey = "{$this->sallyx->id}_{$this->mak2->id}";
+        $turboKey = "{$this->turbolube->id}_{$this->mak2->id}";
+
+        $this->actingAs($tl)->post(route('operasi.pengusahaan.pemakaian-pelumas.store'), $this->period([
+            'readings' => [
+                $sallyxKey => ['3' => 15],
+                $turboKey => ['3' => 4],
+            ],
+            'readings_ganti' => [
+                $sallyxKey => ['10' => 200],
+            ],
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.pelumas-tambah-ganti.index', $this->period()))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('pengusahaan/operasi/pelumas-tambah-ganti/index')
+                ->has('blocks', 2)
+                ->where('blocks.0.name', 'SALLYX 420')
+                ->where('blocks.0.groups.0.machines.0.name', 'MAK 1')
+                ->where('blocks.1.name', 'TURBOLUBE 46')
+                ->where('blocks.1.groups.0.machines.0.name', 'MAK 2')
+                ->where("tambah.{$sallyxKey}.3", 15)
+                ->where("tambah.{$turboKey}.3", 4)
+                ->where("ganti.{$sallyxKey}.10", 200));
+
+        // PDF export without ?lubricant= renders all lubricant blocks cleanly.
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.pelumas-tambah-ganti.pdf', $this->period(['jenis' => 'tambah'])))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Excel layout payload includes both lubricant names.
+        $layout = $this->actingAs($tl)
+            ->getJson(route('operasi.pengusahaan.pelumas-tambah-ganti.pdf', $this->period(['jenis' => 'tambah', 'layout' => 1])))
+            ->assertOk()
+            ->json();
+
+        $this->assertStringContainsString('SALLYX 420', $layout['html']);
+        $this->assertStringContainsString('TURBOLUBE 46', $layout['html']);
+    }
+
     public function test_negative_amounts_are_rejected(): void
     {
         $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);

@@ -20,8 +20,8 @@ use Tests\TestCase;
 
 /**
  * The Koordinator Operasi, Pemeliharaan and K3 also fill the inputs of Akses 2
- * (user, 2026-12-29); the Berita Acara, the Formulir K3 and the Laporan per
- * bidang stay with TL & Staf.
+ * (user, 2026-12-29); the Berita Acara and the Formulir K3 stay with TL &
+ * Staf. The Laporan per bidang is theirs to submit (user, 2026-12-30).
  */
 class KoordinatorPengusahaanInputTest extends TestCase
 {
@@ -83,7 +83,7 @@ class KoordinatorPengusahaanInputTest extends TestCase
         $this->assertSame(1, OperasiMesinHarian::query()->where('unit_id', $this->unit->id)->where('jenis', MesinHarianJenis::TaraKalor)->count());
     }
 
-    public function test_the_berita_acara_and_the_laporan_operasi_stay_with_tl_and_staf(): void
+    public function test_the_berita_acara_stay_with_tl_and_staf_while_the_laporan_operasi_opens(): void
     {
         $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
 
@@ -92,8 +92,10 @@ class KoordinatorPengusahaanInputTest extends TestCase
         foreach (self::BERITA_ACARA as $page) {
             $this->actingAs($koordinator)->post(route("operasi.pengusahaan.{$page}.store"), $this->period())->assertForbidden();
         }
-        $this->actingAs($koordinator)->get(route('operasi.laporan.pengusahaan.edit', $this->period()))->assertForbidden();
-        $this->actingAs($koordinator)->post(route('operasi.laporan.pengusahaan.store'), $this->period() + ['format' => 'html', 'content_html' => '<p>x</p>'])->assertForbidden();
+        $this->actingAs($koordinator)->get(route('operasi.laporan.pengusahaan.edit', $this->period()))
+            ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true)->where('workflow.can.submit', true));
+        $this->actingAs($koordinator)->post(route('operasi.laporan.pengusahaan.store'), $this->period() + ['format' => 'html', 'content_html' => '<p>x</p>'])
+            ->assertRedirect()->assertSessionHasNoErrors();
 
         // Whoever wrote the BA Fisik Pelumas & TUG 9 before still does.
         foreach ([RoleName::StafOperasi, RoleName::ProjectLeaderOperasi] as $role) {
@@ -141,7 +143,8 @@ class KoordinatorPengusahaanInputTest extends TestCase
             $this->actingAs($koordinator)->post(route("k3.pengusahaan.{$page}.store"), $this->period())->assertForbidden();
             $this->actingAs($koordinator)->get(route('k3.pengusahaan.pdf', ['page' => $page] + $this->period()))->assertForbidden();
         }
-        $this->actingAs($koordinator)->get(route('k3.laporan.pengusahaan.edit', $this->period()))->assertForbidden();
+        $this->actingAs($koordinator)->get(route('k3.laporan.pengusahaan.edit', $this->period()))
+            ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true)->where('workflow.can.submit', true));
     }
 
     public function test_the_koordinator_pemeliharaan_fills_every_input_pemeliharaan(): void
@@ -153,7 +156,8 @@ class KoordinatorPengusahaanInputTest extends TestCase
             $this->actingAs($koordinator)->get(route($route, $this->period()))
                 ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
         }
-        $this->actingAs($koordinator)->get(route('har.laporan.pengusahaan.edit', $this->period()))->assertForbidden();
+        $this->actingAs($koordinator)->get(route('har.laporan.pengusahaan.edit', $this->period()))
+            ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true)->where('workflow.can.submit', true));
     }
 
     public function test_each_koordinator_reaches_only_its_own_divisi(): void

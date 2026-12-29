@@ -222,7 +222,11 @@ class LaporanPengusahaanTest extends TestCase
         $this->actingAs($staf)->get(route('operasi.laporan.pengusahaan.edit', $query))->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
         $this->actingAs($manager)->get(route('operasi.laporan.pengusahaan.edit', $query))->assertOk()->assertInertia(fn ($page) => $page->where('can_write', false));
         $this->actingAs($manager)->post(route('operasi.laporan.pengusahaan.store'), $query + ['format' => 'html', 'content_html' => '<p>x</p>'])->assertForbidden();
-        $this->actingAs($koordinator)->get(route('operasi.laporan.pengusahaan.edit', $query))->assertForbidden();
+        // The Koordinator submits it (user, 2026-12-30), so completes, saves and prints it too.
+        $this->actingAs($koordinator)->get(route('operasi.laporan.pengusahaan.edit', $query))->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
+        $this->actingAs($koordinator)->post(route('operasi.laporan.pengusahaan.regenerate'), $query)->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($koordinator)->get(route('operasi.laporan.pengusahaan.pdf', $query))->assertOk();
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $this->unit))->get(route('operasi.laporan.pengusahaan.pdf', $query))->assertForbidden();
         $this->actingAs($tlElsewhere)->get(route('operasi.laporan.pengusahaan.edit', $query))->assertForbidden();
     }
 

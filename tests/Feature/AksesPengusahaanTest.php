@@ -63,10 +63,12 @@ class AksesPengusahaanTest extends TestCase
         $this->actingAs($koordinator)->get(route('har.laporan.document.edit', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
         // Input Pemeliharaan hub is open for Rencana & Realisasi, Laporan Kegiatan & Input Logistik,
-        // while Formulir Pemeliharaan and Laporan Pengusahaan stay with TL & Staf Pemeliharaan.
+        // while Formulir Pemeliharaan stays with TL & Staf Pemeliharaan. The Laporan
+        // Pemeliharaan is submitted by the Koordinator (user, 2026-12-30).
         $this->actingAs($koordinator)->get(route('har.pengusahaan.index', 'input'))->assertOk();
         $this->actingAs($koordinator)->get(route('har.pengusahaan.index', 'formulir'))->assertForbidden();
-        $this->actingAs($koordinator)->get(route('har.laporan.pengusahaan.edit', ['unit_id' => $unit->id]))->assertForbidden();
+        $this->actingAs($koordinator)->get(route('har.laporan.pengusahaan.edit', ['unit_id' => $unit->id]))->assertOk();
+        $this->assertFalse($koordinator->hasPermissionTo(PermissionName::HarPengusahaanView));
 
         // Koordinator PdM lost Laporan Kegiatan Pemeliharaan (user, 2026-12-11): it fills its own Laporan Kegiatan PdM.
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))->get(route('har.pengusahaan.index', 'input'))->assertForbidden();

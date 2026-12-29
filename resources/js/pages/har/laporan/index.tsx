@@ -105,7 +105,10 @@ export default function HarLaporanIndex({ filters, options }: Props) {
                             </div>
                         )}
 
-                        {can('har.pengusahaan.view') && (
+                        {can([
+                            'har.pengusahaan.view',
+                            'har.pengusahaan.submit',
+                        ]) && (
                             <div className="flex flex-col justify-between gap-4 rounded-md border border-border border-l-4 border-l-primary bg-card p-5 shadow-xs">
                                 <div>
                                     <h2 className="text-base font-semibold text-foreground">

@@ -192,7 +192,7 @@ class SignatureVerificationTest extends TestCase
     {
         $target = ['unit_id' => $this->unit->id, 'month' => 11, 'year' => 2026];
 
-        $this->actingAs($this->stafOperasi)->post(route('report-workflow.submit', ReportModule::OperasiPengusahaan->value), $target)->assertRedirect();
+        $this->actingAs($this->koordinator)->post(route('report-workflow.submit', ReportModule::OperasiPengusahaan->value), $target)->assertRedirect();
         $this->actingAs($this->teamLeader)->post(route('report-workflow.approve', ReportModule::OperasiPengusahaan->value), $target)->assertRedirect();
 
         $workflow = ReportWorkflow::query()

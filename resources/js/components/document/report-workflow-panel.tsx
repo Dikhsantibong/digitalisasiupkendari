@@ -48,6 +48,8 @@ export type ReportWorkflowState = {
     status_tone: Tone;
     editable: boolean;
     submitted: { by: string | null; at: string } | null;
+    /** The non project reports: who submits it (Koordinator bidang), or who did. */
+    submitter?: { position: string; name: string | null } | null;
     verification: { by: string | null; at: string; note: string | null } | null;
     rejection: {
         by: string | null;
@@ -118,8 +120,8 @@ const formatDateTime = (iso: string | null) =>
         : '-';
 
 /**
- * Status and approval chain of a report (a Laporan Pengusahaan skips the
- * Koordinator: Staf → Team Leader → Manager UL) — Koordinator divisi
+ * Status and approval chain of a report (a Laporan Pengusahaan is submitted by
+ * the Koordinator: Koordinator → Team Leader → Manager UL) — Koordinator divisi
  * memeriksa → Team Leader sesuai modul menyetujui → Manager UL mengesahkan —
  * with the actions the current user may take. The buttons come from the backend
  * (`can`), which validates every action again.
@@ -145,7 +147,7 @@ export function ReportWorkflowPanel({
     );
     const tlPosition =
         chain.find((s) => s.sequence === 2)?.position ?? 'Team Leader';
-    /** A Laporan Pengusahaan has no Koordinator: it goes from the Staf straight to the Team Leader. */
+    /** A Laporan Pengusahaan has no step 1: it goes from the Koordinator who submits it straight to the Team Leader. */
     const hasKoordinator = chain.some((s) => s.sequence === 1);
     /** Laporan Project (2026-12-16): disusun Koordinator (step 0) → disetujui Project Leader → diketahui TL & Manager UL. */
     const projectChain = chain.some((s) => s.sequence === 0);
@@ -183,7 +185,7 @@ export function ReportWorkflowPanel({
             description: workflow.action_urls
                 ? 'Anda menyetujui laporan ini. Laporan diteruskan ke tahap berikutnya (Team Leader berikutnya atau Manager UL untuk disahkan).'
                 : (labels.approve?.description ??
-                  `Sebagai ${tlPosition}, Anda menyetujui laporan ${hasKoordinator ? 'yang telah diperiksa Koordinator' : 'yang diajukan Staf'}. Laporan diteruskan ke Manager UL untuk disahkan.`),
+                  `Sebagai ${tlPosition}, Anda menyetujui laporan ${hasKoordinator ? 'yang telah diperiksa Koordinator' : 'yang diajukan Koordinator'}. Laporan diteruskan ke Manager UL untuk disahkan.`),
             confirm: labels.approve?.button ?? 'Setujui',
             field: 'note',
             required: false,
@@ -531,8 +533,12 @@ function ladderRungs(workflow: ReportWorkflowState): Rung[] {
         rungs.unshift({
             key: 'submission',
             caption: 'Diajukan Oleh',
-            position: workflow.action_urls ? 'Admin UL' : 'Pembuat laporan',
-            name: workflow.submitted?.by ?? undefined,
+            position:
+                workflow.submitter?.position ??
+                (workflow.action_urls ? 'Admin UL' : 'Pembuat laporan'),
+            name: workflow.submitter
+                ? workflow.submitter.name
+                : (workflow.submitted?.by ?? undefined),
             note: null,
             ...submission(),
         });

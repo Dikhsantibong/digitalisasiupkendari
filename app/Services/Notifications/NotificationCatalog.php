@@ -373,7 +373,7 @@ class NotificationCatalog
         ReminderSettings::REPORT => [
             'group' => 'Laporan & profil',
             'label' => 'Pengajuan laporan akhir bulan',
-            'description' => 'Koordinator (Laporan Project) dan Staf (laporan non project) yang laporannya belum diajukan. Notifikasi sekali sehari.',
+            'description' => 'Koordinator yang Laporan Project atau laporan non project bidangnya belum diajukan. Notifikasi sekali sehari.',
             'panel' => true,
             'push' => true,
             'fields' => [

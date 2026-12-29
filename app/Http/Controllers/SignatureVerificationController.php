@@ -468,7 +468,7 @@ class SignatureVerificationController extends Controller
     private function verifySubmission(int $workflowId, string $ref, string $token, SignatureQrService $qr): View
     {
         $workflow = ReportWorkflow::query()
-            ->with(['unit', 'submitter.employee', 'steps.employee', 'steps.signer'])
+            ->with(['unit', 'submitter.employee', 'logs', 'steps.employee', 'steps.signer'])
             ->find($workflowId);
 
         if ($workflow === null || ! $qr->verifyToken($ref, $workflow->id, $token)) {
@@ -482,7 +482,8 @@ class SignatureVerificationController extends Controller
             workflow: $workflow,
             valid: $valid,
             signerName: $signerName,
-            signerPosition: 'Staf Operasi',
+            // The Koordinator since 2026-12-30, the Staf before: the same jabatan text as printed under the signature.
+            signerPosition: EmployeePosition::signerText($workflow->submitterJabatan()) ?? 'Pembuat Laporan',
             signerRole: 'Dibuat Oleh',
             signedAt: $workflow->submitted_at,
             note: null,

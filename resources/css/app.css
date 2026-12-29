@@ -375,6 +375,9 @@ table.excel-sheet:not([data-mc]) {
 table.excel-sheet:not([data-mc]) > :is(thead, tbody, tfoot) > tr > :is(th, td) {
     border: 1px solid #000;
 }
+table.excel-sheet:not([data-mc]) > :is(thead, tbody, tfoot) > tr > :is(th, td).lub-sep {
+    border-left-width: 2.5px;
+}
 table.excel-sheet:not([data-mc])
     > tbody
     > tr

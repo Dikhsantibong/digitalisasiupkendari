@@ -110,6 +110,16 @@ class ReportWorkflow extends Model
     }
 
     /**
+     * The jabatan of whoever submitted the report, as recorded at that moment;
+     * null when it is not known.
+     */
+    public function submitterJabatan(): ?string
+    {
+        return $this->logs->last(fn (ReportWorkflowLog $log): bool => in_array($log->action, ['ajukan', 'ajukan_kembali'], true))?->jabatan
+            ?? $this->submitter?->employee?->position;
+    }
+
+    /**
      * The next approval step (Koordinator → Team Leader modul → Manager UL)
      * still waiting for its signer. The in-report tanda tangan steps are not
      * part of the approval chain.

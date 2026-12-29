@@ -25,7 +25,7 @@ type Props = {
     has_saved: boolean;
     pdf_url: string;
     can_write: boolean;
-    /** Approval: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan. */
+    /** Approval: Koordinator mengajukan → Team Leader menyetujui → Manager UL mengesahkan. */
     workflow: ReportWorkflowState;
 };
 
@@ -56,7 +56,7 @@ export default function OperasiLaporanPengusahaan({
             <Head title="Dokumen Laporan Operasi" />
             <DocumentEditor
                 title={`Laporan Operasi — ${filters.ul_name}`}
-                description="Laporan terisi otomatis dari menu Operasi (Ikhtisar Sentral s/d TUG 9), dalam satu PDF portrait & landscape. Simpan, lalu ajukan: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan. Selama proses persetujuan dokumen dikunci."
+                description="Laporan terisi otomatis dari menu Operasi (Ikhtisar Sentral s/d TUG 9), dalam satu PDF portrait & landscape. Simpan, lalu ajukan: Koordinator Operasi mengajukan → Team Leader menyetujui → Manager UL mengesahkan. Selama proses persetujuan dokumen dikunci."
                 backUrl={backUrl}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"

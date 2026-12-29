@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
-use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\DefersReportDocument;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
@@ -50,13 +49,13 @@ class LaporanPengusahaanController extends Controller
     public function edit(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
+        abort_unless($this->reportWorkflows()->canOpen($user, ReportModule::HarPengusahaan), 403);
 
         [$unit, $ul, $month, $year] = $this->ulTarget($request);
 
         $record = $this->currentRecord($unit->id, $month, $year);
 
-        // Laporan Pengusahaan approval: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan.
+        // Laporan Pengusahaan approval: Koordinator mengajukan → Team Leader menyetujui → Manager UL mengesahkan.
         $workflow = $this->reportWorkflows()->present($user, ReportModule::HarPengusahaan, $unit, $month, $year);
 
         return Inertia::render('har/laporan/pengusahaan', [
@@ -78,7 +77,7 @@ class LaporanPengusahaanController extends Controller
             'pdf_url' => route('har.laporan.pengusahaan.pdf', $ul !== null
                 ? ['service_unit_id' => $ul->id, 'month' => $month, 'year' => $year]
                 : ['unit_id' => $unit->id, 'month' => $month, 'year' => $year]),
-            'can_write' => $user->hasPermissionTo(PermissionName::HarPengusahaanWrite) && ! $user->isReadOnly() && $workflow['editable'],
+            'can_write' => $this->reportWorkflows()->canEdit($user, ReportModule::HarPengusahaan) && $workflow['editable'],
             'workflow' => $workflow,
         ]);
     }
@@ -86,7 +85,7 @@ class LaporanPengusahaanController extends Controller
     public function pdf(Request $request, OrientationPdfMerger $merger)
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
+        abort_unless($this->reportWorkflows()->canOpen($user, ReportModule::HarPengusahaan), 403);
 
         [$unit, , $month, $year] = $this->ulTarget($request);
         $record = $this->currentRecord($unit->id, $month, $year);
@@ -122,7 +121,7 @@ class LaporanPengusahaanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanWrite), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, ReportModule::HarPengusahaan), 403);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -177,7 +176,7 @@ class LaporanPengusahaanController extends Controller
     public function regenerate(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanWrite), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, ReportModule::HarPengusahaan), 403);
 
         [$unit, , $month, $year] = $this->ulTarget($request);
         $this->ensureReportEditable(ReportModule::HarPengusahaan, $unit, $month, $year);

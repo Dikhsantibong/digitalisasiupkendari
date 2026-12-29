@@ -229,7 +229,7 @@ class PengusahaanPemakaianPelumasController extends Controller
 
         [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $data = UlReportScope::run($induk, fn (): array => $this->sheet->tambahGanti($induk, $month, $year));
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->tambahGantiForDisplay($induk, $month, $year));
 
         return Inertia::render('pengusahaan/operasi/pelumas-tambah-ganti/index', [
             'unit' => $this->ulUnitPayload($induk, $ulLabel),
@@ -247,33 +247,50 @@ class PengusahaanPemakaianPelumasController extends Controller
 
         [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $data = UlReportScope::run($induk, fn (): array => $this->sheet->tambahGanti($induk, $month, $year));
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->tambahGantiForDisplay($induk, $month, $year));
         $jenis = $request->query('jenis') === 'ganti' ? 'ganti' : 'tambah';
-        $lubricantId = in_array($request->integer('lubricant'), array_column($data['lubricants'], 'id'), true) ? $request->integer('lubricant') : null;
-        $shown = array_values(array_filter($data['lubricants'], fn (array $l): bool => $lubricantId === null || $l['id'] === $lubricantId));
+        $blocks = $data['blocks'];
+        $lubricantId = in_array($request->integer('lubricant'), array_column($blocks, 'id'), true) ? $request->integer('lubricant') : null;
+        $shownBlocks = $lubricantId === null
+            ? $blocks
+            : array_values(array_filter($blocks, fn (array $block): bool => $block['id'] === $lubricantId));
 
-        $values = [];
-        foreach ($data['groups'] as $group) {
-            foreach ($group['machines'] as $machine) {
-                for ($day = 1; $day <= $data['days_in_month']; $day++) {
-                    $values[$machine['id']][$day] = round(array_sum(array_map(
-                        fn (array $l): float => (float) ($data[$jenis][$this->sheet->key($l['id'], $machine['id'])][$day] ?? 0),
-                        $shown,
-                    )), 2);
+        $readings = $data[$jenis];
+        $multiBlock = count($shownBlocks) > 1;
+        $totalCols = array_sum(array_map(
+            fn (array $block): int => array_sum(array_map(fn (array $group): int => count($group['machines']), $block['groups'])) + ($multiBlock ? 1 : 0),
+            $shownBlocks,
+        ));
+        $orientation = $multiBlock || $totalCols > 10 ? 'landscape' : 'portrait';
+        $chunks = $this->sheet->chunkBlocksForPrint($shownBlocks, $orientation === 'landscape' ? 16 : 10);
+
+        $totalsByLubricant = [];
+        foreach ($shownBlocks as $block) {
+            $sum = 0.0;
+            foreach ($block['groups'] as $group) {
+                foreach ($group['machines'] as $machine) {
+                    $sum += array_sum($readings[$this->sheet->key($block['id'], $machine['id'])] ?? []);
                 }
             }
+            $totalsByLubricant[$block['id']] = round($sum, 2);
         }
+        $grandTotal = round(array_sum($totalsByLubricant), 2);
 
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.pemakaian-pelumas.tambah-ganti-pdf', [
             'unit' => $pdfUnit,
             'period_label' => Indonesian::monthName($month).' '.$year,
-            'title' => 'PEMAKAIAN PELUMAS '.strtoupper($jenis).($lubricantId ? ' - '.strtoupper($shown[0]['name']) : '').' (LTR)',
-            'groups' => $data['groups'],
-            'values' => $values,
+            'title' => 'PEMAKAIAN PELUMAS '.strtoupper($jenis).($lubricantId ? ' - '.strtoupper($shownBlocks[0]['name']) : '').' (LTR)',
+            'chunks' => $chunks,
+            'blocks' => $shownBlocks,
+            'readings' => $readings,
             'days_in_month' => $data['days_in_month'],
-        ])->setPaper('a4', 'portrait');
+            'totals_by_lubricant' => $totalsByLubricant,
+            'grand_total' => $grandTotal,
+            'orientation' => $orientation,
+            'keyOf' => fn (int $lubricantId, int $machineId): string => $this->sheet->key($lubricantId, $machineId),
+        ])->setPaper('a4', $orientation);
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 

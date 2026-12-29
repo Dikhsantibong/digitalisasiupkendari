@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Notifications\ReminderNotification;
 use App\Services\Operator\AttendanceRequestService;
 use App\Services\Operator\PresenceRecorder;
+use App\Services\Reports\ReportSignatories;
 use App\Support\Indonesian;
 use Carbon\CarbonInterface;
 use Closure;
@@ -53,6 +54,7 @@ class EventNotifier
         private AttendanceRequestService $attendanceRequests,
         private ScheduleCatalog $catalog,
         private ScheduleTaskTracker $tracker,
+        private ReportSignatories $signatories,
     ) {}
 
     /**
@@ -560,6 +562,14 @@ class EventNotifier
         $submitter = $workflow->submitter;
         if ($result !== null && $submitter !== null && ! $submitter->is($actor)) {
             $this->later([$submitter], $notice($action === 'tolak' ? 'ditolak' : 'hasil', 'submitter'));
+        }
+
+        // A report the Staf submitted before 2026-12-30 is submitted again by the Koordinator.
+        if ($action === 'tolak' && $module->isPengusahaan() && $workflow->unit !== null && ! ($submitter?->hasPermissionTo($module->submitPermission()) ?? false)) {
+            $koordinator = $this->signatories->holder($workflow->unit, $module->koordinatorPosition())?->user;
+            if ($koordinator !== null && ! $koordinator->is($actor)) {
+                $this->later([$koordinator], $notice('ditolak', 'koordinator'));
+            }
         }
     }
 

@@ -17,8 +17,9 @@ use App\Models\ProjectLeaderDocumentRecord;
  *   the Project Leader, diketahui oleh the Team Leader and the Manager UL
  *   (last → FINAL); no Office (staf) signer;
  * - the Laporan Pengusahaan (Akses 2) of Operasi, Pemeliharaan and K3 —
- *   diajukan by the divisi's Staf, Team Leader menyetujui, Manager UL
- *   mengesahkan; no Koordinator and no Project Leader;
+ *   prepared by the divisi's Staf or Koordinator, diajukan by the Koordinator
+ *   (user, 2026-12-30), Team Leader menyetujui, Manager UL mengesahkan; no
+ *   Project Leader;
  * - the two reports of the Project Leader (user, 2026-12-24) — dibuat oleh the
  *   Project Leader (signed when diajukan), diketahui oleh the Manager UL (FINAL).
  */
@@ -51,7 +52,7 @@ enum ReportModule: string
         };
     }
 
-    /** Whether this is a Laporan Pengusahaan (Akses 2: Staf → Team Leader → Manager UL). */
+    /** Whether this is a Laporan Pengusahaan (Akses 2: Koordinator → Team Leader → Manager UL). */
     public function isPengusahaan(): bool
     {
         return in_array($this, [self::OperasiPengusahaan, self::HarPengusahaan, self::K3Pengusahaan], true);
@@ -123,7 +124,7 @@ enum ReportModule: string
     }
 
     /**
-     * Whoever may edit the report document may also submit (ajukan) it.
+     * Who edits the report document; see {@see self::submitPermission()} for who submits it.
      */
     public function writePermission(): PermissionName
     {
@@ -137,6 +138,21 @@ enum ReportModule: string
             self::HarPengusahaan => PermissionName::HarPengusahaanWrite,
             self::K3Pengusahaan => PermissionName::K3PengusahaanWrite,
             self::KoordinatorProject, self::Integritas => PermissionName::ProjectLeaderWrite,
+        };
+    }
+
+    /**
+     * Who submits (ajukan) the report: whoever edits it. A Laporan Pengusahaan
+     * is submitted by the Koordinator of its divisi only (user, 2026-12-30);
+     * Staf and Team Leader edit it, the Team Leader approves it.
+     */
+    public function submitPermission(): PermissionName
+    {
+        return match ($this) {
+            self::OperasiPengusahaan => PermissionName::OperasiPengusahaanSubmit,
+            self::HarPengusahaan => PermissionName::HarPengusahaanSubmit,
+            self::K3Pengusahaan => PermissionName::K3PengusahaanSubmit,
+            default => $this->writePermission(),
         };
     }
 
@@ -185,7 +201,8 @@ enum ReportModule: string
      * Koordinator top right, the Manager UL bottom left and the Team Leader
      * bottom right.
      *
-     * A Laporan Pengusahaan: 2 Team Leader menyetujui, 3 Manager UL mengesahkan.
+     * A Laporan Pengusahaan: 2 Team Leader menyetujui, 3 Manager UL mengesahkan
+     * (the Koordinator who submits it has no step of its own).
      * A report of the Project Leader: 0 Project Leader "Dibuat Oleh", 3 Manager
      * UL "Mengetahui" (printed left).
      *
@@ -224,8 +241,9 @@ enum ReportModule: string
     public const CAPTION_MENGETAHUI = 'Mengetahui';
 
     /**
-     * The Koordinator who composes (menyusun) the Laporan Project of the divisi;
-     * the Project Leader composes the own reports.
+     * The Koordinator who composes (menyusun) the Laporan Project and submits
+     * the Laporan Pengusahaan of the divisi; the Project Leader composes the
+     * own reports.
      */
     public function koordinatorPosition(): EmployeePosition
     {
@@ -245,7 +263,7 @@ enum ReportModule: string
         if ($this->isPengusahaan()) {
             return [
                 'verify' => ['button' => 'Verifikasi', 'title' => 'Verifikasi Laporan', 'description' => 'Sebagai Koordinator, Anda menyatakan isi laporan telah diperiksa.'],
-                'approve' => ['button' => 'Setujui', 'title' => 'Setujui Laporan', 'description' => 'Sebagai Team Leader, Anda menyetujui laporan yang diajukan Staf. Laporan diteruskan ke Manager UL untuk disahkan.'],
+                'approve' => ['button' => 'Setujui', 'title' => 'Setujui Laporan', 'description' => 'Sebagai Team Leader, Anda menyetujui laporan yang diajukan Koordinator. Laporan diteruskan ke Manager UL untuk disahkan.'],
                 'ratify' => ['button' => 'Sahkan', 'title' => 'Sahkan Laporan', 'description' => 'Sebagai Manager UL, Anda memberikan pengesahan terakhir. Laporan menjadi FINAL dan tidak dapat diubah lagi.'],
             ];
         }

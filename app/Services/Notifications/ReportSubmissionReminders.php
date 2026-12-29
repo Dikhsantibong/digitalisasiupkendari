@@ -22,30 +22,28 @@ use Illuminate\Support\Collection;
 /**
  * Peringatan akhir bulan untuk mengajukan laporan (user, 2026-12-29): on the
  * last date of the month whoever submits a report is told which ones are not
- * diajukan yet — the Koordinator the Laporan Project of the bidang, the Staf
- * the non project report — and in the first days of the next month as long as
- * it is still not done. The days come from {@see ReminderSettings}.
+ * diajukan yet — the Koordinator the Laporan Project and the non project
+ * report of the bidang (user, 2026-12-30; before that the Staf the latter) —
+ * and in the first days of the next month as long as it is still not done. The
+ * days come from {@see ReminderSettings}.
  * - panel on every page through {@see self::pendingFor()}
  * - lonceng & push once a day through {@see self::run()}
  */
 class ReportSubmissionReminders
 {
     /**
-     * Who is asked for which report. Who may submit it is decided by
+     * Who is asked for which reports. Who may submit one is decided by
      * {@see ReportWorkflowService::canSubmit()}; other holders of that
-     * permission (Project Leader, Team Leader) approve the report instead.
+     * permission (Project Leader) approve the report instead.
      *
-     * @var array<string, ReportModule>
+     * @var array<string, list<ReportModule>>
      */
     private const SUBMITTERS = [
-        RoleName::KoordinatorOperasi->value => ReportModule::Operasi,
-        RoleName::KoordinatorPemeliharaan->value => ReportModule::Har,
-        RoleName::KoordinatorK3->value => ReportModule::K3,
-        RoleName::KoordinatorLogistik->value => ReportModule::Logistik,
-        RoleName::KoordinatorPdm->value => ReportModule::Pdm,
-        RoleName::StafOperasi->value => ReportModule::OperasiPengusahaan,
-        RoleName::StafPemeliharaan->value => ReportModule::HarPengusahaan,
-        RoleName::StafK3->value => ReportModule::K3Pengusahaan,
+        RoleName::KoordinatorOperasi->value => [ReportModule::Operasi, ReportModule::OperasiPengusahaan],
+        RoleName::KoordinatorPemeliharaan->value => [ReportModule::Har, ReportModule::HarPengusahaan],
+        RoleName::KoordinatorK3->value => [ReportModule::K3, ReportModule::K3Pengusahaan],
+        RoleName::KoordinatorLogistik->value => [ReportModule::Logistik],
+        RoleName::KoordinatorPdm->value => [ReportModule::Pdm],
     ];
 
     public function __construct(
@@ -205,11 +203,11 @@ class ReportSubmissionReminders
             return [];
         }
 
-        return array_values(array_filter(
+        return array_merge(...array_values(array_filter(
             self::SUBMITTERS,
             fn (string $role): bool => $user->hasRole($role),
             ARRAY_FILTER_USE_KEY,
-        ));
+        )));
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\MaintenanceModeController;
 use App\Http\Controllers\Admin\MasterImportController;
 use App\Http\Controllers\Admin\ReminderSettingsController;
 use App\Http\Controllers\Admin\ReportSignerController;
+use App\Http\Controllers\Admin\RewardController;
 use App\Http\Controllers\Admin\RoleAssignmentController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\ServiceUnitController;
@@ -101,6 +102,12 @@ Route::middleware(['auth', 'verified'])
             Route::get('/', [FeedbackController::class, 'index'])->name('index');
             Route::patch('{feedback}', [FeedbackController::class, 'update'])->name('update');
             Route::delete('{feedback}', [FeedbackController::class, 'destroy'])->name('destroy');
+        });
+
+        // Reward & Ranking Pegawai (Super Admin): peringkat adil absensi, input, logsheet & kepatuhan.
+        Route::prefix('reward')->name('reward.')->group(function (): void {
+            Route::get('/', [RewardController::class, 'index'])->name('index');
+            Route::get('pdf', [RewardController::class, 'pdf'])->name('pdf');
         });
 
         // Broadcast WhatsApp otomatis (Fonnte): template, tujuan grup, jadwal harian, riwayat & kirim manual.

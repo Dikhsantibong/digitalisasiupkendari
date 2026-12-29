@@ -5,6 +5,7 @@ import {
     ClipboardList,
     History,
     MessageSquareText,
+    Trophy,
 } from 'lucide-react';
 import { FUEL_FACILITY_MENUS } from '@/layouts/mobile/menus/fuel-facility';
 import { HAR_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/har-pengusahaan';
@@ -29,6 +30,7 @@ import type { MobileMenu } from '@/layouts/mobile/types';
 import activityLogs from '@/routes/admin/activity-logs';
 import adminFeedback from '@/routes/admin/feedback';
 import reminderSettings from '@/routes/admin/reminder-settings';
+import adminReward from '@/routes/admin/reward';
 import approvals from '@/routes/approvals';
 import laporanUl from '@/routes/laporan-ul';
 
@@ -114,6 +116,20 @@ const REVIEW_MENUS: MobileMenu[] = [
         tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
         href: adminFeedback.index().url,
         component: 'admin/feedback/index',
+        permission: [],
+        roles: ['super_admin'],
+    },
+    {
+        key: 'sa-reward',
+        group: 'sa-review',
+        title: 'Reward & Ranking Pegawai',
+        short: 'Reward',
+        description:
+            'Peringkat kinerja adil: absen, input, logsheet & kepatuhan',
+        icon: Trophy,
+        tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+        href: adminReward.index().url,
+        component: 'admin/reward/index',
         permission: [],
         roles: ['super_admin'],
     },

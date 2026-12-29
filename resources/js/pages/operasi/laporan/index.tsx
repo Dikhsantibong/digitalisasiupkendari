@@ -132,7 +132,10 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                 ))}
 
                             {/* Laporan Operasi (Akses 2 — data dari input Operasi) */}
-                            {can('operasi.pengusahaan.view') && (
+                            {can([
+                                'operasi.pengusahaan.view',
+                                'operasi.pengusahaan.submit',
+                            ]) && (
                                 <div className="flex flex-col justify-between gap-4 rounded-md border border-border border-l-4 border-l-primary bg-card p-5 shadow-xs">
                                     <div>
                                         <h2 className="text-base font-semibold text-foreground">

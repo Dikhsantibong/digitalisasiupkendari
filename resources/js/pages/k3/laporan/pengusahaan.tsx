@@ -25,7 +25,7 @@ type Props = {
     has_saved: boolean;
     pdf_url: string;
     can_write: boolean;
-    /** Approval: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan. */
+    /** Approval: Koordinator mengajukan → Team Leader menyetujui → Manager UL mengesahkan. */
     workflow: ReportWorkflowState;
 };
 

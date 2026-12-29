@@ -46,7 +46,7 @@ class ReportAttachmentController extends Controller
         [$unit, $month, $year] = $this->resolveTarget($request, $module);
 
         $user = $request->user();
-        abort_unless($user->hasPermissionTo($module->writePermission()) && ! $user->isReadOnly(), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, $module), 403);
         $this->ensureReportEditable($module, $unit, $month, $year);
 
         $validated = $request->validate([
@@ -125,7 +125,7 @@ class ReportAttachmentController extends Controller
         [$unit, $month, $year] = $this->resolveTarget($request, $module);
 
         $user = $request->user();
-        abort_unless($user->hasPermissionTo($module->writePermission()) && ! $user->isReadOnly(), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, $module), 403);
         $this->ensureReportEditable($module, $unit, $month, $year);
 
         $validated = $request->validate([
@@ -184,7 +184,7 @@ class ReportAttachmentController extends Controller
         $user = $request->user();
 
         $this->authorizeAttachmentScope($user, $module, $unit);
-        abort_unless($user->hasPermissionTo($module->writePermission()) && ! $user->isReadOnly(), 403);
+        abort_unless($this->reportWorkflows()->canEdit($user, $module), 403);
         $this->ensureReportEditable($module, $unit, $reportAttachment->month, $reportAttachment->year);
 
         $disk = Storage::disk('local');
@@ -261,7 +261,7 @@ class ReportAttachmentController extends Controller
     {
         $user = $request->user();
         if (
-            $user->hasPermissionTo($module->viewPermission())
+            $this->reportWorkflows()->canOpen($user, $module)
             || $user->hasPermissionTo($module->writePermission())
             || $this->reportWorkflows()->isSigner($user, $module, $unit->id, $month, $year)
         ) {
@@ -285,7 +285,7 @@ class ReportAttachmentController extends Controller
     private function payload(User $user, ReportModule $module, Unit $unit, int $month, int $year): array
     {
         $editable = $this->reportWorkflows()->isEditable($module, $unit->id, $month, $year);
-        $canWrite = $user->hasPermissionTo($module->writePermission()) && ! $user->isReadOnly() && $editable;
+        $canWrite = $this->reportWorkflows()->canEdit($user, $module) && $editable;
 
         $items = ReportAttachment::query()
             ->with('uploader:id,name')

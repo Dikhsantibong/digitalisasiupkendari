@@ -33,6 +33,7 @@ import {
     ShieldAlert,
     ShieldCheck,
     SquarePen,
+    Trophy,
     UserCheck,
     UserCog,
     UserRoundCheck,
@@ -93,6 +94,7 @@ import maintenance from '@/routes/admin/maintenance';
 import masterImport from '@/routes/admin/master-import';
 import reminderSettings from '@/routes/admin/reminder-settings';
 import reportSigners from '@/routes/admin/report-signers';
+import adminRewardRoutes from '@/routes/admin/reward';
 import roles from '@/routes/admin/roles';
 import serviceUnits from '@/routes/admin/service-units';
 import units from '@/routes/admin/units';
@@ -926,6 +928,11 @@ export function AppSidebar() {
                             : 'Feedback & Tanggapan',
                     href: adminFeedbackRoutes.index(),
                     icon: MessageSquareText,
+                },
+                isSuperAdmin && {
+                    title: 'Reward & Ranking',
+                    href: adminRewardRoutes.index(),
+                    icon: Trophy,
                 },
                 can('broadcast.kelola') && {
                     title: 'Broadcast WhatsApp',

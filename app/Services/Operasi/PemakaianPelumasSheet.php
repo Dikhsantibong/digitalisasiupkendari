@@ -120,6 +120,123 @@ class PemakaianPelumasSheet
     }
 
     /**
+     * Pelumas Tambah & Ganti ready for display & printing without a lubricant
+     * filter: merges duplicate same-named lubricants across sibling units in a
+     * UL via {@see PelumasPerJenis} and attaches each lubricant's own merk-grouped
+     * machines as `blocks`. Keeps `tambahGanti()` unchanged for dashboard callers.
+     *
+     * @return array{
+     *     groups: list<array{merk: string, machines: list<array{id: int, name: string, type: string|null, serial_number: string|null}>}>,
+     *     lubricants: list<array{id: int, name: string, code: string|null, unit_label: string}>,
+     *     blocks: list<array{id: int, name: string, code: string|null, unit_label: string, groups: list<array{merk: string, machines: list<array{id: int, name: string, type: string|null, serial_number: string|null}>}>}>,
+     *     tambah: array<string, array<int, float>>,
+     *     ganti: array<string, array<int, float>>,
+     *     days_in_month: int
+     * }
+     */
+    public function tambahGantiForDisplay(Unit $unit, int $month, int $year): array
+    {
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $columns = $this->columns($unit);
+        $record = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
+        $total = $this->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+        $ganti = $this->sanitize($record?->readings_ganti ?? [], $columns, $daysInMonth);
+        $tambah = $this->tambahOf($total, $ganti);
+
+        $perJenis = app(PelumasPerJenis::class);
+        [$mergedColumns, $mergedTambah] = $perJenis->pemakaian($columns, $tambah);
+        [, $mergedGanti] = $perJenis->pemakaian($columns, $ganti);
+
+        $machinesById = Machine::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'merk', 'type', 'serial_number'])
+            ->keyBy('id');
+
+        $groupMachines = fn ($machines): array => $machines
+            ->groupBy(fn (Machine $machine): string => strtoupper(Machine::resolveMerk($machine->merk, $machine->name)) ?: 'MESIN')
+            ->map(fn ($items, string $merk): array => [
+                'merk' => $merk,
+                'machines' => $items->map(fn (Machine $machine): array => [
+                    'id' => $machine->id,
+                    'name' => $machine->name,
+                    'type' => $machine->type,
+                    'serial_number' => $machine->serial_number,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+
+        $allGroups = $groupMachines($machinesById->values());
+
+        $blocks = [];
+        foreach ($mergedColumns as $column) {
+            $blockMachines = collect($column['machines'])
+                ->map(fn (array $machine): ?Machine => $machinesById->get($machine['id']))
+                ->filter()
+                ->values();
+
+            $blockGroups = $groupMachines($blockMachines);
+            if ($blockGroups === []) {
+                continue;
+            }
+
+            $blocks[] = [
+                'id' => $column['id'],
+                'name' => $column['name'],
+                'code' => $column['code'],
+                'unit_label' => $column['unit_label'],
+                'groups' => $blockGroups,
+            ];
+        }
+
+        return [
+            'groups' => $allGroups,
+            'lubricants' => array_map(fn (array $column): array => array_intersect_key($column, array_flip(['id', 'name', 'code', 'unit_label'])), $mergedColumns),
+            'blocks' => $blocks,
+            'tambah' => $mergedTambah,
+            'ganti' => $mergedGanti,
+            'days_in_month' => $daysInMonth,
+        ];
+    }
+
+    /**
+     * Split Pelumas Tambah & Ganti blocks into PDF tables of at most
+     * $maxColumns data columns (machines + subtotal).
+     *
+     * @template T of array{groups: list<array{machines: list<mixed>}>}
+     *
+     * @param  list<T>  $blocks
+     * @return list<list<T>>
+     */
+    public function chunkBlocksForPrint(array $blocks, int $maxColumns = 16): array
+    {
+        $chunks = [];
+        $current = [];
+        $width = 0;
+
+        foreach ($blocks as $block) {
+            $span = array_sum(array_map(fn (array $group): int => count($group['machines']), $block['groups'])) + 1;
+
+            if ($current !== [] && $width + $span > $maxColumns) {
+                $chunks[] = $current;
+                $current = [];
+                $width = 0;
+            }
+
+            $current[] = $block;
+            $width += $span;
+        }
+
+        if ($current !== []) {
+            $chunks[] = $current;
+        }
+
+        return $chunks;
+    }
+
+    /**
      * The total per cell: pelumas tambah + pelumas ganti.
      *
      * @param  array<string, array<int, float>>  $tambah

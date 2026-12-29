@@ -38,8 +38,8 @@ use Illuminate\Validation\ValidationException;
  * of the report's divisi, Team Leader sesuai modul and Manager UL of its
  * unit), so no step can be skipped. The signer whose turn it is may instead
  * reject (DITOLAK): the report is editable again and must be diajukan kembali,
- * which re-freezes the signers. A Laporan Pengusahaan has no Koordinator: it
- * is diajukan by the divisi's Staf and goes straight to the Team Leader
+ * which re-freezes the signers. A Laporan Pengusahaan has no step for the
+ * Koordinator who submits it (user, 2026-12-30): it goes straight to the Team Leader
  * (VERIFIKASI = waiting for the Team Leader), then the Manager UL. The in-report signers (Project Leader + Office;
  * PdM: Koordinator Pemeliharaan + PIC PDM) are frozen too but do not act —
  * their signatures print once the report is FINAL. Every transition is
@@ -89,11 +89,30 @@ class ReportWorkflowService
         return $this->status($this->find($module, $unitId, $month, $year))->isEditable();
     }
 
+    /**
+     * Whether the account may open the report document: whoever views it, or
+     * submits it.
+     */
+    public function canOpen(User $user, ReportModule $module): bool
+    {
+        return $user->hasPermissionTo($module->viewPermission()) || $user->hasPermissionTo($module->submitPermission());
+    }
+
+    /**
+     * Whether the account may complete and save the report document while it is
+     * editable: only a saved report can be submitted, so whoever submits it may too.
+     */
+    public function canEdit(User $user, ReportModule $module): bool
+    {
+        return ! $user->isReadOnly()
+            && ($user->hasPermissionTo($module->writePermission()) || $user->hasPermissionTo($module->submitPermission()));
+    }
+
     public function canSubmit(User $user, ReportModule $module, Unit $unit, ?ReportWorkflow $workflow): bool
     {
         return $this->status($workflow)->canBeSubmitted()
             && ! $user->isReadOnly()
-            && $user->hasPermissionTo($module->writePermission())
+            && $user->hasPermissionTo($module->submitPermission())
             && $user->canAccessUnit($unit);
     }
 
@@ -270,6 +289,7 @@ class ReportWorkflowService
             'action_labels' => $this->actionLabelsOf($module, $workflow),
             'editable' => $status->isEditable(),
             'submitted' => $workflow?->submitted_at ? ['by' => $userName($workflow->submitter), 'at' => $workflow->submitted_at->toIso8601String()] : null,
+            'submitter' => $this->submitterOf($module, $unit, $workflow),
             'verification' => $workflow?->verified_at ? [
                 'by' => $userName($workflow->verifier),
                 'at' => $workflow->verified_at->toIso8601String(),
@@ -301,6 +321,28 @@ class ReportWorkflowService
                 'reject' => $this->canReject($user, $workflow),
             ],
         ];
+    }
+
+    /**
+     * Who submits a Laporan Pengusahaan, which has no step for it: the holder
+     * of the Koordinator jabatan, or whoever did submit it. Null for a report
+     * that has a step 0.
+     *
+     * @return array{position: string, name: string|null}|null
+     */
+    private function submitterOf(ReportModule $module, Unit $unit, ?ReportWorkflow $workflow): ?array
+    {
+        if (! $module->isPengusahaan()) {
+            return null;
+        }
+
+        $koordinator = $module->koordinatorPosition();
+        if ($workflow?->submitted_at !== null && ! $workflow->status->isEditable()) {
+            // Before 2026-12-30 the Staf or the Team Leader submitted it.
+            return ['position' => EmployeePosition::reportText($workflow->submitterJabatan()) ?? 'Pembuat Laporan', 'name' => $workflow->submitter?->name];
+        }
+
+        return ['position' => $koordinator->reportLabel(), 'name' => $this->signatories->holder($unit, $koordinator)?->name];
     }
 
     /**
