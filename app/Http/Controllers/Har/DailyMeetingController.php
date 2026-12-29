@@ -15,6 +15,7 @@ use App\Services\Har\DailyMeetingAttendance;
 use App\Services\Reports\ReportSignatories;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
+use App\Support\PdfPhoto;
 use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -51,6 +52,9 @@ class DailyMeetingController extends Controller
         private readonly ReportSignatories $signatories,
         private readonly DailyMeetingAttendance $attendance,
     ) {}
+
+    /** @var array<int, array{kiri: array{jabatan: string, nama: string}, kanan: array{jabatan: string, nama: string}}> */
+    private array $signersCache = [];
 
     public function index(Request $request): Response
     {
@@ -278,8 +282,8 @@ class DailyMeetingController extends Controller
             'meetings' => $meetings->map(fn (HarDailyMeeting $meeting): array => [
                 ...$this->present($meeting),
                 'hari_tanggal' => Indonesian::dayName(Carbon::parse($meeting->tanggal->format('Y-m-d'))).' / '.Indonesian::longDate(Carbon::parse($meeting->tanggal->format('Y-m-d'))),
-                'ttd_images' => array_map(fn (array $p): ?string => empty($p['ttd']) ? null : $this->embed($p['ttd']), $meeting->peserta),
-                'eviden_images' => array_values(array_filter(array_map(fn (string $path): ?string => $this->embed($path), $meeting->eviden))),
+                'ttd_images' => array_map(fn (array $p): ?string => empty($p['ttd']) ? null : PdfPhoto::dataUri($p['ttd'], maxSide: 320, flattenOnWhite: true), $meeting->peserta),
+                'eviden_images' => array_values(array_filter(array_map(fn (string $path): ?string => PdfPhoto::dataUri($path), $meeting->eviden))),
             ])->values()->all(),
             'minRows' => self::MIN_ROWS,
             'signers' => $this->signers($unit),
@@ -420,7 +424,7 @@ class DailyMeetingController extends Controller
      */
     private function signers(Unit $unit): array
     {
-        return [
+        return $this->signersCache[$unit->id] ??= [
             'kiri' => ['jabatan' => 'Project Leader', 'nama' => (string) $this->signatories->holder($unit, EmployeePosition::ProjectLeader)?->name],
             'kanan' => ['jabatan' => 'Officer HAR', 'nama' => (string) $this->signatories->holder($unit, EmployeePosition::KoordinatorPemeliharaan)?->name],
         ];
@@ -468,14 +472,5 @@ class DailyMeetingController extends Controller
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
-    }
-
-    private function embed(string $path): ?string
-    {
-        $disk = Storage::disk('public');
-
-        return $disk->exists($path)
-            ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
-            : null;
     }
 }

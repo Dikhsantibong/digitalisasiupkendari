@@ -18,6 +18,7 @@ use App\Support\HarLembar\HarLembars;
 use App\Support\HarLembar\PatrolCheckPemeliharaanLembar;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
+use App\Support\PdfPhoto;
 use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -384,9 +385,10 @@ class LembarController extends Controller
             ->map(fn (string $path): array => [
                 'path' => $path,
                 'url' => $embed
-                    ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
+                    ? (PdfPhoto::dataUri($path) ?? '')
                     : PublicMediaController::url($path),
             ])
+            ->filter(fn (array $item): bool => $item['url'] !== '')
             ->values()
             ->all();
     }

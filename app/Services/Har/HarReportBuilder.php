@@ -57,7 +57,7 @@ class HarReportBuilder
     /**
      * @return array<string, mixed>
      */
-    public function monthly(Unit $unit, int $month, int $year): array
+    public function monthly(Unit $unit, int $month, int $year, bool $includeJadwal = true, bool $includeFormulir = true): array
     {
         $unit->loadMissing(['serviceUnit:id,name', 'machines' => fn ($q) => $q->where('is_active', true)->orderBy('name')]);
         $workOrders = $this->source->workOrders($unit, $month, $year);
@@ -78,8 +78,8 @@ class HarReportBuilder
             'schedules' => $this->schedules($unit->id, $month, $year),
             'activities' => $this->activities($unit->id, $month, $year),
             'attachments' => $this->attachments($unit->id, $month, $year),
-            'jadwal' => $this->buildJadwalSections($unit, $month, $year),
-            'formulir' => $this->buildFormulirSections($unit, $month, $year),
+            'jadwal' => $includeJadwal ? $this->buildJadwalSections($unit, $month, $year) : [],
+            'formulir' => $includeFormulir ? $this->buildFormulirSections($unit, $month, $year) : [],
         ];
     }
 

@@ -79,6 +79,10 @@ class SectionPdfRenderer
             $rendered = $this->renderInWorkers($parts, array_keys($missing), count($results));
 
             foreach ($missing as $index => $key) {
+                if (! isset($rendered[$index])) {
+                    self::reportProgress(count($results), $total);
+                }
+
                 $results[$index] = $rendered[$index]
                     ?? self::renderDocument(self::document($parts[$index]['styles'], $parts[$index]['html'], $parts[$index]['orientation']), $parts[$index]['orientation'], $parts[$index]['track']);
                 $this->remember($key, $results[$index]);
@@ -200,8 +204,16 @@ class SectionPdfRenderer
             })->start();
 
             // Heartbeat with the sections the workers have finished so far.
+            $lastReported = -1;
+            $lastBeat = 0.0;
             while ($running->running()->isNotEmpty()) {
-                self::reportProgress($alreadyDone + count(glob($directory.DIRECTORY_SEPARATOR.'*.json') ?: []) - $workers, count($parts));
+                $done = min(count($parts), $alreadyDone + max(0, count(glob($directory.DIRECTORY_SEPARATOR.'*.json') ?: []) - $workers));
+                $now = microtime(true);
+                if ($done !== $lastReported || $now - $lastBeat >= 2.0) {
+                    self::reportProgress($done, count($parts));
+                    $lastReported = $done;
+                    $lastBeat = $now;
+                }
                 usleep(100_000);
             }
 

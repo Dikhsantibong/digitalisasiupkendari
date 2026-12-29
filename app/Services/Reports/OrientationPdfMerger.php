@@ -28,7 +28,7 @@ class OrientationPdfMerger
      */
     public function render(string $stylesCss, string $bodyHtml, array $segments, array $allSegments, string $footerLabel): string
     {
-        @ini_set('memory_limit', '512M');
+        $this->ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
 
         $pdfs = [];
 
@@ -69,8 +69,7 @@ class OrientationPdfMerger
         string $footerLabel,
         int $unnumberedPages = 0,
     ): string {
-        @ini_set('memory_limit', '512M');
-        @set_time_limit(300);
+        $this->ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
 
         // Multi-MB base64 photos make the HTML too big for libxml on some servers
         // (the whole body is then dropped → one blank page): they go to temp files.
@@ -82,6 +81,41 @@ class OrientationPdfMerger
         } finally {
             self::removeImageFiles($imageFiles, $imageDirectory);
         }
+    }
+
+    /**
+     * Raises PHP memory and execution time only when currently lower than the
+     * minimums — never downgrading BackgroundReportPdf's 1024M / unlimited CLI limits.
+     */
+    private function ensureResources(int $minMemoryMb = 1024, int $minTimeoutSeconds = 300): void
+    {
+        $currentMemory = trim((string) ini_get('memory_limit'));
+        $currentMb = $this->parseMemoryLimitMb($currentMemory);
+        if ($currentMb !== -1 && $currentMb < $minMemoryMb) {
+            @ini_set('memory_limit', $minMemoryMb.'M');
+        }
+
+        $currentTimeout = (int) ini_get('max_execution_time');
+        if ($currentTimeout > 0 && $currentTimeout < $minTimeoutSeconds) {
+            @set_time_limit($minTimeoutSeconds);
+        }
+    }
+
+    private function parseMemoryLimitMb(string $limit): int
+    {
+        if ($limit === '' || $limit === '-1') {
+            return -1;
+        }
+
+        $value = (float) $limit;
+        $unit = strtolower(substr($limit, -1));
+
+        return (int) round(match ($unit) {
+            'g' => $value * 1024,
+            'm' => $value,
+            'k' => $value / 1024,
+            default => $value / (1024 * 1024),
+        });
     }
 
     /** A fresh folder under storage/app/pdf-tmp (inside dompdf's chroot) for one render's images. */

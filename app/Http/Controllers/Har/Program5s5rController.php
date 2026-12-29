@@ -17,6 +17,7 @@ use App\Support\HarProgram5s5r;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\OperasiProgram5s5r;
+use App\Support\PdfPhoto;
 use App\Support\RequiredEvidence;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -474,11 +475,6 @@ class Program5s5rController extends Controller
 
     private function embed(string $path): string
     {
-        $disk = Storage::disk('public');
-        if (! $disk->exists($path)) {
-            return '';
-        }
-
-        return 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path));
+        return PdfPhoto::dataUri($path) ?? '';
     }
 }

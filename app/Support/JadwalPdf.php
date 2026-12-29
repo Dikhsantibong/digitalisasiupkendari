@@ -17,7 +17,7 @@ class JadwalPdf
         $right = public_path('logo/mkp.jpg');
 
         return [
-            'logoLeft' => file_exists($left) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($left)) : null,
+            'logoLeft' => file_exists($left) ? 'data:image/png;base64,'.base64_encode(PrintLogo::png($left)) : null,
             'logoRight' => file_exists($right) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($right)) : null,
         ];
     }

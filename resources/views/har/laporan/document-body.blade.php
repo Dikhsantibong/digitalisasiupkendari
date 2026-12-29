@@ -339,7 +339,7 @@
                 </tr>
             @endif
             @foreach($parts as $part)
-                @if($part['group'] === $group)
+                @if($part['group'] === $group && ($part['toc'] ?? true))
                     <tr style="border-bottom:1px dotted #ccc;">
                         <td class="n" style="width:30px; font-weight:bold; padding:6px 0; font-size:10pt;">{{ ++$tocNo }}.</td>
                         <td style="padding:6px 0; font-size:10pt;">{{ $part['title'] }}</td>

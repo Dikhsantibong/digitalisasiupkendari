@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Support\PdfPhoto;
 use App\Support\PrintLogo;
 use App\Support\SafeRegex;
 
@@ -110,8 +111,13 @@ trait EmbedsReportLogo
                 $relative = urldecode($matches[2]);
                 $fullPath = storage_path('app/public/'.$relative);
                 if (is_file($fullPath)) {
-                    $mime = mime_content_type($fullPath) ?: 'image/jpeg';
-                    $dataUri = 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($fullPath));
+                    $dataUri = ! str_ends_with(strtolower($relative), '.svg')
+                        ? PdfPhoto::dataUri($relative)
+                        : null;
+                    if ($dataUri === null) {
+                        $mime = mime_content_type($fullPath) ?: 'image/jpeg';
+                        $dataUri = 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($fullPath));
+                    }
 
                     return 'src="'.$dataUri.'"';
                 }

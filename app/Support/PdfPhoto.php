@@ -20,8 +20,12 @@ final class PdfPhoto
 
     /**
      * The photo as a data URI; null when the file is missing.
+     *
+     * When $flattenOnWhite is true, transparent PNG/WebP/GIF images (e.g.
+     * canvas signatures) are composited onto solid white so dompdf skips its
+     * slow pixel-by-pixel alpha-channel splitter.
      */
-    public static function dataUri(?string $path, string $disk = 'public'): ?string
+    public static function dataUri(?string $path, string $disk = 'public', int $maxSide = self::MAX_SIDE, bool $flattenOnWhite = false): ?string
     {
         $storage = Storage::disk($disk);
         if ($path === null || $path === '' || ! $storage->exists($path)) {
@@ -29,7 +33,7 @@ final class PdfPhoto
         }
 
         $mime = $storage->mimeType($path) ?: 'image/jpeg';
-        $copy = self::smallCopy($storage->path($path), $mime);
+        $copy = self::smallCopy($storage->path($path), $mime, $maxSide, $flattenOnWhite);
         if ($copy !== null) {
             return 'data:'.$copy['mime'].';base64,'.base64_encode($copy['bytes']);
         }
@@ -40,15 +44,16 @@ final class PdfPhoto
     /**
      * @return array{mime: string, bytes: string}|null
      */
-    private static function smallCopy(string $file, string $mime): ?array
+    private static function smallCopy(string $file, string $mime, int $maxSide, bool $flattenOnWhite): ?array
     {
         if (! is_file($file) || ! function_exists('imagecreatefromstring')) {
             return null;
         }
 
         $png = in_array($mime, ['image/png', 'image/webp', 'image/gif'], true);
+        $shouldFlatten = $flattenOnWhite && $png;
         $directory = (string) config('reports.pdf_photo_cache', storage_path('app/pdf-assets/photos'));
-        $target = $directory.DIRECTORY_SEPARATOR.sha1($file.'|'.filesize($file).'|'.filemtime($file).'|'.self::MAX_SIDE).($png ? '.png' : '.jpg');
+        $target = $directory.DIRECTORY_SEPARATOR.sha1($file.'|'.filesize($file).'|'.filemtime($file).'|'.$maxSide.'|'.($shouldFlatten ? 'flat' : 'alpha')).($png ? '.png' : '.jpg');
         $outMime = $png ? 'image/png' : 'image/jpeg';
 
         if (is_file($target)) {
@@ -67,7 +72,7 @@ final class PdfPhoto
             }
 
             [$width, $height] = $size;
-            if (max($width, $height) <= self::MAX_SIDE && ! in_array($mime, ['image/webp', 'image/gif'], true)) {
+            if (! $shouldFlatten && max($width, $height) <= $maxSide && ! in_array($mime, ['image/webp', 'image/gif'], true)) {
                 return null; // already small: embed the original
             }
 
@@ -76,17 +81,35 @@ final class PdfPhoto
                 return null;
             }
 
-            $scale = min(1, self::MAX_SIDE / max($width, $height, 1));
-            $resized = imagescale($image, max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale)));
-            imagedestroy($image);
-            if ($resized === false) {
-                return null;
+            $scale = min(1, $maxSide / max($width, $height, 1));
+            $newWidth = max(1, (int) round($width * $scale));
+            $newHeight = max(1, (int) round($height * $scale));
+
+            if ($shouldFlatten) {
+                $resized = imagecreatetruecolor($newWidth, $newHeight);
+                if ($resized === false) {
+                    imagedestroy($image);
+
+                    return null;
+                }
+                imagefill($resized, 0, 0, imagecolorallocate($resized, 255, 255, 255));
+                imagealphablending($resized, true);
+                imagecopyresampled($resized, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+                imagedestroy($image);
+            } else {
+                $resized = imagescale($image, $newWidth, $newHeight);
+                imagedestroy($image);
+                if ($resized === false) {
+                    return null;
+                }
             }
 
             ob_start();
             if ($png) {
-                imagealphablending($resized, false);
-                imagesavealpha($resized, true);
+                if (! $shouldFlatten) {
+                    imagealphablending($resized, false);
+                    imagesavealpha($resized, true);
+                }
                 imagepng($resized, null, 6);
             } else {
                 imagejpeg($resized, null, 80);

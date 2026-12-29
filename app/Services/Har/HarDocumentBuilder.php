@@ -17,7 +17,6 @@ use App\Models\HarInspeksiP0P5;
 use App\Models\HarLaporanGangguan;
 use App\Models\HarLembarRow;
 use App\Models\HarMaterialPeralatan;
-use App\Models\HarProgram5s5rItem;
 use App\Models\HarTabelRow;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
@@ -56,7 +55,7 @@ class HarDocumentBuilder
      */
     public function build(Unit $unit, int $month, int $year): array
     {
-        $report = $this->reports->monthly($unit, $month, $year);
+        $report = $this->reports->monthly($unit, $month, $year, includeFormulir: false);
         $numbers = (array) config('har.document.numbers', []);
         $signatories = $report['signatories'] ?? $this->reports->resolveSignatories($unit);
 
@@ -84,7 +83,7 @@ class HarDocumentBuilder
      */
     public function buildPengusahaan(Unit $unit, int $month, int $year): array
     {
-        $report = $this->reports->monthly($unit, $month, $year);
+        $report = $this->reports->monthly($unit, $month, $year, includeJadwal: false);
         $numbers = (array) config('har.document.numbers', []);
         $signatories = $report['signatories'] ?? $this->reports->resolveSignatories($unit);
 
@@ -141,7 +140,7 @@ class HarDocumentBuilder
     }
 
     /**
-     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, scope: string, body: string}>, styles: string}
+     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, toc: bool, scope: string, body: string}>, styles: string}
      */
     private function parts(Unit $unit, int $month, int $year): array
     {
@@ -149,8 +148,8 @@ class HarDocumentBuilder
     }
 
     /**
-     * @param  list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>  $sources
-     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, scope: string, body: string}>, styles: string}
+     * @param  list<array{group: string, key: string, title: string, orientation: string, saved: bool, toc?: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>  $sources
+     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, toc: bool, scope: string, body: string}>, styles: string}
      */
     private function renderSources(array $sources): array
     {
@@ -169,6 +168,7 @@ class HarDocumentBuilder
                 'title' => $source['title'],
                 'orientation' => $source['orientation'],
                 'saved' => $source['saved'],
+                'toc' => (bool) ($source['toc'] ?? true),
                 'scope' => $scope,
                 'body' => $fragment['body'],
             ];
@@ -242,14 +242,7 @@ class HarDocumentBuilder
             ];
         }
 
-        $sources[] = [
-            'group' => 'input',
-            'key' => 'program-5s5r',
-            'title' => 'Program Kegiatan 5S5R Pemeliharaan',
-            'orientation' => 'landscape',
-            'saved' => HarProgram5s5rItem::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
-            'view' => fn (): array => app(Program5s5rController::class)->pdfView($unit, $month, $year),
-        ];
+        array_push($sources, ...$this->program5s5rSources($unit, $month, $year));
 
         $sources[] = [
             'group' => 'input',
@@ -266,29 +259,83 @@ class HarDocumentBuilder
     }
 
     /**
-     * The Instruksi Kerja (IK) made in the month, as the last table of the
-     * report (user, 2026-12-11); none when no IK was made that month.
+     * Program 5S5R Pemeliharaan split per day so parallel workers render and
+     * cache each day independently instead of one giant multi-photo table.
      *
-     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, toc?: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     */
+    private function program5s5rSources(Unit $unit, int $month, int $year): array
+    {
+        [$view, $data] = app(Program5s5rController::class)->pdfView($unit, $month, $year);
+        $hasSaved = (bool) ($data['has_saved'] ?? false);
+        $byDay = collect($data['slots'] ?? [])->groupBy('day');
+
+        if (! $hasSaved || $byDay->count() <= 1) {
+            return [[
+                'group' => 'input',
+                'key' => 'program-5s5r',
+                'title' => 'Program Kegiatan 5S5R Pemeliharaan',
+                'orientation' => 'landscape',
+                'saved' => $hasSaved,
+                'toc' => true,
+                'view' => fn (): array => [$view, $data],
+            ]];
+        }
+
+        $sources = [];
+        $index = 0;
+        foreach ($byDay as $day => $daySlots) {
+            $sources[] = [
+                'group' => 'input',
+                'key' => $index === 0 ? 'program-5s5r' : "program-5s5r-d{$day}",
+                'title' => $index === 0 ? 'Program Kegiatan 5S5R Pemeliharaan' : "Program Kegiatan 5S5R Pemeliharaan — Tgl {$day}",
+                'orientation' => 'landscape',
+                'saved' => true,
+                'toc' => $index === 0,
+                'view' => fn (): array => [$view, [...$data, 'slots' => $daySlots->values()->all()]],
+            ];
+            $index++;
+        }
+
+        return $sources;
+    }
+
+    /**
+     * The Instruksi Kerja (IK) made in the month, one section per IK so large
+     * months render in parallel; none when no IK was made that month.
+     *
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, toc?: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
      */
     private function instruksiKerjaSources(Unit $unit, int $month, int $year): array
     {
-        $view = app(InstruksiKerjaController::class)->monthPdfView($unit, $month, $year);
+        $pdfView = app(InstruksiKerjaController::class)->monthPdfView($unit, $month, $year);
+        if ($pdfView === null) {
+            return [];
+        }
 
-        return $view === null ? [] : [[
-            'group' => 'input',
-            'key' => 'instruksi-kerja',
-            'title' => 'Instruksi Kerja (IK) Pemeliharaan',
-            'orientation' => 'portrait',
-            'saved' => true,
-            'view' => fn (): array => $view,
-        ]];
+        [$view, $data] = $pdfView;
+        $sources = [];
+        foreach (array_values($data['docs'] ?? []) as $index => $doc) {
+            $sources[] = [
+                'group' => 'input',
+                'key' => $index === 0 ? 'instruksi-kerja' : 'instruksi-kerja-'.($doc['id'] ?? $index),
+                'title' => $index === 0 ? 'Instruksi Kerja (IK) Pemeliharaan' : 'Instruksi Kerja (IK) Pemeliharaan #'.($index + 1),
+                'orientation' => 'portrait',
+                'saved' => true,
+                'toc' => $index === 0,
+                'view' => fn (): array => [$view, [...$data, 'docs' => [$doc]]],
+            ];
+        }
+
+        return $sources;
     }
 
     /**
      * HAR formulir parts (Daily Meeting, Logbook Mutasi Harian, Laporan Gangguan LH-05).
+     * Daily Meeting and Logbook Mutasi split one section per meeting/day so parallel
+     * workers render and cache each sheet independently.
      *
-     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, toc?: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
      */
     private function formulirSources(Unit $unit, int $month, int $year): array
     {
@@ -296,25 +343,55 @@ class HarDocumentBuilder
 
         $meetings = app(DailyMeetingController::class);
         $meetingRows = $meetings->meetings($unit, $month, $year);
-        $sources[] = [
-            'group' => 'formulir',
-            'key' => 'daily-meeting',
-            'title' => 'Formulir Daily Meeting Pemeliharaan',
-            'orientation' => 'portrait',
-            'saved' => $meetingRows->isNotEmpty(),
-            'view' => fn (): array => $meetings->pdfView($unit, $meetingRows),
-        ];
+        if ($meetingRows->isEmpty()) {
+            $sources[] = [
+                'group' => 'formulir',
+                'key' => 'daily-meeting',
+                'title' => 'Formulir Daily Meeting Pemeliharaan',
+                'orientation' => 'portrait',
+                'saved' => false,
+                'toc' => true,
+                'view' => fn (): array => $meetings->pdfView($unit, collect()),
+            ];
+        } else {
+            foreach ($meetingRows->values() as $index => $meeting) {
+                $sources[] = [
+                    'group' => 'formulir',
+                    'key' => $index === 0 ? 'daily-meeting' : 'daily-meeting-'.$meeting->id,
+                    'title' => $index === 0 ? 'Formulir Daily Meeting Pemeliharaan' : 'Formulir Daily Meeting Pemeliharaan — '.$meeting->tanggal->format('d/m/Y'),
+                    'orientation' => 'portrait',
+                    'saved' => true,
+                    'toc' => $index === 0,
+                    'view' => fn (): array => $meetings->pdfView($unit, collect([$meeting])),
+                ];
+            }
+        }
 
         $logbook = app(LogbookMutasiController::class);
         $logbookRows = $logbook->logbooks($unit, $month, $year);
-        $sources[] = [
-            'group' => 'formulir',
-            'key' => 'logbook-mutasi',
-            'title' => 'Logbook Mutasi Harian Tim Pemeliharaan',
-            'orientation' => 'portrait',
-            'saved' => $logbookRows->isNotEmpty(),
-            'view' => fn (): array => $logbook->pdfView($unit, $logbookRows),
-        ];
+        if ($logbookRows->isEmpty()) {
+            $sources[] = [
+                'group' => 'formulir',
+                'key' => 'logbook-mutasi',
+                'title' => 'Logbook Mutasi Harian Tim Pemeliharaan',
+                'orientation' => 'portrait',
+                'saved' => false,
+                'toc' => true,
+                'view' => fn (): array => $logbook->pdfView($unit, collect()),
+            ];
+        } else {
+            foreach ($logbookRows->values() as $index => $row) {
+                $sources[] = [
+                    'group' => 'formulir',
+                    'key' => $index === 0 ? 'logbook-mutasi' : 'logbook-mutasi-'.$row->id,
+                    'title' => $index === 0 ? 'Logbook Mutasi Harian Tim Pemeliharaan' : 'Logbook Mutasi Harian Tim Pemeliharaan — '.$row->tanggal->format('d/m/Y'),
+                    'orientation' => 'portrait',
+                    'saved' => true,
+                    'toc' => $index === 0,
+                    'view' => fn (): array => $logbook->pdfView($unit, collect([$row])),
+                ];
+            }
+        }
 
         $gangguan = app(LaporanGangguanController::class);
         $reports = $gangguan->reports($unit, $month, $year);

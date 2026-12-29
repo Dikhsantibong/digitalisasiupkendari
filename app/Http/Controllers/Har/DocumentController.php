@@ -61,8 +61,9 @@ class DocumentController extends Controller
      * v21 = Patrol Check Parameter Mesin (per mesin) added after the Patrol Check.
      * v25 = Logbook Mutasi drops section E (Kondisi K3); recorded only in K3.
      * v26 = Jadwal Kegiatan Pemeliharaan grouped Harian, Mingguan, Bulanan & Non Rutin.
+     * v28 = split multi-day/multi-meeting HAR parts (Daily Meeting, Logbook Mutasi, 5S5R, IK) per item/day + PdfPhoto compression for fast parallel PDF rendering.
      */
-    private const BODY_VERSION = 27;
+    private const BODY_VERSION = 28;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN PEMBANGKIT';
 
