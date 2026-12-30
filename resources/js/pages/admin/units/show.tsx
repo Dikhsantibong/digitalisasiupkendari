@@ -147,7 +147,7 @@ export default function UnitShow({ unit, assignments, activity }: Props) {
                     <Detail label="Struktur Team Leader">
                         {unit.tl_structure_label ?? '—'}
                     </Detail>
-                    <Detail label="Input Operasi oleh Operator">
+                    <Detail label="Input Laporan Operasi oleh Operator">
                         {unit.operator_pengusahaan ? 'Aktif' : 'Tidak aktif'}
                     </Detail>
                     <Detail label="Kontrak">

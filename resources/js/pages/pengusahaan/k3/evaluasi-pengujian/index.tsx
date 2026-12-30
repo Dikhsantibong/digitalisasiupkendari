@@ -627,7 +627,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('formulir')}
-                    backLabel="Kembali ke Formulir K3"
+                    backLabel="Kembali ke Formulir Laporan K3"
                     title="Formulir Evaluasi Hasil Pengujian Peralatan"
                     unit={unit.name}
                     period={`Tahun ${filters.year}`}
@@ -1253,7 +1253,7 @@ function CellInput({
 PengusahaanEvaluasiPengujianPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir K3', href: k3Pengusahaan.index('formulir') },
+        { title: 'Formulir Laporan K3', href: k3Pengusahaan.index('formulir') },
         {
             title: 'Evaluasi Hasil Pengujian Peralatan',
             href: k3PengusahaanEvaluasiPengujian.index(),

@@ -71,7 +71,7 @@ export default function FuelReceipts({
 
     return (
         <>
-            <Head title="Input Operasi — Penerimaan BBM" />
+            <Head title="Input Laporan Operasi — Penerimaan BBM" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Penerimaan BBM"

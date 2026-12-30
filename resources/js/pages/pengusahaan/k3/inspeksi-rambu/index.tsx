@@ -586,7 +586,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
             {/* Back Button & Header Bar */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Inspeksi Rambu Rambu K3"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -1130,7 +1130,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
 PengusahaanInspeksiRambuPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Inspeksi Rambu Rambu K3',
             href: k3PengusahaanInspeksiRambu.index(),

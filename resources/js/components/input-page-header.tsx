@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { InertiaLinkProps } from '@inertiajs/react';
 import { ArrowLeft, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PageFillBadge } from '@/components/pengusahaan/menu-fill';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -72,6 +73,7 @@ export function InputPageHeader({
                         <h1 className="text-xl font-bold tracking-tight text-foreground">
                             {title}
                         </h1>
+                        <PageFillBadge />
                         {unit && (
                             <Badge
                                 variant="secondary"

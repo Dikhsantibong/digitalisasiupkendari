@@ -1,21 +1,30 @@
 import { Head, router, setLayoutProps } from '@inertiajs/react';
 import { ChevronRight, FileCog, LayoutGrid } from 'lucide-react';
+import { useState } from 'react';
 import { K3MobileHeader } from '@/components/k3/mobile-page-shell';
 import { PageHeader } from '@/components/page-header';
+import {
+    MenuFillBadge,
+    MenuFillLines,
+} from '@/components/pengusahaan/menu-fill';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { MENU_FILL_KINDS } from '@/lib/menu-fill';
+import type { MenuFillKind } from '@/lib/menu-fill';
 import {
     PENGUSAHAAN_MENU_GROUPS,
     PENGUSAHAAN_MENUS,
     PENGUSAHAAN_MODULES,
+    pengusahaanMenuTitle,
 } from '@/lib/pengusahaan-menus';
 import type {
     PengusahaanMenu,
     PengusahaanModuleKey,
     PengusahaanSectionKey,
 } from '@/lib/pengusahaan-menus';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import documentTemplate from '@/routes/operasi/document-template';
 
@@ -28,6 +37,8 @@ type Props = {
  * Akses 2 — Pengusahaan (TL & Staf): the pages of one menu section of one
  * module, read from PENGUSAHAAN_MENUS and filtered by the user's permissions.
  * Menus with a `group` (Operasi Input: Bahan Bakar, Pelumas, kWh, Rekap) follow under a sub-heading.
+ * Every menu says whether it must be filled in, fills itself or only shows
+ * figures (user, 2026-12-30); the row above the cards counts and filters them.
  */
 export default function PengusahaanHub({ module, section }: Props) {
     const { can } = usePermissions();
@@ -38,35 +49,56 @@ export default function PengusahaanHub({ module, section }: Props) {
             menu.section === section.key &&
             can(menu.permission),
     );
+    const [kind, setKind] = useState<MenuFillKind | null>(null);
+    const kinds = (Object.keys(MENU_FILL_KINDS) as MenuFillKind[])
+        .map((key) => ({
+            key,
+            count: menus.filter((menu) => menu.fill.kind === key).length,
+        }))
+        .filter(({ count }) => count > 0);
     const groups = [undefined, ...PENGUSAHAAN_MENU_GROUPS]
         .map((group) => ({
             group,
-            items: menus.filter((menu) => menu.group === group),
+            items: menus.filter(
+                (menu) =>
+                    menu.group === group &&
+                    (kind === null || menu.fill.kind === kind),
+            ),
         }))
         .filter(({ items }) => items.length > 0);
-    const hub = PENGUSAHAAN_MODULES.find(
+    const { hub, report } = PENGUSAHAAN_MODULES.find(
         (item) => item.key === module.key,
-    )?.hub(section.key);
+    )!;
+    const menuTitle = pengusahaanMenuTitle(section.key, module.key);
+    // A section with a name of its own is told apart by the divisi: "Berita Acara Operasi".
+    const title =
+        menuTitle === section.title
+            ? `${section.title} ${module.title}`
+            : menuTitle;
 
     setLayoutProps({
         breadcrumbs: [
             { title: 'Dashboard', href: dashboard() },
-            {
-                title: `${section.title} ${module.title}`,
-                href: hub ?? dashboard(),
-            },
+            { title, href: hub(section.key) },
         ],
     });
+
+    const filter = kinds.length > 1 && (
+        <KindFilter
+            kinds={kinds}
+            total={menus.length}
+            value={kind}
+            onChange={setKind}
+        />
+    );
 
     if (compact) {
         return (
             <>
-                <Head title={`${section.title} ${module.title}`} />
+                <Head title={title} />
                 <div className="flex flex-1 flex-col gap-3 p-3 pb-16">
-                    <K3MobileHeader
-                        title={`${section.title} ${module.title}`}
-                        backHref={dashboard().url}
-                    />
+                    <K3MobileHeader title={title} backHref={dashboard().url} />
+                    {filter}
                     {menus.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                             Belum ada menu tersedia.
@@ -104,11 +136,13 @@ export default function PengusahaanHub({ module, section }: Props) {
                                                     <span className="block truncate text-[14px] font-medium text-foreground">
                                                         {menu.title}
                                                     </span>
-                                                    {menu.href === null && (
-                                                        <span className="text-[11px] text-muted-foreground">
-                                                            Sementara Disusun
-                                                        </span>
-                                                    )}
+                                                    <span className="text-[12px] text-muted-foreground">
+                                                        {menu.href === null
+                                                            ? 'Sementara Disusun'
+                                                            : MENU_FILL_KINDS[
+                                                                  menu.fill.kind
+                                                              ].label}
+                                                    </span>
                                                 </span>
                                                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                                             </button>
@@ -125,11 +159,11 @@ export default function PengusahaanHub({ module, section }: Props) {
 
     return (
         <>
-            <Head title={`${section.title} ${module.title}`} />
+            <Head title={title} />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title={`${section.title} ${module.title}`}
-                    description="Akses 2 — Team Leader & Staf. Menu di halaman ini diatur per role di Role & Akses."
+                    title={title}
+                    description={`Data yang diisi di sini menjadi isi ${report}.`}
                     actions={
                         module.key === 'operasi' &&
                         section.key === 'formulir' &&
@@ -148,6 +182,8 @@ export default function PengusahaanHub({ module, section }: Props) {
                     }
                 />
 
+                {filter}
+
                 {menus.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card/60 p-12 text-center">
                         <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -157,9 +193,8 @@ export default function PengusahaanHub({ module, section }: Props) {
                             Belum ada menu
                         </h3>
                         <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                            Belum ada halaman {section.title.toLowerCase()}{' '}
-                            {module.title.toLowerCase()} yang tersedia untuk
-                            akun Anda.
+                            Belum ada halaman {title} yang tersedia untuk akun
+                            Anda.
                         </p>
                     </div>
                 ) : (
@@ -186,6 +221,51 @@ export default function PengusahaanHub({ module, section }: Props) {
     );
 }
 
+/** The marks of this hub with their number of menus; one shows only its menus. */
+function KindFilter({
+    kinds,
+    total,
+    value,
+    onChange,
+}: {
+    kinds: { key: MenuFillKind; count: number }[];
+    total: number;
+    value: MenuFillKind | null;
+    onChange: (kind: MenuFillKind | null) => void;
+}) {
+    return (
+        <div
+            role="group"
+            aria-label="Saring menu menurut cara pengisian"
+            className="flex flex-wrap gap-2"
+        >
+            {[{ key: null, count: total }, ...kinds].map(({ key, count }) => {
+                const Icon =
+                    key === null ? LayoutGrid : MENU_FILL_KINDS[key].icon;
+
+                return (
+                    <button
+                        key={key ?? 'semua'}
+                        type="button"
+                        aria-pressed={value === key}
+                        onClick={() => onChange(key)}
+                        className={cn(
+                            'flex h-9 items-center gap-2 rounded-md border px-3 text-[13px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            value === key
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border bg-card text-foreground hover:bg-muted',
+                        )}
+                    >
+                        <Icon className="size-4" />
+                        {key === null ? 'Semua' : MENU_FILL_KINDS[key].label}
+                        <span className="tabular-nums opacity-80">{count}</span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
 function MenuCard({ menu }: { menu: PengusahaanMenu }) {
     const Icon = menu.icon;
 
@@ -196,13 +276,15 @@ function MenuCard({ menu }: { menu: PengusahaanMenu }) {
                     <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                         <Icon className="size-5" />
                     </div>
-                    {menu.href === null && (
+                    {menu.href === null ? (
                         <Badge
                             variant="outline"
                             className="text-[11px] font-normal text-muted-foreground"
                         >
                             Sementara Disusun
                         </Badge>
+                    ) : (
+                        <MenuFillBadge fill={menu.fill} />
                     )}
                 </div>
                 <h3 className="text-base font-semibold text-foreground">
@@ -211,9 +293,12 @@ function MenuCard({ menu }: { menu: PengusahaanMenu }) {
                 <p className="mt-1 text-[13px] text-muted-foreground">
                     {menu.description}
                 </p>
+                <div className="mt-3 border-t border-border pt-3 text-[13px] text-foreground">
+                    <MenuFillLines fill={menu.fill} />
+                </div>
             </div>
             <Button
-                className="w-full justify-center gap-2"
+                className="h-auto min-h-9 w-full justify-center gap-2 whitespace-normal"
                 disabled={menu.href === null}
                 onClick={() => menu.href && router.get(menu.href)}
             >

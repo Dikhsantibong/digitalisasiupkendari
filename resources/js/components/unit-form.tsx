@@ -380,7 +380,7 @@ export function UnitForm({ action, unit, options, submitLabel }: Props) {
                             </p>
                         </div>
                         <FormField
-                            label="Input Operasi oleh Operator"
+                            label="Input Laporan Operasi oleh Operator"
                             hint="Matikan untuk unit containerized: operator & project leader unit ini tidak membuka input Operasi (TL & Staf tidak terpengaruh)."
                             error={errors.operator_pengusahaan}
                         >

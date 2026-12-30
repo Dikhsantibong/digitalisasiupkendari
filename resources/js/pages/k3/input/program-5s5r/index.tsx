@@ -1008,7 +1008,7 @@ export default function K3Program5s5rInput({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <InputPageHeader
                     back={can('k3.input.view') ? k3Input.index() : undefined}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan Project"
                     title="Program 5S 5R K3 & Keamanan"
                     unit={unit.name}
                     period={periodLabel}
@@ -1696,7 +1696,7 @@ export default function K3Program5s5rInput({
 K3Program5s5rInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Input.index() },
+        { title: 'Input Laporan Project K3', href: k3Input.index() },
         {
             title: 'Program 5S 5R K3 & Keamanan',
             href: program5s5rRoutes.index(),

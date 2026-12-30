@@ -90,7 +90,7 @@ class UlInputLogistik
                 'columns' => ['Unit', 'Jumlah Item', 'Nilai Stok', 'Item ≤ ROP', ...InputLogistikForm::DASAR_STOK],
                 'rows' => $recap,
                 'footer' => ['TOTAL UL', $fmt($totals['items']), $fmt($totals['value'], 'rupiah'), $fmt($totals['below']), ...array_map($fmt, array_values($totals['dasar']))],
-                'note' => 'Sumber: Input Logistik (Input Pemeliharaan) yang diisi TL Pemeliharaan / TL Ophar & Staf tiap unit. Nilai stok = stok akhir × harga satuan.',
+                'note' => 'Sumber: Input Logistik (Input Laporan Pemeliharaan) yang diisi TL Pemeliharaan / TL Ophar & Staf tiap unit. Nilai stok = stok akhir × harga satuan.',
             ],
             [
                 'title' => 'Input Logistik TL — Rincian Stok, Dasar Stok & Nomor Surat / Kontrak',

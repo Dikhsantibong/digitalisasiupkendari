@@ -14,7 +14,10 @@ export default function RencanaRealisasiIndex(
 RencanaRealisasiIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harPengusahaan.index('input') },
+        {
+            title: 'Input Laporan Pemeliharaan',
+            href: harPengusahaan.index('input'),
+        },
         { title: 'Rencana & Realisasi', href: rencanaRealisasi.index() },
     ],
 };

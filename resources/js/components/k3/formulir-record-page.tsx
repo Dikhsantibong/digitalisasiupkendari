@@ -1406,7 +1406,7 @@ function RecordCell({
 export function recordBreadcrumbs(formKey: string, title: string) {
     return [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir K3 & Keamanan', href: formulir.index() },
+        { title: 'Formulir Laporan Project K3', href: formulir.index() },
         { title, href: recordRoutes.index({ form: formKey }) },
     ];
 }

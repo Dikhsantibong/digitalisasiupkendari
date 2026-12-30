@@ -623,7 +623,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
             {/* TOP BAR */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Inspeksi Tempat Kerja"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -1053,7 +1053,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
 PengusahaanInspeksiTempatKerjaPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Inspeksi Tempat Kerja',
             href: k3PengusahaanInspeksiTempatKerja.index(),

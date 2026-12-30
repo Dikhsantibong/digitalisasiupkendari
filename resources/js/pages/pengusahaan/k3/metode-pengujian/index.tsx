@@ -482,7 +482,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('formulir')}
-                    backLabel="Kembali ke Formulir K3"
+                    backLabel="Kembali ke Formulir Laporan K3"
                     title="Formulir Metode Pengujian Peralatan"
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
@@ -1188,7 +1188,7 @@ function TestCellSelect({
 PengusahaanMetodePengujianPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir K3', href: k3Pengusahaan.index('formulir') },
+        { title: 'Formulir Laporan K3', href: k3Pengusahaan.index('formulir') },
         {
             title: 'Metode Pengujian Peralatan',
             href: k3PengusahaanMetodePengujian.index(),

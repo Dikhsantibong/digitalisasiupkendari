@@ -111,11 +111,11 @@ const INPUT_MENUS: InputCard[] = [
 export default function OperasiInputIndex() {
     return (
         <>
-            <Head title="Input Operasi" />
+            <Head title="Input Laporan Project Operasi" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Input Operasi"
-                    description="Pilih jenis formulir data kegiatan operasional pembangkit untuk diinput dan dikelola."
+                    title="Input Laporan Project Operasi"
+                    description="Data yang diisi di sini menjadi isi Laporan Project Operasi."
                 />
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -160,6 +160,6 @@ export default function OperasiInputIndex() {
 OperasiInputIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
     ],
 };

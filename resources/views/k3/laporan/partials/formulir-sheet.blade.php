@@ -10,7 +10,7 @@
     $reportClasses = ['table' => 'k3x-table', 'dark' => '', 'bar' => 'k3x-caption', 'section_row' => 'k3x-total', 'header' => 'k3x-table', 'center' => 'k3x-c'];
     $showPeriod = count($sheet['entries']) > 1 || $sheet['form']['period'] === 'weekly';
 @endphp
-<div class="k3x-note">Sumber data: {{ $sheet['form']['title'] }} (menu Formulir K3 &amp; Keamanan).</div>
+<div class="k3x-note">Sumber data: {{ $sheet['form']['title'] }} (menu Formulir Laporan Project).</div>
 @foreach($sheet['entries'] as $entry)
     @if($showPeriod)
         <div class="k3x-caption">{{ $entry['period_label'] }}</div>

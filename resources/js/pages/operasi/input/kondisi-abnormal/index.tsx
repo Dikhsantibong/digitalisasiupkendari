@@ -2033,7 +2033,7 @@ export default function KondisiAbnormalInput(props: Props) {
 KondisiAbnormalInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         {
             title: 'Kondisi Abnormal & Gangguan',
             href: kondisiAbnormalRoutes.index(),

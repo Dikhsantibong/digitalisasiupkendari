@@ -254,7 +254,7 @@ export function FormulirSheetPage({
             <InputPageHeader
                 back={backHref}
                 onBack={unsaved ? onBack : undefined}
-                backLabel="Kembali ke Formulir K3"
+                backLabel="Kembali ke Formulir Laporan Project"
                 title={title}
                 unit={unitName}
                 period={periodLabel}

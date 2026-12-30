@@ -722,7 +722,7 @@ export default function PengusahaanAparApabPage({
 PengusahaanAparApabPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         { title: 'Kondisi APAR dan APAB', href: k3PengusahaanAparApab.index() },
     ],
 };

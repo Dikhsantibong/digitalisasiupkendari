@@ -820,7 +820,7 @@ export default function HarPatrolCheckParameterPage({
 HarPatrolCheckParameterPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harInput.index() },
+        { title: 'Input Laporan Project Pemeliharaan', href: harInput.index() },
         {
             title: 'Patrol Check Parameter Mesin',
             href: parameterRoutes.index(),

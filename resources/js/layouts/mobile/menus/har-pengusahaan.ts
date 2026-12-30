@@ -40,6 +40,7 @@ export const HAR_PENGUSAHAAN_MENUS: MobileMenu[] = [
         href: menu.href as string,
         component: pengusahaanComponent(menu),
         permission: menu.permission,
+        fill: menu.fill,
     })),
     // Formulir PdM, also opened from Pemeliharaan (user, 2026-12-08).
     ...harPdmFormulirMenus('har.pengusahaan.view', 'har-pengusahaan-pdm'),

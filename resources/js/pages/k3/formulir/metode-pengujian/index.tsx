@@ -876,7 +876,7 @@ function MetodeCellSelect({
 MetodePengujianPeralatanPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir K3 & Keamanan', href: formulir.index() },
+        { title: 'Formulir Laporan Project K3', href: formulir.index() },
         {
             title: 'Formulir Metode Pengujian Peralatan',
             href: metodePengujianRoutes.index(),

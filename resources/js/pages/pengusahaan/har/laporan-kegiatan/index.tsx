@@ -33,6 +33,7 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { PageFillBadge } from '@/components/pengusahaan/menu-fill';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -761,7 +762,7 @@ export default function LaporanKegiatanPage({
                             className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                         >
                             <ArrowLeft className="size-3.5" />
-                            Kembali ke Input Pemeliharaan
+                            Kembali ke Input Laporan Pemeliharaan
                         </button>
                     )}
 
@@ -1299,16 +1300,19 @@ export default function LaporanKegiatanPage({
                                         harPengusahaan.index('input').url,
                                     )
                                 }
-                                title="Kembali ke Input Pemeliharaan"
+                                title="Kembali ke Input Laporan Pemeliharaan"
                                 className="shrink-0"
                             >
                                 <ArrowLeft className="size-4" />
                             </Button>
                         )}
                         <div className="min-w-0">
-                            <h1 className="text-lg font-bold text-foreground md:text-xl">
-                                Laporan Kegiatan Pemeliharaan
-                            </h1>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <h1 className="text-lg font-bold text-foreground md:text-xl">
+                                    Laporan Kegiatan Pemeliharaan
+                                </h1>
+                                <PageFillBadge />
+                            </div>
                             <p className="text-xs text-muted-foreground">
                                 Kegiatan pemeliharaan mesin serta listrik &amp;
                                 kontrol pembangkit per bulan: uraian per mesin,
@@ -2084,7 +2088,10 @@ function IconButton({
 LaporanKegiatanPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harPengusahaan.index('input') },
+        {
+            title: 'Input Laporan Pemeliharaan',
+            href: harPengusahaan.index('input'),
+        },
         {
             title: 'Laporan Kegiatan Pemeliharaan',
             href: laporanKegiatan.index(),

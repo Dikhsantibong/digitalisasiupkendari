@@ -724,7 +724,7 @@ export default function DokumenIkPage({
                 ) : (
                     <InputPageHeader
                         back={k3Input.index()}
-                        backLabel="Kembali ke Input K3"
+                        backLabel="Kembali ke Input Laporan Project"
                         title="Dokumen IK K3 Lingkungan Pembangkit"
                         unit={unit.name}
                         period={periodLabel}
@@ -1676,7 +1676,7 @@ function ListItem({
 DokumenIkPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Input.index() },
+        { title: 'Input Laporan Project K3', href: k3Input.index() },
         { title: 'Dokumen IK K3', href: dokumenIk.index() },
     ],
 };

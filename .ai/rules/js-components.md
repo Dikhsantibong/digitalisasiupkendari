@@ -6,8 +6,13 @@ paths:
 
 # Js Components
 
-## Sidebar Akses 2 menus carry the divisi name
-Keputusan user (2026-11-18): in the sidebar the Akses 2 (non-Project) menus are named after the divisi — "Input Operasi", "Input Pemeliharaan", "Formulir Pemeliharaan", "Input K3 & Keamanan", "Formulir K3 & Keamanan" — built in pengusahaanItems() as `${section} ${module.title}`; a section with its own module name (Operasi "Berita Acara") stays as is. Akses 1 stays "Input Project" / "Formulir Project" (projectTitle). Logistik & PdM have one Input only and keep "Input". IK Logistik & PdM (logistik/pdm.input.instruksi-kerja) reuse BaseInstruksiKerjaController with approvedBy() = TL Pemeliharaan.
+## Input menus are named after the report they fill
+User (2026-12-30), asked which name shows that the input becomes the non project report, chose "Input Laporan Operasi" (over "Input Laporan Pengusahaan" and "Input Laporan Non Project"). It replaces the divisi names of 2026-11-18.
+- Akses 2 (non-Project): "Input Laporan Operasi", "Input Laporan Pemeliharaan", "Input Laporan K3", "Formulir Laporan K3" from `pengusahaanMenuTitle()` (`lib/pengusahaan-menus.ts`, `menuReport` per module). A section with its own module name (Operasi "Berita Acara") stays as is.
+- Akses 1: "Input Laporan Project" / "Formulir Laporan Project" (projectTitle) when the account holds both; the page heading and breadcrumb add the divisi ("Input Laporan Project Operasi").
+- A new page repeats the menu's name in its breadcrumb and back button; `tests/Unit/InputMenuNameTest.php` checks it. On the phone the Laporan Project inputs sit in the groups `opp-input`, `harp-input`, `k3p-input`, the others in `op-input`, `har-input`, `k3-input`: never mix the two in one group.
+- "Formulir Pemeliharaan" (Prelube … Tegangan Baterai, /har/formulir-pemeliharaan) is a menu of its own and keeps its name. Logistik & PdM have one Input only and keep "Input"; Fuel Facility and UP Kendari keep "Input Project".
+- IK Logistik & PdM (logistik/pdm.input.instruksi-kerja) reuse BaseInstruksiKerjaController with approvedBy() = TL Pemeliharaan.
 
 ## Long menus become dropdown groups
 Keputusan user (2026-11-19): the Super Admin and any role whose flat menu would exceed LONG_MENU_ROWS (18 rows = group headings + items + sub-items, see app-sidebar.tsx `collapsibleGroups`) get NavCollapsible groups (except "Umum"; the group of the current page opens); short menus stay flat NavMain. Keep new groups counted by the same menuRows reduce.

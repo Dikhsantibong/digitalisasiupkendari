@@ -2206,7 +2206,10 @@ export function harLembarBreadcrumbs(
     return [
         { title: 'Dashboard', href: dashboard() },
         menu === 'input'
-            ? { title: 'Input Pemeliharaan', href: harInput.index() }
+            ? {
+                  title: 'Input Laporan Project Pemeliharaan',
+                  href: harInput.index(),
+              }
             : { title: 'Jadwal Pemeliharaan', href: harJadwal.index() },
         {
             title,

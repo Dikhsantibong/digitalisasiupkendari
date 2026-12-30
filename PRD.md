@@ -137,9 +137,9 @@ Prinsip pembangunan: **Modular → Scalable → Auditable → Terkontrol.**
 |---|---|
 | Fondasi | Master UL & unit, mesin, pegawai; role, permission, penugasan; log aktivitas; impersonasi; notifikasi |
 | Operator | Presensi berbasis lokasi, Jadwal Shift, Pengajuan (izin/sakit/cuti/tukar shift), Logsheet Mesin, Start Stop Engine, Lembar Mutasi, Resume Statistik |
-| Operasi | Akses 1 (Project): Jadwal, Input Project (termasuk IK), Laporan Project Operasi · Akses 2: Input Operasi (BBM, Pelumas, kWh, Rekap, Jam), Berita Acara, TUG 9, Laporan Operasi |
-| Pemeliharaan (HAR) | Akses 1 (Project): Jadwal, Input Project (termasuk IK), Formulir Project, Laporan Project Pemeliharaan · Akses 2: WO/SR, Rencana & Realisasi, Laporan Kegiatan, 13 formulir teknis, Laporan Pemeliharaan |
-| K3 & Keamanan | Akses 1 (Project): Jadwal, Input Project (termasuk Dokumen IK), Formulir Project, Monitoring, Laporan Project K3 · Akses 2: 19 input + 3 formulir divisi, Laporan K3 & KAM |
+| Operasi | Akses 1 (Project): Jadwal, Input Laporan Project (termasuk IK), Laporan Project Operasi · Akses 2: Input Laporan Operasi (BBM, Pelumas, kWh, Rekap, Jam), Berita Acara, TUG 9, Laporan Operasi |
+| Pemeliharaan (HAR) | Akses 1 (Project): Jadwal, Input Laporan Project (termasuk IK), Formulir Laporan Project, Laporan Project Pemeliharaan · Akses 2: WO/SR, Rencana & Realisasi, Laporan Kegiatan, 13 formulir teknis, Laporan Pemeliharaan |
+| K3 & Keamanan | Akses 1 (Project): Jadwal, Input Laporan Project (termasuk Dokumen IK), Formulir Laporan Project, Monitoring, Laporan Project K3 · Akses 2: 19 input + 3 formulir divisi, Laporan K3 & KAM |
 | Logistik & Gudang | Jadwal (9), Input (11, termasuk IK), Laporan Logistik & Gudang |
 | PdM & Maturity Level | Jadwal (4), Input (12, termasuk IK), Laporan PdM & Maturity Level |
 | Fuel Facility (baru 2026-12-02) | Menu **Input Project** per unit & periode; **Input Penerimaan BBM** (Via Mobil Transportir, Via Kapal Pengangkut BBM, dan **Rekap Penerimaan BBM otomatis** lengkap dengan TTD Barcode Petugas Penerima, PDF A4, Excel) sudah berjalan; halaman input lainnya menyusul (§8.15) |
@@ -237,7 +237,7 @@ Divisi **Operasi, Pemeliharaan, dan K3** memiliki dua akses terpisah:
 
 | | Akses 1 — Laporan Project | Akses 2 — Pengusahaan |
 |---|---|---|
-| Pemegang | Koordinator & Office divisi, Project Leader | Team Leader & Staf divisi; sejak 2026-12-29 **Koordinator Operasi, Pemeliharaan & K3 ikut mengisi input-nya** (tanpa Berita Acara, Formulir K3, dan Laporan Pengusahaan) |
+| Pemegang | Koordinator & Office divisi, Project Leader | Team Leader & Staf divisi; sejak 2026-12-29 **Koordinator Operasi, Pemeliharaan & K3 ikut mengisi input-nya** (tanpa Berita Acara, Formulir Laporan K3, dan Laporan non project) |
 | Isi | Jadwal, Input, Formulir, Master, **Laporan {Divisi} Pembangkit** | Menu Pengusahaan (input & formulir/BA), **Laporan Pengusahaan** |
 | Permission | `{m}.input.*`, `{m}.laporan.view`, `{m}.master.*` | `{m}.pengusahaan.view`, `{m}.pengusahaan.write` |
 
@@ -259,9 +259,9 @@ satu pintu: menu **Laporan** modul.
 | TL Ophar (`tl_ophar`) | Unit | **TL Operasi + TL Pemeliharaan digabung** (unit berstruktur TL Ophar): seluruh izin kedua role itu — Akses 2 Operasi **dan** Pemeliharaan (tulis), menyetujui Laporan Operasi, Pemeliharaan, Logistik & PdM, menyetujui pengajuan absensi operator & HAR, lihat logsheet/mutasi/jadwal shift, Executive Summary, **Monitoring bidang Operasi & Pemeliharaan + Kehadiran**; **tanpa fitur absen & tidak masuk daftar Jadwal Shift** · **Hanya 1 unit** yang dipimpinnya, termasuk di halaman input Pengusahaan (mis. TL Ophar PLTD Langara tidak melihat data PLTD Wua-Wua) |
 | TL K3 & Keamanan (`tl_k3`) | Unit | Akses 2 K3 (tulis), menyetujui Laporan K3, Monitoring K3, **Monitoring bidang K3 & Kehadiran** (`monitoring.view`); **tanpa fitur absen & tidak masuk daftar Jadwal Shift** |
 | Staf Operasi / Pemeliharaan / K3 (`staf_*`) | Unit | Akses 2 divisi (tulis), mengisi & menyimpan Laporan divisi (**yang mengajukan Koordinator bidang**, 2026-12-30), **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
-| Koordinator Operasi (`koordinator_operasi`) | Unit | Akses 1 Operasi penuh + master Operasi; **mengisi seluruh Input Operasi Akses 2** (`operasi.pengusahaan.input_all`, 2026-12-29; **tampil hanya di desktop/laptop**, disembunyikan di HP sejak 2026-12-30); **mengajukan Laporan Operasi non project** (`operasi.pengusahaan.submit`, 2026-12-30); awasi logsheet/mutasi; **koreksi logsheet yang terkunci (Buka Akses Koreksi, 2026-12-05)**; **kelola Jadwal Shift & absensi**; **Monitoring bidang Operasi & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`)** |
-| Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary; **mengisi Input Pemeliharaan Akses 2** (Rencana & Realisasi, Laporan Kegiatan, Input Logistik; WO & SR satu data dengan Input Project; **tampil hanya di desktop/laptop**, disembunyikan di HP sejak 2026-12-30); **mengajukan Laporan Pemeliharaan non project** (`har.pengusahaan.submit`, 2026-12-30); **Monitoring bidang Pemeliharaan & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
-| Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3; **mengisi seluruh Input K3 Akses 2** (`k3.pengusahaan.input`, 2026-12-29; **tampil hanya di desktop/laptop**, disembunyikan di HP sejak 2026-12-30); **mengajukan Laporan K3 & Keamanan non project** (`k3.pengusahaan.submit`, 2026-12-30); **Monitoring bidang K3 & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator Operasi (`koordinator_operasi`) | Unit | Akses 1 Operasi penuh + master Operasi; **mengisi seluruh Input Laporan Operasi (Akses 2)** (`operasi.pengusahaan.input_all`, 2026-12-29; **tampil hanya di desktop/laptop**, disembunyikan di HP sejak 2026-12-30); **mengajukan Laporan Operasi non project** (`operasi.pengusahaan.submit`, 2026-12-30); awasi logsheet/mutasi; **koreksi logsheet yang terkunci (Buka Akses Koreksi, 2026-12-05)**; **kelola Jadwal Shift & absensi**; **Monitoring bidang Operasi & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`)** |
+| Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary; **mengisi Input Laporan Pemeliharaan (Akses 2)** (Rencana & Realisasi, Laporan Kegiatan, Input Logistik; WO & SR satu data dengan Input Laporan Project; **tampil hanya di desktop/laptop**, disembunyikan di HP sejak 2026-12-30); **mengajukan Laporan Pemeliharaan non project** (`har.pengusahaan.submit`, 2026-12-30); **Monitoring bidang Pemeliharaan & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3; **mengisi seluruh Input Laporan K3 (Akses 2)** (`k3.pengusahaan.input`, 2026-12-29; **tampil hanya di desktop/laptop**, disembunyikan di HP sejak 2026-12-30); **mengajukan Laporan K3 & Keamanan non project** (`k3.pengusahaan.submit`, 2026-12-30); **Monitoring bidang K3 & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator Logistik & Gudang (`koordinator_logistik`) | Unit | Modul Logistik penuh (akun Koordinator/Office Logistik); Koordinator Logistik **memverifikasi** Laporan Logistik, disetujui **TL Pemeliharaan**; **Monitoring bidang Logistik & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator Fuel Facility (`koordinator_fuel_facility`, baru 2026-12-02) | Unit | Bagian **Fuel Facility** penuh: Input Project (`fuel_facility.input.view|write`) + izin dasar koordinator + **Monitoring Fuel Facility & Kehadiran** (`monitoring.view`) + **absen Non Shift (`operator.presensi`)**; layout HP modul sendiri (§8.15) |
 | Koordinator PdM & Maturity Level (`koordinator_pdm`) | Unit | Modul PdM penuh (akun Koordinator/PIC PdM); Koordinator PDM **memverifikasi** Laporan PdM, disetujui **TL Pemeliharaan**; **Monitoring bidang PdM & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
@@ -354,9 +354,9 @@ Aturan tambahan:
 | Master Data | Unit Layanan, Unit Pembangkit, Master Mesin, Master Pegawai, Master Operasi, **Template Form Mesin** (logsheet per jenis mesin), **Template Patrol Check** (format & daftar cek Patrol Check per jenis mesin), Master Pemeliharaan, ~~Master K3 & Keamanan~~ (dihapus 2026-12-05, daftar dikelola di tabel Input K3), **Import Master Excel** (Super Admin) |
 | Operator | Absensi, Logsheet Operator, Start Stop Engine, Opname BBM, Opname Pelumas, Opname kWh, Lembar Mutasi, Jadwal Shift, Pengajuan Absensi, Resume Statistik |
 | Input lapangan | Halaman Operasi/Pemeliharaan yang dibuka untuk petugas lapangan (hanya bila user tidak memegang izin modul penuh) |
-| Operasi | Jadwal, Input Project, Input Operasi, Berita Acara, Laporan, SLA* |
-| Pemeliharaan | Jadwal, Input Project, Formulir Project, Input Pemeliharaan, Formulir Pemeliharaan, Laporan, SLA* (Daily Meeting untuk Project Leader) |
-| K3 & Keamanan | Jadwal, Input Project, Formulir Project, Input K3 & Keamanan, Formulir K3 & Keamanan, Laporan, SLA* |
+| Operasi | Jadwal, Input Laporan Project, Input Laporan Operasi, Berita Acara, Laporan, SLA* |
+| Pemeliharaan | Jadwal, Input Laporan Project, Formulir Laporan Project, Input Laporan Pemeliharaan, Formulir Pemeliharaan, Laporan, SLA* (Daily Meeting untuk Project Leader) |
+| K3 & Keamanan | Jadwal, Input Laporan Project, Formulir Laporan Project, Input Laporan K3, Formulir Laporan K3, Laporan, SLA* |
 | Logistik & Gudang | Jadwal, Input, Laporan, SLA* |
 | PdM & Maturity Level | Jadwal, Input, Laporan, SLA* |
 | Fuel Facility | Input Project (pemegang `fuel_facility.input.view`) |
@@ -369,10 +369,18 @@ Aturan tambahan:
 
 - Menu **Akses 2** per modul dibangun dari `resources/js/lib/pengusahaan-menus.ts`
   (hub `{m}.pengusahaan.index`); seksinya hanya **Input** dan **Formulir** dan
-  **diberi nama divisi** — "Input Operasi", "Input/Formulir Pemeliharaan",
-  "Input/Formulir K3 & Keamanan" (Operasi menampilkan Formulir sebagai "Berita
-  Acara"). Menu Akses 1 bernama "Input Project" / "Formulir Project" bila akun
-  memegang kedua akses. Kata "Pengusahaan" tidak pernah tampil ke pengguna.
+  **diberi nama laporan yang diisinya** (keputusan user 2026-12-30) — "Input Laporan
+  Operasi", "Input Laporan Pemeliharaan", "Input/Formulir Laporan K3" (Operasi
+  menampilkan Formulir sebagai "Berita Acara"). Menu Akses 1 bernama "Input Laporan
+  Project" / "Formulir Laporan Project" bila akun memegang kedua akses. Judul halaman,
+  breadcrumb, tombol kembali, dan bagian menu di HP memakai nama yang sama; halaman
+  daftarnya menyebut "Data yang diisi di sini menjadi isi Laporan …". Kata
+  "Pengusahaan" tidak pernah tampil ke pengguna.
+- **Tanda pengisian tiap menu Akses 2** (user 2026-12-30): "Harus diisi" (ada data yang
+  hanya bisa diketik di halaman itu), "Otomatis, bisa dikoreksi" (lengkap tanpa diketik),
+  atau "Hanya dilihat" (tanpa isian). Di kartu menu ada baris Diisi / Otomatis / Bisa
+  ditarik / Lengkapi bila ada, dan saringan dengan jumlah menu per tanda. Tanda yang sama
+  ada di samping judul halaman (laptop), di bawah ikon menu dan di bilah atas (HP).
 - \*SLA: sementara hanya tampil untuk Super Admin (§8.12).
 - **Grup dropdown**: Super Admin, dan **role lain yang menunya panjang** (lebih dari 18 baris
   — judul grup + menu + submenu — sehingga perlu digulir di layar laptop), melihat setiap grup
@@ -397,7 +405,8 @@ Aturan tambahan:
   ringkas: 6 angka dalam grid 3 kolom, lalu tab **Sahkan / Status / Riwayat / Resume** (satu
   bagian sekali tampil), status laporan per unit sebagai kartu (bukan tabel lebar). Tampilan
   desktop tidak berubah.
-- Beranda HP: header biru ringkas → pencarian → chip grup → kartu menu per grup
+- Beranda HP: header biru ringkas → pencarian → chip grup → kartu menu per grup, ubin menu
+  Akses 2 dengan tanda *Harus diisi / Otomatis / Hanya dilihat* di bawah namanya (§6.1)
   (tanpa Akses Cepat — dihapus 2026-11-05), ditambah banner absensi (`AttendanceAlertBanner`)
   serta kartu real-time **"Tugas Jadwal Hari Ini"** (`TodayScheduleCard`) bagi user yang memiliki
   penugasan jadwal aktif pada hari tersebut — hanya menampilkan kartu penuh untuk tugas yang
@@ -969,7 +978,7 @@ Detail Opname (BBM, Pelumas, kWh):
   mesin selama unit belum mengisi master kWh Meter; Susut Trafo wajib dari master).
 - Stand awal otomatis = stand akhir baris yang sama pada opname sebelumnya;
   sub total = stand akhir − stand awal (dihitung, tidak disimpan).
-- **Opname Pelumas mengisi bab pelumas & TUG 9 Pelumas** (Ikhtisar Sentral, BA Fisik, Rekap Pelumas, Pelumas, Rincian Pelumas, dan TUG 9 Pelumas di Laporan Operasi — diperbarui 2026-12-28). Stand dibaca sebagai stok: turun = pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian. Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom **Semua mesin** (dan pada TUG 9 Pelumas laporan membentuk lembar `SEMUA MESIN (OPNAME PELUMAS)` per unit), atau ke mesinnya bila jenis itu hanya dipakai satu mesin. Saldo awal dan penerimaan memakai opname hanya bila Persediaan Pelumas kosong. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Operasi) tetap memakai isian itu dan tidak pernah mengubah data opname operator.
+- **Opname Pelumas mengisi bab pelumas & TUG 9 Pelumas** (Ikhtisar Sentral, BA Fisik, Rekap Pelumas, Pelumas, Rincian Pelumas, dan TUG 9 Pelumas di Laporan Operasi — diperbarui 2026-12-28). Stand dibaca sebagai stok: turun = pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian. Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom **Semua mesin** (dan pada TUG 9 Pelumas laporan membentuk lembar `SEMUA MESIN (OPNAME PELUMAS)` per unit), atau ke mesinnya bila jenis itu hanya dipakai satu mesin. Saldo awal dan penerimaan memakai opname hanya bila Persediaan Pelumas kosong. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Laporan Operasi) tetap memakai isian itu dan tidak pernah mengubah data opname operator.
 - **Opname kWh mengisi Stand kWh Harian & seluruh turunan kWh** (2026-12-28): `KwhOpname` menarik bacaan `operator_opnames` (`jenis = kwh`) secara *read-only* ke **Stand kWh Harian** di Akses Pengusahaan Operasi serta seluruh turunannya (**Stand kWh Meter TP**, **kWh Rekap**, **Energi Dibangkit**, **Energi Pemakaian Sendiri**, **SFC**, **SFC Netto**, **Ikhtisar Sentral**, **Data Kinerja Termal**, **NERC-GADS**). Isian manual di Pengusahaan selalu menang dan tidak pernah menulis balik ke `operator_opnames`; sel yang tidak diubah dari opname tidak membuat baris duplikat sehingga tetap *live-sync*.
 - **TUG 9 BBM & turunan BBM** (2026-12-28): `PemakaianBbmSheet::effectiveReadings()` memakai isian tersimpan `operasi_pemakaian_bbm` lebih dulu, lalu mengisi tanggal yang kosong secara *read-only* dari **Stand Flow Meter BBM** (termasuk **Opname BBM** operator) untuk **TUG 9 BBM**, **SFC/SFC Netto**, **Ikhtisar Sentral**, **Data Kinerja Termal**, **Perincian/Rekap BBM**, **Persediaan BBM**, dan halaman laporan pembangkit.
 - Satu lembar per unit + tanggal + jenis (`operator_opnames.data` JSON); lembar
@@ -1208,7 +1217,7 @@ Detail penting:
   Pemeliharaan milik pembangkit itu. Tabel lama `maintenance_activities` hanya arsip.
 - **Laporan Kondisi Abnormal dan Gangguan Pembangkit** (`har/input/abnormal-gangguan`) —
   menggunakan **format, tabel desktop (`AbnormalSheet`), form mobile (`EntryDialog`),
-  ekspor Excel, dan cetakan PDF yang sama persis** dengan Input Operasi → Kondisi
+  ekspor Excel, dan cetakan PDF yang sama persis** dengan Input Laporan Project Operasi → Kondisi
   Abnormal & Gangguan (`operasi/input/kondisi-abnormal`), serta berbagi satu tabel
   database `kondisi_abnormals` (`App\Models\KondisiAbnormal`). Setiap data abnormal
   atau gangguan yang diinput oleh Operasi otomatis masuk dan tampil di Pemeliharaan
@@ -1282,7 +1291,7 @@ Detail penting:
   (`SignatureQrService`, ref `jc{k|p|t}{id}` di `/verifikasi-ttd`). Job Card tiap mesin yang diperiksa ikut masuk
   **Laporan Pemeliharaan**. Mobile: daftar tanggal terjadwal (badge kode & status) → layar form per tanggal (pilihan
   ✓ Normal / ✗ Tidak Normal per item, *Semua Normal*, jam, catatan) sesuai pola entry-flow modul lain.
-- **Patrol Check Parameter Mesin dihapus dari Input Pemeliharaan** (2026-11-24): menu input (desktop & HP) dan
+- **Patrol Check Parameter Mesin dihapus dari Input Laporan Project Pemeliharaan** (2026-11-24): menu input (desktop & HP) dan
   bagian Laporan Pemeliharaan tidak lagi memuatnya karena pembacaan parameter mesin sudah ada di **Logsheet
   Operator**. Data lama tetap tersimpan.
 
@@ -1312,9 +1321,9 @@ Detail:
   begitu juga tanggal yang punya Laporan Pemeriksaan P0–P5. Rencana, durasi, warna dan keterangan jadwal tidak diubah.
   **Hasil Pekerjaan di HP (sejak 2026-12-24)**: Baik / Belum Selesai / Menunggu Material / **Lainnya** (teks bebas, maks. 255 huruf);
   di kartu daftar, hasil lebih dari 20 huruf ditulis sebagai baris *Hasil: …*, bukan label.
-  **Tampilan HP (sejak 2026-12-09)**: kartu menu berada di bagian **Input Pemeliharaan**
-  (juga untuk Koordinator PdM, sama seperti sidebar desktop *Pemeliharaan › Input
-  Pemeliharaan*). Halaman dibuat sesederhana mungkin: periode ringkas, tab **Mesin |
+  **Tampilan HP (sejak 2026-12-09)**: kartu menu berada di bagian **Input Laporan
+  Pemeliharaan** (juga untuk Koordinator PdM, sama seperti sidebar desktop
+  *Pemeliharaan › Input Laporan Pemeliharaan*). Halaman dibuat sesederhana mungkin: periode ringkas, tab **Mesin |
   Listrik & Kontrol** langsung (tanpa langkah pilih kategori), daftar kartu (mesin,
   uraian pertama, tanggal, jenis HAR, hasil), tombol **Tambah Kegiatan** di bawah. Form:
   tanggal (otomatis hari ini pada bulan berjalan), **Mesin** memakai dropdown React
@@ -1781,7 +1790,7 @@ PdM (segera hadir)*.
   mis. UL PLTD Poasia = PLTD Poasia 11 KIT + Containerized 6 KIT):
   1. **Laporan Pengusahaan Pembangkit**: Laporan Kinerja (Operasi), Laporan Pemeliharaan (HAR),
      Laporan K3L.
-  2. **Laporan Logistik** — termasuk **Input Logistik TL** (Input Pemeliharaan Akses 2, §8.5)
+  2. **Laporan Logistik** — termasuk **Input Logistik TL** (Input Laporan Pemeliharaan, Akses 2, §8.5)
      seluruh unit secara otomatis (`UlInputLogistik`): tabel **Rekap Stok Tools & Material per
      Unit** (jumlah item, nilai stok = stok akhir × harga satuan, item ≤ ROP, jumlah item per
      Dasar Stok Cashcard/SPPL/Internal/Kontrak, baris TOTAL UL) dan **Rincian** (unit, kelompok,
@@ -2063,7 +2072,7 @@ Rekap Pelumas · Pelumas · Rincian BBM per jenis · Rincian Pelumas · Neraca D
 Harian Tertinggi · Indikator · Data Kinerja · Jam Operasi · Jam HAR (PO dan MO) · Jam Gangguan · Kali Gangguan · FJK
 Mesin · kWh KIT · kWh PS · Stand kWh Meter · BBM per jenis · Rekap BBM · Tara Kalor · SFC · Gangguan Feeder · TUG 9 BBM &
 Pelumas.
-- Jenis BBM mengikuti Master Jenis BBM dan tangki unit (HSD, MFO, dst.). Tiap bab = PDF menunya di Input Operasi atau Berita Acara.
+- Jenis BBM mengikuti Master Jenis BBM dan tangki unit (HSD, MFO, dst.). Tiap bab = PDF menunya di Input Laporan Operasi atau Berita Acara.
 - Bab tanpa menu: **Neraca Daya** = Master Mesin dan beban puncak Logsheet (cadangan daya = jumlah DMP − beban puncak
   bersama; mesin yang dayanya belum diisi disebut namanya dan tidak masuk jumlah); **Beban Harian Tertinggi** = jumlah
   beban semua mesin pada jam yang sama di Logsheet Operator; **Indikator** = lembar NERC-GADS; **Gangguan Feeder** = kejadian
@@ -2084,8 +2093,8 @@ jam kerja per orang tidak dijumlahkan, dan lokasi kotak P3K tidak digandakan. PD
 
 **Lembar yang belum disimpan pada bulan laporan** (permintaan user 2026-12-28) diisi menurut urutan ini. Laporan
 hanya membaca; tidak ada yang ditulis ke data input.
-1. **Data bulan yang sama dari menu lain:** Input K3 (12 lembar yang punya tombol "Tarik dari Input K3"), Time Frame
-   Input K3, dan Sertifikat Peralatan. **Hari & Jam Kerja** dihitung dari Master Pegawai, Jadwal Shift, dan absensi;
+1. **Data bulan yang sama dari menu lain:** Input Laporan Project K3 (12 lembar yang punya tombol "Tarik dari Input Project"),
+   Time Frame Laporan Project K3, dan Sertifikat Peralatan. **Hari & Jam Kerja** dihitung dari Master Pegawai, Jadwal Shift, dan absensi;
    **Laporan Bulanan Jam Kerja** dari lembar Hari & Jam Kerja ditambah kumulatif bulan sebelumnya. Lembur tidak
    tercatat di aplikasi, jadi kolomnya "-" dan jumlahnya 0.
 2. **Bulan terakhir yang tersimpan**, dengan periode aslinya di kop, keterangan di atas tabel, dan status "Data
@@ -2305,7 +2314,8 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 12. **Beban Tertinggi** = LOAD (kW) tertinggi per mesin per hari dari logsheet;
     hari tanpa logsheet memakai nilai lama.
 13. **Kali Gangguan** = jumlah stop dengan penyebab gangguan (Start Stop Engine).
-14. **Tara kalor (kWh/kCal)** = isian manual; total harian, JMH, dan angka unit =
+14. **Tara kalor (kWh/kCal)** = pemakaian BBM × nilai kalor ÷ kWh produksi per mesin per hari
+    (otomatis, sel bisa dikoreksi; §8.3); total harian, JMH, dan angka unit =
     rata-rata sel terisi (> 0).
 15. **Kinerja Termal** (CF, OF, SF, EAF, POF, FOF, FOR, SOF, EFOR, SdOF, EFF) —
     konstanta 860 / 10289 / 0,949 di `KinerjaTermalSheet`.
@@ -2608,6 +2618,14 @@ Aturan data:
 14. **Laporan UL & SLA di HP** — belum ada menu di tampilan HP.
 15. **Test passkey** (`SecurityTest::test_security_page_is_displayed`) gagal sejak
     sebelumnya — menunggu keputusan bersama butir 10.
+16. **BA BBM HSD/MFO, BA Opname Pelumas, dan BA kWh Feeder** (ditemukan 2026-12-30) masih
+    membaca tabel lama (`FuelReceipt`, `LubricantReceipt`, `PhysicalStockTake`,
+    `DailyFeederReading`) yang tidak lagi diisi dari menu mana pun, jadi sebagian besar
+    angkanya diketik di Berita Acara walaupun sudah ada di menu Persediaan. Menunggu
+    keputusan user: disambungkan ke data yang sekarang dipakai atau tetap diketik.
+17. **Hari & Jam Kerja Karyawan (K3)** (ditemukan 2026-12-30) — sebelum pernah disimpan,
+    halamannya menampilkan angka contoh (7 / 29 karyawan, lembur 732, dst.) yang harus
+    diganti; Laporan Bulanan Jam Kerja di layar juga memakai angka contoh itu.
 
 ---
 
@@ -3024,6 +3042,8 @@ Aturan data:
 | 2026-12-30 | **Filter Urutan Waktu & Rentang Tanggal Fuel Facility (Penerimaan BBM) Sinkron Cetak PDF/Excel** (`PenerimaanBbmController`, `rekap-penerimaan-bbm-pdf.blade.php`, `pages/fuel-facility/input/penerimaan-bbm/index.tsx`, `rekap-penerimaan-bbm-sheet.tsx`, `fuel-facility-rekap-excel.ts`). Menambahkan filter **Urutan Waktu** (`Terlama → Terbaru` sebagai default `asc`, atau `Terbaru → Terlama` `desc`) dan **Rentang Tanggal** (`Dari Tanggal` — `Sampai Tanggal`, otomatis ditukar bila terbalik) pada tab *Daftar Formulir* maupun *Rekap Penerimaan BBM*. Tombol **Unduh PDF** dan **Unduh Excel** selalu tersedia di kedua tab dan mencetak persis data, urutan waktu, moda, dan rentang tanggal yang sedang difilter (PDF menampilkan catatan filter dan header tabel **Executive Corporate Navy `#163a5f`**; logo memakai `PrintLogo::dataUri()`). Tes `FuelFacility\PenerimaanBbmTest` |
 | 2026-12-30 | **Render PDF Laporan Project Operasi ±2× lebih cepat, berlaku untuk semua PDF laporan** (`App\Support\PdfFonts`, `PdfWriter`, `PdfCanvas`, `SectionPdfRenderer`, `patrol-check-mesin-pdf.blade.php`, `config/reports.php`): (1) huruf DejaVu diperkecil sekali lalu dipakai bersama, tidak lagi dibongkar di setiap bagian; karakter di luar daftar tetap lewat cara lama; (2) tiap bagian disimpan begitu selesai sehingga render yang terputus melanjutkan; (3) pembagian kerja antar proses menurut jumlah elemen; (4) sel checklist Patrol Check tanpa spasi kosong (±20% lebih ringan, cetakan sama). 186 bagian: 40,8 → 21,9 detik (lokal). Tanpa migrasi; simpanan bagian yang sudah ada tetap dipakai (`VERSION` tetap 4), kecuali lembar Patrol Check yang dirender ulang sekali. Tes: `PdfFontsTest`, `SectionPdfRendererTest`. |
 | 2026-12-30 | **Menu Akses Input Pengusahaan Koordinator hanya tampil di desktop/laptop** (`resources/js/layouts/mobile/modules.ts`, `resources/js/layouts/mobile/menus/har-project.ts`, `resources/js/layouts/mobile/types.ts`, `resources/js/components/app-sidebar.tsx`, `.ai/rules/mobile.md`). Untuk `koordinator_operasi`, `koordinator_pemeliharaan`, dan `koordinator_k3`, menu Input Akses 2 / Pengusahaan (termasuk Rencana & Realisasi, Laporan Kegiatan, dan Input Logistik pada Pemeliharaan) kini disembunyikan di tampilan handphone (`< 768px`, baik pada shell HP `operasi-project`/`har-project`/`k3-project` maupun fallback drawer `AppSidebar`) agar daftar menu mobile tetap ringkas. Izin backend, pengajuan Laporan non-project, tampilan desktop/laptop, serta seluruh role lain (`tl_*`, `staf_*`, `harmes`, `harlist`, `operator`, `project_leader_operasi`, `super_admin`) tidak berubah. |
+| 2026-12-30 | **Menu input diberi nama laporan yang diisinya** (§6.1) (`lib/pengusahaan-menus.ts` `pengusahaanMenuTitle()`, `app-sidebar.tsx`, `pages/pengusahaan/index.tsx`, `layouts/mobile/types.ts`). User: "gunakan nama yang mudah dimengerti bahwa output inputan itu laporan pengusahaan"; dari tiga pilihan dipilih "Input Laporan Operasi". Akses 2: Input Operasi → **Input Laporan Operasi**, Input Pemeliharaan → **Input Laporan Pemeliharaan**, Input/Formulir K3 & Keamanan → **Input/Formulir Laporan K3**; Akses 1: Input/Formulir Project → **Input/Formulir Laporan Project**. Judul halaman, breadcrumb, tombol kembali, bagian menu HP, tombol "Tarik dari Input Project", dan catatan "Sumber" di laporan ikut. Di HP, input Laporan Project dan input laporan bidang kini dua bagian terpisah untuk Operasi dan Pemeliharaan (dulu tercampur dengan satu nama di Super Admin, Harmes, dan Harlist). Alamat halaman, izin, data, dan nama laporan tidak berubah. Tes: `InputMenuNameTest` |
+| 2026-12-30 | **Tanda "Harus diisi / Otomatis, bisa dikoreksi / Hanya dilihat" di 62 menu Akses 2** (§6.1) (`lib/menu-fill.ts`, `fill` di `lib/pengusahaan-menus.ts`, `components/pengusahaan/menu-fill.tsx`, `PageHeader`, `InputPageHeader`, `mobile-module-layout.tsx`). User: "di beritahu data mana yang harus di inputkan mana yang hanya di gunakan untuk monitoring saja atau angkanya terisi otomatis tetapi bisa di edit". Tiap menu diperiksa terhadap controller dan sumber datanya: 37 harus diisi, 18 otomatis, 7 hanya dilihat. Keterangan menu yang sudah tidak benar dibetulkan (kWh / kCal bukan lagi "diisi manual"; Jam Pembangkit dan Jumlah Kali Gangguan terisi dari Logsheet / Start Stop, bukan "bisa diambil"). Catatan di Pemakaian Bahan Bakar kini menyebut sel kosong memakai angka Stand Flow Meter BBM. Data, izin, dan perhitungan tidak berubah. Tes: `MenuFillTest` |
 
 ## 17. Standar Teknis
 

@@ -334,7 +334,7 @@ export const HAR_PENGUSAHAAN_INPUT_MENUS: MobileMenu[] = toMenus(
 
 /** Input Pemeliharaan & Formulir Pemeliharaan pages with their per-page permission har.lapangan.{key}. */
 export const PEMELIHARAAN_MENUS: MobileMenu[] = [
-    ...toMenus(INPUT, 'har-input'),
+    ...toMenus(INPUT, 'harp-input'),
     ...toMenus(FORMULIR, 'har-formulir'),
     ...harPdmFormulirMenus(),
     ...harPdmMeasurementMenus(),
@@ -342,7 +342,7 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     // Laporan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5.
     {
         key: 'har-laporan-p0-p5',
-        group: 'har-input',
+        group: 'harp-input',
         title: 'Laporan P0 - P5',
         short: 'Laporan P0-P5',
         description: 'Pemeriksaan N / T sesuai Jadwal P0 - P5',
@@ -358,7 +358,7 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     // Cross-division (user, 2026-11-24): the operators' FLM findings to close, and the Operasi PTW (read-only).
     {
         key: 'har-flm-operasi',
-        group: 'har-input',
+        group: 'harp-input',
         title: 'FLM dari Operator',
         short: 'FLM Operator',
         description: 'Temuan FLM operator — close yang masih open',
@@ -374,7 +374,7 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     },
     {
         key: 'har-ptw-operasi',
-        group: 'har-input',
+        group: 'harp-input',
         title: 'Permit to Work (Operasi)',
         short: 'PTW Operasi',
         description: 'PTW yang diinput operator / operasi',

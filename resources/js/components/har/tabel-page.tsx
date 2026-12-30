@@ -538,7 +538,7 @@ export function HarTabelPage({ tabel, kop_lines, unit, filters, options, rows: i
 export function harTabelBreadcrumbs(title: string, href: string) {
     return [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harInput.index() },
+        { title: 'Input Laporan Project Pemeliharaan', href: harInput.index() },
         { title, href },
     ];
 }

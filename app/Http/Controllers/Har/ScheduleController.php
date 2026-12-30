@@ -61,8 +61,8 @@ class ScheduleController extends Controller
 
     /** Jadwal Pemeliharaan pages of one scope: titles of the Akses 1 sheets. */
     private const JADWAL = [
-        'air' => ['title' => 'Jadwal Pengukuran Kualitas Air', 'description' => 'Rencana & realisasi pengukuran kualitas air per mesin — sinkron dengan Rencana & Realisasi Pengukuran Air di Input Pemeliharaan (Pengusahaan).'],
-        'pelumas' => ['title' => 'Jadwal Monitoring Pelumas', 'description' => 'Rencana & realisasi monitoring kualitas pelumas per mesin — sinkron dengan Rencana & Realisasi Monitoring Pelumas di Input Pemeliharaan (Pengusahaan); realisasi otomatis tercentang dari tanggal uji Formulir PdM Pengukuran Kualitas Pelumas.'],
+        'air' => ['title' => 'Jadwal Pengukuran Kualitas Air', 'description' => 'Rencana & realisasi pengukuran kualitas air per mesin — sinkron dengan Rencana & Realisasi Pengukuran Air di Input Laporan Pemeliharaan.'],
+        'pelumas' => ['title' => 'Jadwal Monitoring Pelumas', 'description' => 'Rencana & realisasi monitoring kualitas pelumas per mesin — sinkron dengan Rencana & Realisasi Monitoring Pelumas di Input Laporan Pemeliharaan; realisasi otomatis tercentang dari tanggal uji Formulir PdM Pengukuran Kualitas Pelumas.'],
     ];
 
     public function index(Request $request): Response

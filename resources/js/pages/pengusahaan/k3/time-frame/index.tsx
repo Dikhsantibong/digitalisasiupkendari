@@ -507,7 +507,7 @@ export default function PengusahaanTimeFrameIndex({
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title="Time Frame K3 & Keamanan"
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
@@ -1081,7 +1081,7 @@ PengusahaanTimeFrameIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         {
-            title: 'Input K3 & Keamanan',
+            title: 'Input Laporan K3',
             href: k3Pengusahaan.index('input').url,
         },
         {

@@ -54,11 +54,11 @@ export const OPERASI_PROJECT_MENUS: MobileMenu[] = [
         permission: 'operasi.input.view',
     })),
     ...OPERASI_MENUS.filter((menu) => menu.coveredBy === 'operasi.input.view').map(
-        (menu): MobileMenu => ({ ...menu, key: `opp-${menu.key}`, group: 'op-input', permission: 'operasi.input.view', coveredBy: undefined }),
+        (menu): MobileMenu => ({ ...menu, key: `opp-${menu.key}`, group: 'opp-input', permission: 'operasi.input.view', coveredBy: undefined }),
     ),
     {
         key: 'opp-instruksi-kerja',
-        group: 'op-input',
+        group: 'opp-input',
         title: 'Instruksi Kerja (IK) Operasi',
         short: 'Instruksi Kerja',
         description: 'Buat & cetak IK dari template',

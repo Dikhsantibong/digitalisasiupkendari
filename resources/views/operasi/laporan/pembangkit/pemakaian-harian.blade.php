@@ -63,9 +63,9 @@
     </table>
     @if ($from_opname ?? false)
         {{-- Opname Pelumas is per unit: no mesin to print (LaporanPembangkitPages::pemakaianPelumas). --}}
-        <div class="note">Sumber: Opname Pelumas (Input Operator), dicatat per jenis pelumas untuk satu unit sehingga tercetak di kolom JUMLAH. Angka per mesin: {{ $source }} (Input Operasi).</div>
+        <div class="note">Sumber: Opname Pelumas (Input Operator), dicatat per jenis pelumas untuk satu unit sehingga tercetak di kolom JUMLAH. Angka per mesin: {{ $source }} (Input Laporan Operasi).</div>
     @else
-        <div class="note">Sumber: {{ $source }} (Input Operasi).</div>
+        <div class="note">Sumber: {{ $source }} (Input Laporan Operasi).</div>
     @endif
 </body>
 </html>

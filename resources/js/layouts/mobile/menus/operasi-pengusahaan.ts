@@ -50,6 +50,7 @@ export const OPERASI_PENGUSAHAAN_MENUS: MobileMenu[] = [
         href: menu.href as string,
         component: pengusahaanComponent(menu),
         permission: menu.permission,
+        fill: menu.fill,
     })),
     {
         key: 'operasi-pengusahaan-laporan',

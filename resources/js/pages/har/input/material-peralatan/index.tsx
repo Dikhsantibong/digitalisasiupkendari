@@ -16,7 +16,7 @@ export default function HarMaterialPeralatanInput(props: MaterialPeralatanPagePr
 HarMaterialPeralatanInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harInput.index() },
+        { title: 'Input Laporan Project Pemeliharaan', href: harInput.index() },
         { title: 'Material & Peralatan', href: materialPeralatan.index() },
     ],
 };

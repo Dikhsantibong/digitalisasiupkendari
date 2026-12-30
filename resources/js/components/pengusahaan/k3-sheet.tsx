@@ -169,7 +169,7 @@ export function K3Sheet({
                     <K3MobileHeader
                         title={title}
                         backHref={k3Pengusahaan.index('input').url}
-                        backLabel="Kembali ke Input K3"
+                        backLabel="Kembali ke Input Laporan K3"
                     />
 
                     <K3MobileFilterCard
@@ -270,7 +270,7 @@ export function K3Sheet({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title={title}
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}

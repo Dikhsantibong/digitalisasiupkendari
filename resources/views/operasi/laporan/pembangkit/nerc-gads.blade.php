@@ -101,6 +101,6 @@
             </tr>
         @endforeach
     </table>
-    <div class="note">Sumber: Jam Pembangkit, Stand kWh Harian, Start Stop Mesin, Jumlah Kali Gangguan dan Data Kinerja Pembangkit Termal (Input Operasi). Derating, OMC, gagal start, gangguan luar, susut trafo dan energi import belum memiliki inputan (0).</div>
+    <div class="note">Sumber: Jam Pembangkit, Stand kWh Harian, Start Stop Mesin, Jumlah Kali Gangguan dan Data Kinerja Pembangkit Termal (Input Laporan Operasi). Derating, OMC, gagal start, gangguan luar, susut trafo dan energi import belum memiliki inputan (0).</div>
 </body>
 </html>

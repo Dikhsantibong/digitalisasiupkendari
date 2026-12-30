@@ -97,7 +97,7 @@ export default function FeederReadings({
 
     return (
         <>
-            <Head title="Input Operasi — Feeder" />
+            <Head title="Input Laporan Operasi — Feeder" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Pembacaan Feeder Harian"

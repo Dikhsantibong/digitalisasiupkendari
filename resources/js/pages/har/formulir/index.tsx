@@ -60,10 +60,10 @@ export default function HarFormulirIndex({ filters, options }: Props) {
 
     return (
         <>
-            <Head title="Formulir Pemeliharaan" />
+            <Head title="Formulir Laporan Project Pemeliharaan" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Formulir Pemeliharaan"
+                    title="Formulir Laporan Project Pemeliharaan"
                     description="Pilih unit & periode, lalu kelola formulir teknis checklist dan pengukuran pemeliharaan mesin."
                 />
 
@@ -163,6 +163,6 @@ export default function HarFormulirIndex({ filters, options }: Props) {
 HarFormulirIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir Pemeliharaan', href: formulir.index() },
+        { title: 'Formulir Laporan Project Pemeliharaan', href: formulir.index() },
     ],
 };

@@ -38,7 +38,7 @@ export default function OperasiInstruksiKerjaPage(
 OperasiInstruksiKerjaPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         { title: 'Instruksi Kerja', href: instruksiKerja.index() },
     ],
 };

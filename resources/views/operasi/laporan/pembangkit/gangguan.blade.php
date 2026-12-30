@@ -86,6 +86,6 @@
             </tr>
         </tbody>
     </table>
-    <div class="note">Sumber: Kondisi Abnormal (Input Operasi) &mdash; baris gangguan. FO = durasi gangguan; target CLOSE bila jam selesai / durasi sudah diisi. Kategori peralatan dibaca dari isian peralatan dan uraian.</div>
+    <div class="note">Sumber: Kondisi Abnormal (Input Laporan Project Operasi) &mdash; baris gangguan. FO = durasi gangguan; target CLOSE bila jam selesai / durasi sudah diisi. Kategori peralatan dibaca dari isian peralatan dan uraian.</div>
 </body>
 </html>

@@ -756,7 +756,7 @@
     <div class="k3-sub-title">{{ ++$secNo }}. Formulir Metode Pengujian Peralatan — {{ $period['label'] ?? '' }}</div>
 
     @if($metodePengujian)
-        <div class="k3x-note">Sumber data: Formulir Metode Pengujian Peralatan (menu Formulir K3 &amp; Keamanan).</div>
+        <div class="k3x-note">Sumber data: Formulir Metode Pengujian Peralatan (menu Formulir Laporan Project).</div>
         @include('k3.formulir.metode-pengujian.table', ['rows' => $metodePengujian['rows'], 'tableClass' => 'k3x-table', 'centerClass' => 'k3x-c'])
         @if(trim($metodePengujian['catatan']) !== '')
             <div class="k3x-caption">Catatan / Rekomendasi</div>

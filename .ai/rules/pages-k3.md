@@ -10,7 +10,7 @@ On phones (useCompactLayout), K3 and pengusahaan/k3 pages must not show input ta
 
 ## Desktop opening of K3 input, jadwal, Formulir Project and Akses 2 pages: `InputPageHeader`, like Operasi
 User (2026-12-27): "agar konsisten dengan bagian bagian lain seperti operasi" (reference: Patrol Check Mesin). Every `k3/input/*`, `k3/jadwal/*`, `k3/formulir/*` and `pengusahaan/k3/*` page opens on desktop with `components/input-page-header.tsx`: `back` + `backLabel` ("Kembali ke Input K3" / "Kembali ke Formulir K3" / "Kembali ke Jadwal"), title, `unit`, `period`, and `dirty`/`saved`. Do not go back to `PageHeader` or an icon-only back button there.
-- Always set `.layout.breadcrumbs` with the hub in the middle: Dashboard › "Input K3 & Keamanan" (or the jadwal / formulir hub) › page.
+- Always set `.layout.breadcrumbs` with the hub in the middle: Dashboard › "Input Laporan Project K3" / "Input Laporan K3" (or the jadwal / formulir hub) › page.
 - `hint` only explains how to fill the page; never repeat the title or the form number. Unsaved changes are shown once: pass `dirty`, and do not add "Ada perubahan belum disimpan" to the filter card as well.
 - Buttons in `actions` are `size="sm"`; Simpan, Excel and PDF of Akses 2 and Formulir Project pages stand there through `ExportActions inline`.
 - Kop: Akses 2 sheets use `components/pengusahaan/k3-kop.tsx` (`K3Kop`; the document box is passed as `[label, value, onChange]` and `onEdit` marks the sheet dirty), Input/Jadwal sheets use `SheetKop`. Pass the page's own print class through `className`.

@@ -82,7 +82,7 @@ export const K3_PROJECT_MENUS: MobileMenu[] = [
         ['jadwal-patrol', 'Jadwal Patrol Check Harian K3L', 'Patrol Check', ShieldCheck, '/k3/jadwal/patrol-check', 'k3/jadwal/patrol-check/index'],
         ['pembuatan-ik', 'Jadwal Pembuatan IK K3', 'Pembuatan IK', FilePen, '/k3/jadwal/pembuatan-ik', 'k3/jadwal/pembuatan-ik/index'],
     ]),
-    ...section('k3p-input', 'k3.input.view', 'Input K3 & Keamanan', [
+    ...section('k3p-input', 'k3.input.view', 'Input Laporan Project K3', [
         ['accidents', 'Laporan Kecelakaan', 'Kecelakaan', ClipboardCheck, k3Accident.index().url, 'k3/input/accident/index'],
         ['inspections', 'Inspeksi Checklist', 'Inspeksi', ClipboardList, k3Inspection.index().url, 'k3/input/inspection/index'],
         ['apar-checks', 'Inspeksi APAR/APAB', 'APAR/APAB', Flame, k3AparCheck.index().url, 'k3/input/apar-check/index'],
@@ -102,7 +102,7 @@ export const K3_PROJECT_MENUS: MobileMenu[] = [
         ['program-5s5r', 'Program 5S 5R K3 & Keamanan', 'Program 5S 5R', Sparkles, k3Program5s5r.index().url, 'k3/input/program-5s5r/index'],
         ['rekap-5s5r', 'Rekap 5S5R Seluruh Divisi', 'Rekap 5S5R', Sparkles, k3Rekap5s5r.index().url, 'k3/input/rekap-5s5r/index'],
     ]),
-    ...section('k3p-formulir', 'k3.input.view', 'Formulir K3 & Keamanan', [
+    ...section('k3p-formulir', 'k3.input.view', 'Formulir Laporan Project K3', [
         ['sarana-prasarana', 'Formulir Atribut, Peralatan, Administrasi & Sarana Prasarana', 'Sarana Prasarana', ShieldCheck, '/k3/formulir/sarana-prasarana', 'k3/formulir/sarana-prasarana/index'],
         ['kontrol-mingguan', 'Form Kontrol K3 Mingguan', 'Kontrol Mingguan', CalendarCheck, '/k3/formulir/kontrol-mingguan', 'k3/formulir/kontrol-mingguan/index'],
         ['metode-pengujian', 'Formulir Metode Pengujian Peralatan', 'Metode Pengujian', FileCheck2, '/k3/formulir/metode-pengujian', 'k3/formulir/metode-pengujian/index'],

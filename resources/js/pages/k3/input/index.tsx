@@ -206,9 +206,9 @@ export default function K3InputIndex() {
     if (compact) {
         return (
             <>
-                <Head title="Input K3 & Keamanan" />
+                <Head title="Input Laporan Project K3" />
                 <div className="flex flex-1 flex-col gap-2.5 p-3">
-                    <K3MobileHeader title="Input K3 & Keamanan" />
+                    <K3MobileHeader title="Input Laporan Project K3" />
                     <div className="flex flex-col gap-2">
                         {INPUT_MENUS.map((item) => {
                             const Icon = item.icon;
@@ -240,11 +240,11 @@ export default function K3InputIndex() {
 
     return (
         <>
-            <Head title="Input K3 & Keamanan" />
+            <Head title="Input Laporan Project K3" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Input K3 & Keamanan"
-                    description="Pilih formulir kegiatan keselamatan kerja, lindungan lingkungan, dan keamanan untuk diinput & dikelola."
+                    title="Input Laporan Project K3"
+                    description="Data yang diisi di sini menjadi isi Laporan Project K3."
                 />
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -322,6 +322,6 @@ export default function K3InputIndex() {
 K3InputIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Input.index() },
+        { title: 'Input Laporan Project K3', href: k3Input.index() },
     ],
 };

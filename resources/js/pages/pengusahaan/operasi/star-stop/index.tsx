@@ -124,7 +124,7 @@ export default function StarStopInput({
 
     return (
         <>
-            <Head title="Input Operasi — Star-Stop" />
+            <Head title="Input Laporan Operasi — Star-Stop" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Star-Stop Mesin"

@@ -76,8 +76,8 @@ const PENGUSAHAAN_GROUP: Partial<
 
 /**
  * The operators' & Project Leader's Operasi cards, in two parts on the phone:
- * - "Input Operasi (Laporan Project)": the field inputs (operasi.lapangan.*);
- * - "Operasi · …": the Operasi inputs (operasi.pengusahaan.input —
+ * - "Input Laporan Project": the field inputs (operasi.lapangan.*);
+ * - "Input Laporan Operasi" & "Operasi · …": the Operasi inputs (operasi.pengusahaan.input —
  *   not the Berita Acara nor the Laporan). The Pengusahaan pages that are also
  *   field inputs (Input Harian, Stand Meter, Pemakaian Pelumas) sit here once,
  *   open to either permission.
@@ -301,7 +301,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         key: 'k3-pengusahaan',
         enabled: true,
         title: 'K3 & Keamanan',
-        subtitle: 'Input K3 sesuai peran Anda',
+        subtitle: 'Input, formulir & laporan K3',
         roles: ['tl_k3'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
@@ -312,7 +312,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         key: 'staf-k3',
         enabled: true,
         title: 'K3 & Keamanan',
-        subtitle: 'Input K3 sesuai peran Anda',
+        subtitle: 'Input, formulir & laporan K3',
         roles: ['staf_k3'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,

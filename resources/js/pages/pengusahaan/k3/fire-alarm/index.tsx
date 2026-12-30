@@ -505,7 +505,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
             {/* Back Button & Header Bar */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Pemeriksaan Fire Alarm"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -866,7 +866,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
 PengusahaanFireAlarmPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Pemeriksaan Fire Alarm',
             href: k3PengusahaanFireAlarm.index(),

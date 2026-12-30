@@ -541,7 +541,7 @@ class MesinHarianSheet
     /**
      * The readings of a sheet as every page and report must show them: Beban
      * Tertinggi from the logsheet, Jumlah Kali Gangguan from Start Stop
-     * Engine, Tara Kalor as typed in.
+     * Engine, Tara Kalor from the BBM and kWh of the day.
      *
      * @param  list<array{id: int}>  $machines
      * @return array<int, array<int, float>>

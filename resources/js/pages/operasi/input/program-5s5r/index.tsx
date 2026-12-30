@@ -1808,7 +1808,7 @@ export default function OperasiProgram5s5rInput({
 OperasiProgram5s5rInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         { title: 'Program 5S 5R', href: program5s5rRoutes.index() },
     ],
 };

@@ -65,7 +65,7 @@ export const HAR_PROJECT_MENUS: MobileMenu[] = [
     ...harPdmMeasurementMenus('har.input.view', 'harp-pdm-ukur'),
     {
         key: 'harp-instruksi-kerja',
-        group: 'har-input',
+        group: 'harp-input',
         title: 'Instruksi Kerja (IK) Pemeliharaan',
         short: 'Instruksi Kerja',
         description: 'Buat & cetak IK dari template',

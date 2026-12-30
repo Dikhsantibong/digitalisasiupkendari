@@ -1552,7 +1552,7 @@ export default function LaporanGangguanInput({
 LaporanGangguanInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir Pemeliharaan', href: harFormulir.index() },
+        { title: 'Formulir Laporan Project Pemeliharaan', href: harFormulir.index() },
         {
             title: 'Formulir Laporan Gangguan (LH-05)',
             href: laporanGangguanRoutes.index(),

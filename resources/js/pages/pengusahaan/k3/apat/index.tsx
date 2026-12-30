@@ -523,7 +523,7 @@ export default function PengusahaanApatPage({
 PengusahaanApatPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Kondisi Alat Pemadam Api Tradisional (APAT)',
             href: k3PengusahaanApat.index(),

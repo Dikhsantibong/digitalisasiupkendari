@@ -631,7 +631,7 @@ export default function InspeksiP0P5Index({
 InspeksiP0P5Index.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harInput.index() },
+        { title: 'Input Laporan Project Pemeliharaan', href: harInput.index() },
         { title: 'Laporan P0 - P5', href: inspeksiP0P5.index() },
     ],
 };

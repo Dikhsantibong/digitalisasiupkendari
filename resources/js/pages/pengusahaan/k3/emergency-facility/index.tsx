@@ -638,7 +638,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title="Pemeriksaan Emergency Facility"
                     unit={unit.name}
                     period={`${filters.periode} · ${monthName} ${filters.year}`}
@@ -1324,7 +1324,7 @@ function GroupRowsSection({
 PengusahaanEmergencyFacilityPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Pemeriksaan Emergency Facility',
             href: k3PengusahaanEmergencyFacility.index(),

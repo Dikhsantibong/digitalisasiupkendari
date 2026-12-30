@@ -78,6 +78,7 @@ import {
     PENGUSAHAAN_MENUS,
     PENGUSAHAAN_MODULES,
     PENGUSAHAAN_SECTIONS,
+    pengusahaanMenuTitle,
     pengusahaanSection,
 } from '@/lib/pengusahaan-menus';
 import type { PengusahaanModuleKey } from '@/lib/pengusahaan-menus';
@@ -299,9 +300,9 @@ export function AppSidebar() {
 
     // Akses 2 (TL & Staf) menus of a module, listed inside the module's own
     // group before its Laporan (registry: lib/pengusahaan-menus.ts, shown to
-    // holders of `*.pengusahaan.view`), named by the divisi only (user,
-    // 2026-11-17: no "Pengusahaan"). Someone holding Akses 1 too sees the Akses 1
-    // Input / Formulir suffixed "Project" (projectTitle) so the menus stay apart.
+    // holders of `*.pengusahaan.view`), named after the report they fill (user,
+    // 2026-12-30; never "Pengusahaan", 2026-11-17). Someone holding Akses 1 too sees the
+    // Akses 1 Input / Formulir as "… Laporan Project" (projectTitle) so the menus stay apart.
     const pengusahaanItems = (key: PengusahaanModuleKey): NavGroup['items'] => {
         const module = PENGUSAHAAN_MODULES.find((item) => item.key === key)!;
 
@@ -318,24 +319,16 @@ export function AppSidebar() {
                     menu.section === section.key &&
                     can(menu.permission),
             ),
-        ).map((section) => {
-            const { title, icon } = pengusahaanSection(section.key, key);
-
-            return {
-                // Named after the divisi ("Input Operasi", "Formulir Pemeliharaan") so it never reads
-                // as the Akses 1 "Input Project"; a module's own name (Berita Acara) stays as is.
-                title: section.modules?.[key]
-                    ? title
-                    : `${title} ${module.title}`,
-                href: module.hub(section.key),
-                icon,
-            };
-        });
+        ).map((section) => ({
+            title: pengusahaanMenuTitle(section.key, key),
+            href: module.hub(section.key),
+            icon: pengusahaanSection(section.key, key).icon,
+        }));
     };
 
-    /** An Akses 1 (Laporan Project) menu title, suffixed "Project" when the Akses 2 menus of the divisi show too. */
+    /** An Akses 1 menu title, suffixed "Laporan Project" (the report it fills) when the Akses 2 menus of the divisi show too. */
     const projectTitle = (title: string, key: PengusahaanModuleKey): string =>
-        showsPengusahaan(key) ? `${title} Project` : title;
+        showsPengusahaan(key) ? `${title} Laporan Project` : title;
 
     const groups: NavGroup[] = [
         {

@@ -121,11 +121,11 @@ const INPUT_MENUS: InputCard[] = [
 export default function HarInputIndex() {
     return (
         <>
-            <Head title="Input Pemeliharaan" />
+            <Head title="Input Laporan Project Pemeliharaan" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Input Pemeliharaan"
-                    description="Pilih jenis formulir data kegiatan pemeliharaan pembangkit untuk diinput dan dikelola."
+                    title="Input Laporan Project Pemeliharaan"
+                    description="Data yang diisi di sini menjadi isi Laporan Project Pemeliharaan."
                 />
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -170,6 +170,6 @@ export default function HarInputIndex() {
 HarInputIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harInput.index() },
+        { title: 'Input Laporan Project Pemeliharaan', href: harInput.index() },
     ],
 };

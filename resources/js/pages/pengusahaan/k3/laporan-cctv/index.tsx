@@ -467,7 +467,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
             {/* Back Button & Header Bar */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Laporan Kondisi CCTV"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -837,7 +837,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
 PengusahaanLaporanCctvPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Laporan Kondisi CCTV',
             href: k3PengusahaanLaporanCctv.index(),

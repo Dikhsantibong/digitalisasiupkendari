@@ -554,7 +554,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title="Laporan Bulanan Jumlah Jam Kerja Karyawan"
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
@@ -1463,7 +1463,7 @@ function StatTile({
 PengusahaanJamKerjaBulananPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Laporan Bulanan Jumlah Jam Kerja Karyawan',
             href: k3PengusahaanJamKerjaBulanan.index(),

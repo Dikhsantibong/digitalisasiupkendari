@@ -411,7 +411,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
             {/* Back Button & Header Bar */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Inventaris Alat Pelindung Diri"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -812,7 +812,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
 PengusahaanInventarisApdPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Inventaris Alat Pelindung Diri',
             href: k3PengusahaanInventarisApd.index(),

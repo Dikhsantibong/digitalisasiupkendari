@@ -92,9 +92,9 @@ export default function K3FormulirIndex({ filters, options }: Props) {
     if (compact) {
         return (
             <>
-                <Head title="Formulir K3 & Keamanan" />
+                <Head title="Formulir Laporan Project K3" />
                 <div className="flex flex-1 flex-col gap-3 p-3">
-                    <K3MobileHeader title="Formulir K3 & Keamanan" />
+                    <K3MobileHeader title="Formulir Laporan Project K3" />
 
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
@@ -143,10 +143,10 @@ export default function K3FormulirIndex({ filters, options }: Props) {
 
     return (
         <>
-            <Head title="Formulir K3 & Keamanan" />
+            <Head title="Formulir Laporan Project K3" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Formulir K3 & Keamanan"
+                    title="Formulir Laporan Project K3"
                     description="Pilih unit & periode, lalu kelola formulir kepatuhan, inspeksi, dan pengujian K3 lingkungan pembangkit."
                 />
 
@@ -256,6 +256,6 @@ export default function K3FormulirIndex({ filters, options }: Props) {
 K3FormulirIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir K3 & Keamanan', href: formulir.index() },
+        { title: 'Formulir Laporan Project K3', href: formulir.index() },
     ],
 };

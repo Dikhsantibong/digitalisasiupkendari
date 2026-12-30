@@ -84,13 +84,13 @@ const JADWAL_LIST: JadwalCard[] = [
     },
     {
         title: 'Jadwal Pengukuran Kualitas Air',
-        description: 'Rencana & realisasi pengukuran kualitas air per mesin; sinkron dengan Rencana & Realisasi di Input Pemeliharaan (Pengusahaan).',
+        description: 'Rencana & realisasi pengukuran kualitas air per mesin; sinkron dengan Rencana & Realisasi di Input Laporan Pemeliharaan.',
         icon: Droplet,
         target: '/har/jadwal/pengukuran-air',
     },
     {
         title: 'Jadwal Monitoring Pelumas',
-        description: 'Rencana & realisasi monitoring kualitas pelumas per mesin; sinkron dengan Rencana & Realisasi di Input Pemeliharaan (Pengusahaan).',
+        description: 'Rencana & realisasi monitoring kualitas pelumas per mesin; sinkron dengan Rencana & Realisasi di Input Laporan Pemeliharaan.',
         icon: FlaskConical,
         target: '/har/jadwal/monitoring-pelumas',
     },

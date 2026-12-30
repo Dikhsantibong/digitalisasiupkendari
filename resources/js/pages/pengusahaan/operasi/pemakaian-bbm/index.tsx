@@ -352,10 +352,10 @@ export default function PemakaianBbmIndex({
                             <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-card px-4 py-3 text-[13px]">
                                 <Gauge className="size-4 shrink-0 text-primary" />
                                 <span className="flex-1 text-muted-foreground">
-                                    Stand Flow Meter bulan ini sudah berisi
-                                    pemakaian harian per mesin. Isi sel yang
-                                    masih kosong dengan angka tersebut, lalu
-                                    periksa dan simpan.
+                                    Sel yang kosong otomatis memakai angka Stand
+                                    Flow Meter BBM di laporan, persediaan, dan
+                                    SFC. Untuk melihat atau mengoreksinya di
+                                    tabel ini, ambil dulu lalu simpan.
                                 </span>
                                 <Button
                                     size="sm"

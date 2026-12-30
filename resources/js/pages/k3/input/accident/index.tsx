@@ -420,7 +420,7 @@ export default function AccidentInput({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <InputPageHeader
                     back={k3Input.index()}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan Project"
                     title="Laporan Kecelakaan (PAK/PAHK)"
                     unit={
                         options.units.find((u) => u.id === filters.unit_id)
@@ -525,7 +525,7 @@ export default function AccidentInput({
 AccidentInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Input.index() },
+        { title: 'Input Laporan Project K3', href: k3Input.index() },
         { title: 'Laporan Kecelakaan', href: accident.index() },
     ],
 };

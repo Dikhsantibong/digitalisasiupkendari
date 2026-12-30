@@ -107,7 +107,7 @@ export default function AuxiliaryReadings({
 
     return (
         <>
-            <Head title="Input Operasi — Pasokan Cadangan" />
+            <Head title="Input Laporan Operasi — Pasokan Cadangan" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Pembacaan Pasokan Cadangan"

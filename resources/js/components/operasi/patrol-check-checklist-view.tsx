@@ -1878,7 +1878,7 @@ export function PatrolCheckChecklistView({
 PatrolCheckChecklistView.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         { title: 'Patrol Check Mesin', href: patrolCheckMesin.index() },
     ],
 };

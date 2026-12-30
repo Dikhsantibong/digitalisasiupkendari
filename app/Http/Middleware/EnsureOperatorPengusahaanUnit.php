@@ -32,7 +32,7 @@ class EnsureOperatorPengusahaanUnit
             ? Unit::query()->find($request->integer('unit_id'))
             : Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->first();
 
-        abort_if($unit !== null && ! $unit->operator_pengusahaan, 403, 'Input Operasi tidak diaktifkan untuk unit ini (Master Unit).');
+        abort_if($unit !== null && ! $unit->operator_pengusahaan, 403, 'Input Laporan Operasi tidak diaktifkan untuk unit ini (Master Unit).');
 
         return $next($request);
     }

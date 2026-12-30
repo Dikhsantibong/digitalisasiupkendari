@@ -1226,7 +1226,7 @@ export default function Dashboard(props: Props) {
                                         </div>
                                     </Panel>
                                     <Panel
-                                        title="Kelengkapan Input Operasi"
+                                        title="Kelengkapan Input Laporan Operasi"
                                         subtitle="Bulan berjalan — data nyata"
                                         className="lg:col-span-4"
                                     >

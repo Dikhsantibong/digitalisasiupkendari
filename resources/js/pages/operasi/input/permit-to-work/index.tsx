@@ -715,7 +715,7 @@ export default function PermitToWorkInput({
 PermitToWorkInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         { title: 'Permit to Work', href: permitToWorkRoutes.index() },
     ],
 };

@@ -762,7 +762,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
             {/* Back Button & Header Bar */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Pemeriksaan Peralatan P3K"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -1206,7 +1206,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
 PengusahaanPemeriksaanP3kPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Pemeriksaan Peralatan P3K',
             href: k3PengusahaanPemeriksaanP3k.index(),

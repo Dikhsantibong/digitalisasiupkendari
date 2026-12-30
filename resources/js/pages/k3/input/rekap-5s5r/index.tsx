@@ -259,7 +259,7 @@ export default function K3Rekap5s5rPage({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <InputPageHeader
                     back={k3Input.index()}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan Project"
                     title="Rekap 5S5R Seluruh Divisi"
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
@@ -687,7 +687,7 @@ function SummaryTile({
 K3Rekap5s5rPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Input.index() },
+        { title: 'Input Laporan Project K3', href: k3Input.index() },
         { title: 'Rekap 5S5R Seluruh Divisi', href: k3Rekap5s5r.index() },
     ],
 };

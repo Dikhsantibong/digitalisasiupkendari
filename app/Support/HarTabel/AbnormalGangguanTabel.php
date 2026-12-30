@@ -110,6 +110,6 @@ class AbnormalGangguanTabel extends HarTabel
 
     public function linkedNote(): ?string
     {
-        return 'Baris bertanda Operasi diambil otomatis dari Input Operasi → Kondisi Abnormal & Gangguan (ubah di halaman tersebut). Pemeliharaan menambahkan kejadiannya sendiri pada baris di bawahnya.';
+        return 'Baris bertanda Operasi diambil otomatis dari Input Laporan Project Operasi → Kondisi Abnormal & Gangguan (ubah di halaman tersebut). Pemeliharaan menambahkan kejadiannya sendiri pada baris di bawahnya.';
     }
 }

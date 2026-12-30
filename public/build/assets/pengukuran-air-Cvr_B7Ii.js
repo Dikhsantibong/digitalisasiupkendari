@@ -1,0 +1,1 @@
+import{n as e,t}from"./jsx-runtime-DGUYArqF.js";import{ln as n}from"./use-mobile-module-BpwKENfH.js";import{n as r,t as i}from"./pengukuran-jadwal-page-DDKHFrDT.js";var a=e(),o=t();function s(e){let t=(0,a.c)(2),n;return t[0]===e?n=t[1]:(n=(0,o.jsx)(i,{...e}),t[0]=e,t[1]=n),n}s.layout={breadcrumbs:r(`Pengukuran Kualitas Air`,n.index())};export{s as default};

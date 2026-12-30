@@ -66,6 +66,6 @@
             </tr>
         </tbody>
     </table>
-    <div class="note">Sumber: Rekap Penerimaan BBM (Input Operasi) &mdash; penerimaan Fuel Facility beserta koreksinya. Total harga = liter &times; (harga + ongkos angkut + biaya surveyor) per liter.</div>
+    <div class="note">Sumber: Rekap Penerimaan BBM (Input Laporan Operasi) &mdash; penerimaan Fuel Facility beserta koreksinya. Total harga = liter &times; (harga + ongkos angkut + biaya surveyor) per liter.</div>
 </body>
 </html>

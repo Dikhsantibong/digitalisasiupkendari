@@ -53,6 +53,8 @@ import {
 } from '@/layouts/mobile/types';
 import type { MobileMenu, MobileMenuGroup } from '@/layouts/mobile/types';
 import { keepImage } from '@/lib/keep-image';
+import { MENU_FILL_KINDS } from '@/lib/menu-fill';
+import type { MenuFill } from '@/lib/menu-fill';
 import { installPressFeedback } from '@/lib/press-feedback';
 import { isShellMoving, SHELL_MOTION } from '@/lib/shell-motion';
 import { cn } from '@/lib/utils';
@@ -169,7 +171,7 @@ function MenuTile({
             </span>
             <span
                 className={cn(
-                    'line-clamp-2 w-full text-[11px] leading-[1.3] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] hyphens-auto text-foreground max-[370px]:text-[10.5px]',
+                    'w-full text-[11px] leading-[1.3] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] hyphens-auto text-foreground max-[370px]:text-[10.5px]',
                     popOrder !== undefined && 'motion-safe:animate-tile-fade',
                 )}
                 style={
@@ -178,9 +180,28 @@ function MenuTile({
                         : { animationDelay: popDelay(popOrder + 1) }
                 }
             >
-                {menu.short ?? menu.title}
+                <span className="line-clamp-2">{menu.short ?? menu.title}</span>
+                {menu.fill && <FillWord fill={menu.fill} />}
             </span>
         </Link>
+    );
+}
+
+/** Under a tile: whether the page must be filled in, fills itself, or only shows figures (user, 2026-12-30). */
+function FillWord({ fill }: { fill: MenuFill }) {
+    return (
+        <span
+            className={cn(
+                'mt-0.5 block text-[10.5px] font-normal hyphens-none',
+                fill.kind === 'isi'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : fill.kind === 'otomatis'
+                      ? 'text-sky-700 dark:text-sky-400'
+                      : 'text-muted-foreground',
+            )}
+        >
+            {MENU_FILL_KINDS[fill.kind].short}
+        </span>
     );
 }
 
@@ -819,12 +840,17 @@ export default function MobileModuleLayout({
                     <>
                         <ShellTopBar
                             title={resolved.title}
-                            subtitle={
+                            subtitle={[
+                                resolved.current?.fill &&
+                                    MENU_FILL_KINDS[resolved.current.fill.kind]
+                                        .label,
                                 MOBILE_MENU_GROUPS.find(
                                     (group) =>
                                         group.key === resolved.current?.group,
-                                )?.label ?? resolved.module.title
-                            }
+                                )?.label ?? resolved.module.title,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             backHref={
                                 activeTab === null
                                     ? resolved.backHref

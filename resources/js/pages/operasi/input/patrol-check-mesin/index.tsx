@@ -1556,7 +1556,7 @@ function MonthlyPatrolCheckView({
                                 className="gap-2"
                             >
                                 <ArrowLeft className="size-4" />
-                                Kembali ke Input Operasi
+                                Kembali ke Input Laporan Project
                             </Button>
                         )}
                         <div className="flex items-center gap-2">
@@ -2398,7 +2398,7 @@ function MonthlyPatrolCheckView({
 OperasiPatrolCheckMesinIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         { title: 'Patrol Check Mesin', href: '#' },
     ],
 };

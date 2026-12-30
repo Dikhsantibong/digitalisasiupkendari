@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import type { MenuFill } from '@/lib/menu-fill';
 
 /**
  * The sections of the phone card menu, in display order. `home` is the shorter
@@ -17,14 +18,10 @@ export const MOBILE_MENU_GROUPS = [
     // The field roles' phone menu: the regular inputs (Laporan Project) apart from the Pengusahaan ones.
     {
         key: 'operasi',
-        label: 'Input Operasi',
-        home: 'Input Operasi (Laporan Project)',
+        label: 'Input Laporan Project Operasi',
+        home: 'Input Laporan Project',
     },
-    {
-        key: 'opu-input',
-        label: 'Input Operasi',
-        home: 'Operasi · Input Harian',
-    },
+    { key: 'opu-input', label: 'Input Laporan Operasi' },
     {
         key: 'opu-bbm',
         label: 'Operasi · Bahan Bakar',
@@ -42,7 +39,13 @@ export const MOBILE_MENU_GROUPS = [
         home: 'Operasi · Rekap',
     },
     { key: 'op-jadwal', label: 'Jadwal Operasi', home: 'Jadwal' },
-    { key: 'op-input', label: 'Input Operasi' },
+    // An input section is named after the report it fills (user, 2026-12-30): `opp-` / `harp-` / `k3p-` = Laporan Project.
+    {
+        key: 'opp-input',
+        label: 'Input Laporan Project Operasi',
+        home: 'Input Laporan Project',
+    },
+    { key: 'op-input', label: 'Input Laporan Operasi' },
     { key: 'op-bbm', label: 'Bahan Bakar Operasi', home: 'Bahan Bakar' },
     { key: 'op-pelumas', label: 'Pelumas Operasi', home: 'Pelumas' },
     { key: 'op-kwh', label: 'kWh Operasi', home: 'kWh' },
@@ -50,20 +53,33 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'op-formulir', label: 'Berita Acara Operasi', home: 'Berita Acara' },
     { key: 'op-laporan', label: 'Laporan Operasi' },
     { key: 'har-jadwal', label: 'Jadwal Pemeliharaan', home: 'Jadwal' },
-    { key: 'har-input', label: 'Input Pemeliharaan' },
+    {
+        key: 'harp-input',
+        label: 'Input Laporan Project Pemeliharaan',
+        home: 'Input Laporan Project',
+    },
+    { key: 'har-input', label: 'Input Laporan Pemeliharaan' },
     { key: 'har-formulir', label: 'Formulir Pemeliharaan' },
     { key: 'har-laporan', label: 'Laporan Pemeliharaan' },
     { key: 'laporan-project', label: 'Laporan Project' },
     { key: 'k3p-jadwal', label: 'Jadwal K3 & Lingkungan', home: 'Jadwal' },
-    { key: 'k3p-input', label: 'Input K3 & Keamanan' },
-    { key: 'k3p-formulir', label: 'Formulir K3 & Keamanan' },
+    {
+        key: 'k3p-input',
+        label: 'Input Laporan Project K3',
+        home: 'Input Laporan Project',
+    },
+    {
+        key: 'k3p-formulir',
+        label: 'Formulir Laporan Project K3',
+        home: 'Formulir Laporan Project',
+    },
     { key: 'k3p-laporan', label: 'Monitoring & Laporan K3' },
-    { key: 'k3-input', label: 'Input K3 & Keamanan' },
-    { key: 'k3-formulir', label: 'Formulir K3 & Keamanan' },
+    { key: 'k3-input', label: 'Input Laporan K3' },
+    { key: 'k3-formulir', label: 'Formulir Laporan K3' },
     { key: 'k3-laporan', label: 'Laporan K3 & Keamanan' },
     // Super Admin: the K3 Pengusahaan (Akses 2) pages apart from the K3 Project ones of the same name.
-    { key: 'sa-k3u-input', label: 'Input K3 & Keamanan (Akses 2)' },
-    { key: 'sa-k3u-formulir', label: 'Formulir K3 & Keamanan (Akses 2)' },
+    { key: 'sa-k3u-input', label: 'Input Laporan K3' },
+    { key: 'sa-k3u-formulir', label: 'Formulir Laporan K3' },
     { key: 'log-jadwal', label: 'Jadwal Logistik & Gudang', home: 'Jadwal' },
     { key: 'log-input', label: 'Input Logistik & Gudang' },
     { key: 'log-laporan', label: 'Laporan Logistik & Gudang' },
@@ -121,6 +137,8 @@ export type MobileMenu = {
      * lists the page as a field menu only for users without it.
      */
     coveredBy?: string | string[];
+    /** What must be typed on the page and what fills itself: a word under the tile (lib/menu-fill.ts). */
+    fill?: MenuFill;
 };
 
 export type MobileModule = {

@@ -40,7 +40,7 @@ export function ProjectPullButton<TItem>({
             !(await confirmAction({
                 title: 'Ganti isian di layar?',
                 description:
-                    'Isian yang belum disimpan akan diganti dengan data dari Input K3.',
+                    'Isian yang belum disimpan akan diganti dengan data dari Input Laporan Project K3.',
                 confirmLabel: 'Ganti',
                 destructive: true,
             }))
@@ -57,7 +57,7 @@ export function ProjectPullButton<TItem>({
 
                 if (!data || data.count === 0) {
                     toast.info(
-                        `Belum ada data ${data?.source ?? 'Input K3'} pada periode ini.`,
+                        `Belum ada data ${data?.source ?? 'Input Laporan Project K3'} pada periode ini.`,
                     );
 
                     return;
@@ -68,7 +68,10 @@ export function ProjectPullButton<TItem>({
                     `${data.count} data ditarik dari ${data.source}. Sesuaikan bila perlu, lalu Simpan.`,
                 );
             },
-            onError: () => toast.error('Gagal menarik data dari Input K3.'),
+            onError: () =>
+                toast.error(
+                    'Gagal menarik data dari Input Laporan Project K3.',
+                ),
             onFinish: () => setLoading(false),
         });
     };
@@ -81,10 +84,10 @@ export function ProjectPullButton<TItem>({
             onClick={pull}
             disabled={loading}
             className={cn('gap-1.5', className)}
-            title="Isi lembar ini dari Input Project K3 bulan yang sama (belum tersimpan sampai Anda menekan Simpan)"
+            title="Isi lembar ini dari Input Laporan Project K3 bulan yang sama (belum tersimpan sampai Anda menekan Simpan)"
         >
             <DownloadCloud className="size-4 text-primary" />
-            {loading ? 'Menarik…' : 'Tarik dari Input K3'}
+            {loading ? 'Menarik…' : 'Tarik dari Input Project'}
         </Button>
     );
 }

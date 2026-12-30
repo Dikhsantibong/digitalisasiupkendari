@@ -401,7 +401,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title="Daftar Alat Tanggap Darurat"
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
@@ -823,7 +823,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
 PengusahaanAlatTanggapDaruratPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Daftar Alat Tanggap Darurat',
             href: k3PengusahaanAlatTanggapDarurat.index(),

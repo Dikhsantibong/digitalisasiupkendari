@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PageFillBadge } from '@/components/pengusahaan/menu-fill';
 import { useInMobileShell, useSimplifiedMobileInput } from '@/hooks/use-mobile-module';
 
 /**
@@ -41,9 +42,12 @@ export function PageHeader({
     return (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex flex-col gap-1">
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                    {title}
-                </h1>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                        {title}
+                    </h1>
+                    <PageFillBadge />
+                </div>
                 {description && (
                     <p className="text-[13px] text-muted-foreground">
                         {description}

@@ -528,7 +528,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
             {/* TOP BAR / NAVIGATION (NO PRINT) */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Laporan Mutasi Buku Tamu"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -1031,7 +1031,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
 PengusahaanBukuTamuPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Laporan Mutasi Buku Tamu',
             href: k3PengusahaanBukuTamu.index(),

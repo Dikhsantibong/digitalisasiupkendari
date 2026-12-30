@@ -750,7 +750,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             {/* Back Button & Header Bar */}
             <InputPageHeader
                 back={k3Pengusahaan.index('input')}
-                backLabel="Kembali ke Input K3"
+                backLabel="Kembali ke Input Laporan K3"
                 title="Patrol Check Security"
                 unit={unit.name}
                 period={`${monthName} ${filters.year}`}
@@ -1133,7 +1133,7 @@ PengusahaanPatrolSecurityPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         {
-            title: 'Input K3 & Keamanan',
+            title: 'Input Laporan K3',
             href: k3Pengusahaan.index({ section: 'input' }).url,
         },
         {

@@ -27,6 +27,7 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
+import { PageFillBadge } from '@/components/pengusahaan/menu-fill';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
 import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
@@ -250,7 +251,7 @@ export function RencanaRealisasiPage({
         index: rencanaRealisasi.index().url,
         store: rencanaRealisasi.store().url,
         back: harPengusahaan.index('input').url,
-        backLabel: 'Kembali ke Input Pemeliharaan',
+        backLabel: 'Kembali ke Input Laporan Pemeliharaan',
     };
     const [tabKey, setTabKey] = useState<string>(tabs[0].key);
     const [scopes, setScopes] = useState(() => normalize(initialScopes));
@@ -878,10 +879,13 @@ export function RencanaRealisasiPage({
                             </Button>
                         )}
                         <div className="min-w-0">
-                            <h1 className="text-lg font-bold text-foreground md:text-xl">
-                                {jadwal?.title ??
-                                    'Rencana & Realisasi Pemeliharaan'}
-                            </h1>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <h1 className="text-lg font-bold text-foreground md:text-xl">
+                                    {jadwal?.title ??
+                                        'Rencana & Realisasi Pemeliharaan'}
+                                </h1>
+                                {!compact && <PageFillBadge />}
+                            </div>
                             <p className="text-xs text-muted-foreground">
                                 {jadwal?.description ??
                                     'Pemeliharaan rutin (P0–P5, tarik awal dari Jadwal P0 - P5), pengukuran air dan monitoring pelumas per UL. Perubahan di halaman ini tidak mengubah data sumber.'}

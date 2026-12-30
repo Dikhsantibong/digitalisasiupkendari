@@ -435,7 +435,7 @@ export default function PengusahaanCertificateIndex({
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title="Daftar Monitoring Sertifikasi Peralatan"
                     unit={unit.name}
                     dirty={dirty}
@@ -848,7 +848,7 @@ PengusahaanCertificateIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         {
-            title: 'Input K3 & Keamanan',
+            title: 'Input Laporan K3',
             href: k3Pengusahaan.index('input').url,
         },
         {

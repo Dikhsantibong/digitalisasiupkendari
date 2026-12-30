@@ -713,7 +713,10 @@ export default function HarLogbookMutasiPage({
 HarLogbookMutasiPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir Pemeliharaan', href: harFormulir.index() },
+        {
+            title: 'Formulir Laporan Project Pemeliharaan',
+            href: harFormulir.index(),
+        },
         { title: 'Logbook Mutasi Harian', href: logbookRoutes.index() },
     ],
 };

@@ -581,7 +581,7 @@ return SPECS.label;
                                 className="gap-2"
                             >
                                 <ArrowLeft className="size-4" />
-                                Kembali ke Input Operasi
+                                Kembali ke Input Laporan Project
                             </Button>
                         )}
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1191,7 +1191,7 @@ return SPECS.label;
 OperasiChecklistCommissioningMesinIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Operasi', href: operasiInput.index() },
+        { title: 'Input Laporan Project Operasi', href: operasiInput.index() },
         { title: 'Checklist Commissioning Mesin', href: '#' },
     ],
 };

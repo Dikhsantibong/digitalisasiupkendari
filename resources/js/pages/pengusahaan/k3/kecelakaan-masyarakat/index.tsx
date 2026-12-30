@@ -458,7 +458,7 @@ export default function PengusahaanKecelakaanMasyarakatPage(props: Props) {
                 {/* Header bar */}
                 <InputPageHeader
                     back={k3Pengusahaan.index('input')}
-                    backLabel="Kembali ke Input K3"
+                    backLabel="Kembali ke Input Laporan K3"
                     title="Laporan Bulanan Kecelakaan Masyarakat Umum"
                     unit={unit.name}
                     period={`${monthName} ${filters.year}`}
@@ -981,7 +981,7 @@ export default function PengusahaanKecelakaanMasyarakatPage(props: Props) {
 PengusahaanKecelakaanMasyarakatPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Input Laporan K3', href: k3Pengusahaan.index('input') },
         {
             title: 'Laporan Bulanan Kecelakaan Masyarakat Umum',
             href: k3PengusahaanKecelakaanMasyarakat.index(),

@@ -17,7 +17,10 @@ export default function InputLogistikPage(props: LogistikFormInputPageProps) {
 InputLogistikPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input Pemeliharaan', href: harPengusahaan.index('input') },
+        {
+            title: 'Input Laporan Pemeliharaan',
+            href: harPengusahaan.index('input'),
+        },
         { title: 'Input Logistik', href: inputLogistik.index() },
     ],
 };
