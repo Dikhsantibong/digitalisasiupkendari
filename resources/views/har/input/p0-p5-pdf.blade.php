@@ -151,7 +151,11 @@
             @foreach($signers as $signer)
                 <td>
                     <div class="caption">{{ $signer['caption'] }}</div>
-                    @include('reports.partials.signature-mark', ['signer' => $signer, 'height' => 58, 'qrSize' => 50])
+                    @if(!empty($signer['wf_role']))
+                        @include('reports.partials.workflow-signature-slot', ['role' => $signer['wf_role'], 'mark' => $signer, 'height' => 58, 'qrSize' => 50])
+                    @else
+                        @include('reports.partials.signature-mark', ['signer' => $signer, 'height' => 58, 'qrSize' => 50])
+                    @endif
                     <div class="name">{{ $signer['name'] !== '' ? strtoupper($signer['name']) : '( ........................ )' }}</div>
                     <div class="position">{{ $signer['position'] }}</div>
                 </td>

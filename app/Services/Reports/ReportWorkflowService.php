@@ -412,16 +412,45 @@ class ReportWorkflowService
      */
     public function refreshSignatureBlocks(string $html, ReportModule $module, Unit $unit, int $month, int $year): string
     {
-        if (! str_contains($html, 'ttd-pengesahan') && ! str_contains($html, 'ttd-laporan')) {
+        $hasBlocks = str_contains($html, 'ttd-pengesahan') || str_contains($html, 'ttd-laporan');
+        $hasSlots = str_contains($html, 'wf-sig-slot');
+
+        if (! $hasBlocks && ! $hasSlots) {
             return $html;
         }
 
-        $blocks = $this->signatureBlocks($module, $unit, $month, $year);
+        if ($hasBlocks) {
+            $blocks = $this->signatureBlocks($module, $unit, $month, $year);
 
-        foreach (['ttd-pengesahan' => $blocks['pengesahan'], 'ttd-laporan' => $blocks['laporan']] as $id => $block) {
+            foreach (['ttd-pengesahan' => $blocks['pengesahan'], 'ttd-laporan' => $blocks['laporan']] as $id => $block) {
+                $html = SafeRegex::replaceCallback(
+                    '/<table\b[^>]*\bid=["\']'.$id.'["\'][^>]*>.*?<\/table>/is',
+                    fn (): string => $block,
+                    $html,
+                );
+            }
+        }
+
+        if ($hasSlots) {
+            $marks = app(FormulirSignatureService::class)->workflowMarks($module, $unit, $month, $year, inlineQr: false);
             $html = SafeRegex::replaceCallback(
-                '/<table\b[^>]*\bid=["\']'.$id.'["\'][^>]*>.*?<\/table>/is',
-                fn (): string => $block,
+                '/<div\b[^>]*class=["\']([^"\']*\bwf-sig-slot\b[^"\']*)["\'][^>]*>.*?<\/div>/is',
+                static function (array $match) use ($marks): string {
+                    $class = $match[1];
+                    if (preg_match('/\bwf-sig-role-(manager|tl|project-leader|koordinator)\b/', $class, $roleMatch) !== 1) {
+                        return $match[0];
+                    }
+                    $role = $roleMatch[1];
+                    $height = preg_match('/\bwf-sig-h-(\d+)\b/', $class, $hMatch) === 1 ? (int) $hMatch[1] : 48;
+                    $qrSize = preg_match('/\bwf-sig-q-(\d+)\b/', $class, $qMatch) === 1 ? (int) $qMatch[1] : 42;
+
+                    return View::make('reports.partials.workflow-signature-slot', [
+                        'role' => $role,
+                        'mark' => $marks[$role] ?? FormulirSignatureService::unsigned(),
+                        'height' => $height,
+                        'qrSize' => $qrSize,
+                    ])->render();
+                },
                 $html,
             );
         }

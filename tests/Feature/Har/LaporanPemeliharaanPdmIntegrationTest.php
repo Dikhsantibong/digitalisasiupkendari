@@ -2,9 +2,13 @@
 
 namespace Tests\Feature\Har;
 
+use App\Enums\EmployeePosition;
+use App\Enums\ReportModule;
 use App\Enums\RoleName;
+use App\Models\Employee;
 use App\Models\HarDailyMeeting;
 use App\Models\HarDocumentRecord;
+use App\Models\HarInstruksiKerja;
 use App\Models\HarLaporanGangguan;
 use App\Models\HarLogbookMutasi;
 use App\Models\HarPrelubeTest;
@@ -24,7 +28,12 @@ use App\Models\PdmSampleMonitoring;
 use App\Models\PdmSampleMonitoringItem;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Services\Har\HarDocumentBuilder;
+use App\Services\Reports\ReportWorkflowService;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -378,5 +387,187 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
 
         $this->assertSame('P', $orientations->first(), 'cover page must be portrait');
         $this->assertSame(['P'], $orientations->unique()->values()->all());
+    }
+
+    public function test_har_pengusahaan_and_project_workflows_refresh_formulir_and_embedded_qr_slots(): void
+    {
+        Storage::fake('public');
+        $sigPath = UploadedFile::fake()->image('ttd-master.png', 100, 50)->store('signatures', 'public');
+        $participantTtdPath = UploadedFile::fake()->image('ttd-peserta.png', 120, 40)->store('har-daily-meeting/ttd', 'public');
+
+        $koordinator = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->induk);
+        Employee::factory()->forUnit($this->induk)->create([
+            'user_id' => $koordinator->id,
+            'name' => 'Koordinator HAR Uji',
+            'position' => EmployeePosition::KoordinatorPemeliharaan->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $pl = $this->userWithRole(RoleName::ProjectLeader, $this->induk);
+        Employee::factory()->forUnit($this->induk)->create([
+            'user_id' => $pl->id,
+            'name' => 'Project Leader Uji',
+            'position' => EmployeePosition::ProjectLeader->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->induk);
+        Employee::factory()->forUnit($this->induk)->create([
+            'user_id' => $tl->id,
+            'name' => 'TL Har Uji',
+            'position' => EmployeePosition::TeamLeaderPemeliharaan->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $manager = $this->userWithRole(RoleName::ManagerUl, $this->induk);
+        Employee::factory()->forUnit($this->induk)->create([
+            'user_id' => $manager->id,
+            'name' => 'Manager UL Uji',
+            'position' => EmployeePosition::ManagerUl->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $prelube = HarPrelubeTest::query()->create([
+            'unit_id' => $this->induk->id,
+            'machine_id' => $this->machine1->id,
+            'test_date' => '2026-08-05',
+            'checklist_items' => [],
+            'notes' => 'Prelube uji QR',
+            'created_by' => $koordinator->id,
+        ]);
+
+        $meeting = HarDailyMeeting::query()->create([
+            'unit_id' => $this->induk->id,
+            'year' => 2026,
+            'month' => 8,
+            'tanggal' => '2026-08-10',
+            'acara' => 'Daily Meeting Uji QR',
+            'peserta' => [[
+                'uid' => 'p1',
+                'nama' => 'Peserta Hadir Uji',
+                'asal' => 'HAR',
+                'jabatan' => 'Teknisi',
+                'ttd' => $participantTtdPath,
+                'hadir_pada' => now()->toIso8601String(),
+                'via' => 'qr',
+            ]],
+            'eviden' => [],
+            'input_by' => $koordinator->id,
+        ]);
+
+        $ik = HarInstruksiKerja::query()->create([
+            'unit_id' => $this->induk->id,
+            'kop' => 'PT MKP UP KENDARI',
+            'judul' => 'IK Uji QR Pemeliharaan',
+            'tanggal' => '2026-08-12',
+            'sections' => [['judul' => 'ALAT', 'bernomor' => true, 'gaya' => 'angka', 'lanjut' => false, 'pengantar' => '', 'butir' => [['teks' => 'Kunci torsi', 'sub' => []]]]],
+            'dibuat_jabatan' => 'Koordinator HAR',
+            'dibuat_nama' => 'Koordinator HAR Uji',
+            'disetujui_jabatan' => 'Project Leader',
+            'disetujui_nama' => 'Project Leader Uji',
+            'input_by' => $koordinator->id,
+        ]);
+
+        $builder = app(HarDocumentBuilder::class);
+
+        // Build & save Pengusahaan report (non-project).
+        $pengusahaanHtml = UlReportScope::run($this->induk, function () use ($builder): string {
+            $data = $builder->buildPengusahaan($this->induk, 8, 2026);
+
+            return $builder->pengusahaanBodyHtml($data);
+        });
+        $this->actingAs($koordinator)->post(route('har.laporan.pengusahaan.store'), [
+            'unit_id' => $this->induk->id,
+            'month' => 8,
+            'year' => 2026,
+            'format' => 'html',
+            'content_html' => $pengusahaanHtml,
+        ])->assertRedirect();
+
+        // Build & save Project report (bulanan).
+        $projectData = $builder->build($this->induk, 8, 2026);
+        $projectHtml = $builder->bodyHtml($projectData);
+        $this->actingAs($koordinator)->post(route('har.laporan.document.store'), [
+            'unit_id' => $this->induk->id,
+            'month' => 8,
+            'year' => 2026,
+            'format' => 'html',
+            'content_html' => $projectHtml,
+        ])->assertRedirect();
+
+        // Saved HTMLs must never embed master signature_path, must contain creator QRs.
+        $pengRecord = HarDocumentRecord::query()->where('unit_id', $this->induk->id)->where('type', 'pengusahaan')->where('month', 8)->where('year', 2026)->firstOrFail();
+        $this->assertStringNotContainsString($sigPath, (string) $pengRecord->content_html);
+        $this->assertStringContainsString('/verifikasi-ttd/qr/fmprl'.$prelube->id.'/', (string) $pengRecord->content_html);
+
+        $projRecord = HarDocumentRecord::query()->where('unit_id', $this->induk->id)->where('type', 'bulanan')->where('month', 8)->where('year', 2026)->firstOrFail();
+        $this->assertStringNotContainsString($sigPath, (string) $projRecord->content_html);
+        $this->assertStringContainsString('/verifikasi-ttd/qr/dm'.$meeting->id.'/', (string) $projRecord->content_html);
+        $this->assertStringContainsString('/verifikasi-ttd/qr/ikh'.$ik->id.'/', (string) $projRecord->content_html);
+        $this->assertStringContainsString('alt="TTD Peserta Hadir Uji"', (string) $projRecord->content_html);
+
+        // Advance both workflows to FINAL.
+        $workflows = app(ReportWorkflowService::class);
+        $pengWf = $workflows->submit($koordinator, ReportModule::HarPengusahaan, $this->induk, 8, 2026);
+        $pengWf = $workflows->approve($tl, $pengWf);
+        $workflows->ratify($manager, $pengWf);
+
+        $projWf = $workflows->submit($koordinator, ReportModule::Har, $this->induk, 8, 2026);
+        $projWf = $workflows->verify($pl, $projWf);
+        $projWf = $workflows->approve($tl, $projWf);
+        $workflows->ratify($manager, $projWf);
+
+        // Verify edit pages show refreshed QR marks inside wf-sig-slot.
+        $this->actingAs($koordinator)
+            ->get(route('har.laporan.pengusahaan.edit', ['service_unit_id' => $this->ul->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', function (string $content) use ($prelube, $sigPath): bool {
+                        $this->assertStringNotContainsString($sigPath, $content);
+                        $this->assertStringContainsString('/verifikasi-ttd/qr/fmprl'.$prelube->id.'/', $content);
+                        foreach (['tl', 'manager'] as $role) {
+                            preg_match_all('/<div[^>]*class="[^"]*\bwf-sig-slot\b[^"]*wf-sig-role-'.$role.'\b[^"]*"[^>]*>(.*?)<\/div>/s', $content, $m);
+                            $this->assertNotEmpty($m[1]);
+                            $this->assertStringContainsString('/verifikasi-ttd/qr/', $m[1][0]);
+                        }
+
+                        return true;
+                    }),
+                ),
+            );
+
+        $this->actingAs($koordinator)
+            ->get(route('har.laporan.document.edit', ['unit_id' => $this->induk->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', function (string $content) use ($meeting, $ik, $sigPath): bool {
+                        $this->assertStringNotContainsString($sigPath, $content);
+                        $this->assertStringContainsString('/verifikasi-ttd/qr/dm'.$meeting->id.'/', $content);
+                        $this->assertStringContainsString('/verifikasi-ttd/qr/ikh'.$ik->id.'/', $content);
+                        $this->assertStringContainsString('alt="TTD Peserta Hadir Uji"', $content);
+                        foreach (['koordinator', 'project-leader', 'tl'] as $role) {
+                            preg_match_all('/<div[^>]*class="[^"]*\bwf-sig-slot\b[^"]*wf-sig-role-'.$role.'\b[^"]*"[^>]*>(.*?)<\/div>/s', $content, $m);
+                            $this->assertNotEmpty($m[1]);
+                            $this->assertStringContainsString('/verifikasi-ttd/qr/', $m[1][0]);
+                        }
+
+                        return true;
+                    }),
+                ),
+            );
+
+        // Verify both PDF endpoints render cleanly.
+        $this->actingAs($tl)
+            ->get(route('har.laporan.pengusahaan.pdf', ['service_unit_id' => $this->ul->id, 'month' => 8, 'year' => 2026, 'download' => 1]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->actingAs($koordinator)
+            ->get(route('har.laporan.document.pdf', ['unit_id' => $this->induk->id, 'month' => 8, 'year' => 2026, 'download' => 1]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 }

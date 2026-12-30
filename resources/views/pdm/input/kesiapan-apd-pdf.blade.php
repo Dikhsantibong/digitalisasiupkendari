@@ -26,43 +26,28 @@
     <div class="muted" style="margin-bottom: 4px;">Periode: {{ $periodLabel }}</div>
 
     <table class="grid grid-fixed th-cyan">
-        <colgroup>
-            <col style="width: 2.5%;">
-            <col style="width: 22.5%;">
-            <col style="width: 4.5%;">
-            <col style="width: 4.8%;">
-            <col style="width: 5.5%;">
-            <col style="width: 6.2%;">
-            <col style="width: 5.5%;">
-            <col style="width: 7.5%;">
-            <col style="width: 7.5%;">
-            <col style="width: 4.8%;">
-            <col style="width: 4.8%;">
-            <col style="width: 5.9%;">
-            <col style="width: 18%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2">No</th>
-                <th rowspan="2">Inspeksi</th>
+                <th rowspan="2" style="width: 2.5%;">No</th>
+                <th rowspan="2" style="width: 22.5%;">Inspeksi</th>
                 <th colspan="3">Alat Pelindung Diri</th>
                 <th colspan="2">Peralatan Kerja/ Area Kerja</th>
                 <th colspan="2">SOP/ IK</th>
                 <th colspan="2">P3K</th>
                 <th>Cara Kerja</th>
-                <th rowspan="2">Keterangan</th>
+                <th rowspan="2" style="width: 18%;">Keterangan</th>
             </tr>
             <tr>
-                <th>JUMLAH</th>
-                <th>SATUAN</th>
-                <th>Layak/ Tdk layak</th>
-                <th>Jml memenuhi/ Tdk memenuhi</th>
-                <th>Layak/ Tdk Layak</th>
-                <th>Memenuhi/ Tidak memenuhi semua bidang pekerjaan PNP</th>
-                <th>Memenuhi/ Tidak memenuhi semua bidang pekerjaan Vendor</th>
-                <th>Ada/ Tdk ada</th>
-                <th>Ada/ Tdk ada</th>
-                <th>Ergonomi/ Tdk Ergonomi</th>
+                <th style="width: 4.5%;">JUMLAH</th>
+                <th style="width: 4.8%;">SATUAN</th>
+                <th style="width: 5.5%;">Layak/ Tdk layak</th>
+                <th style="width: 6.2%;">Jml memenuhi/ Tdk memenuhi</th>
+                <th style="width: 5.5%;">Layak/ Tdk Layak</th>
+                <th style="width: 7.5%;">Memenuhi/ Tidak memenuhi semua bidang pekerjaan PNP</th>
+                <th style="width: 7.5%;">Memenuhi/ Tidak memenuhi semua bidang pekerjaan Vendor</th>
+                <th style="width: 4.8%;">Ada/ Tdk ada</th>
+                <th style="width: 4.8%;">Ada/ Tdk ada</th>
+                <th style="width: 5.9%;">Ergonomi/ Tdk Ergonomi</th>
             </tr>
         </thead>
         <tbody>

@@ -332,11 +332,7 @@
             <td style="width: 34%;">
                 <div style="font-weight: bold; min-height: 14px;">Mengetahui,</div>
                 <div style="font-size: 7px; color: #333; min-height: 14px;">{{ $data['manager_ul_title'] }}</div>
-                <div class="sig-space">
-                    @if(!empty($data['manager_ul_signature']))
-                        <img src="{{ $data['manager_ul_signature'] }}" alt="TTD Manager" />
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'manager', 'mark' => $data['signature_marks']['manager'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">
                     {{ $data['manager_ul_name'] }}
                 </div>
@@ -346,11 +342,7 @@
             <td style="width: 33%;">
                 <div style="font-weight: bold; min-height: 14px;">Diperiksa,</div>
                 <div style="font-size: 7px; color: #333; min-height: 14px;">{{ $data['tl_har_title'] }}</div>
-                <div class="sig-space">
-                    @if(!empty($data['tl_har_signature']))
-                        <img src="{{ $data['tl_har_signature'] }}" alt="TTD TL" />
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'tl', 'mark' => $data['signature_marks']['tl'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">
                     {{ $data['tl_har_name'] }}
                 </div>
@@ -360,11 +352,7 @@
             <td style="width: 33%;">
                 <div style="font-weight: bold; min-height: 14px;">Dibuat,</div>
                 <div style="font-size: 7px; color: #333; min-height: 14px;">{{ $data['staff_har_title'] }}</div>
-                <div class="sig-space">
-                    @if(!empty($data['staff_har_signature']))
-                        <img src="{{ $data['staff_har_signature'] }}" alt="TTD Staff" />
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'creator', 'mark' => $data['signature_marks']['creator'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">
                     {{ $data['staff_har_name'] }}
                 </div>

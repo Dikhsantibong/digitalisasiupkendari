@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pdm;
 
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
+use App\Enums\ReportModule;
 use App\Http\Controllers\BaseInstruksiKerjaController;
 use App\Models\PdmInstruksiKerja;
 use App\Models\User;
@@ -66,5 +67,15 @@ class InstruksiKerjaController extends BaseInstruksiKerjaController
     protected function approvedBy(): array
     {
         return ['Team Leader Pemeliharaan', EmployeePosition::TeamLeaderPemeliharaan];
+    }
+
+    protected function signatureRefPrefix(): ?string
+    {
+        return 'p';
+    }
+
+    protected function workflowModule(): ?ReportModule
+    {
+        return ReportModule::Pdm;
     }
 }

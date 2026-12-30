@@ -421,9 +421,11 @@ class JadwalMeetingController extends Controller
 
         $catatan = $rows->first()?->catatan ?: self::DEFAULT_CATATAN;
 
-        $signatureMengetahui = $this->resolveSignatureBase64($meta?->mengetahui_employee_id);
-        $signatureDisetujui = $this->resolveSignatureBase64($meta?->disetujui_employee_id);
-        $signatureDibuat = $this->resolveSignatureBase64($meta?->dibuat_employee_id);
+        // Signatures follow the PdM report approval workflow (never master-profile Employee::signature_path).
+        $signatureMengetahui = null;
+        $signatureDisetujui = null;
+        $signatureDibuat = null;
+        $workflowMarks = app(\App\Services\Reports\FormulirSignatureService::class)->workflowMarks(\App\Enums\ReportModule::Pdm, $unit, (int) $month, (int) $year);
 
         ['logoLeft' => $logoLeft, 'logoRight' => $logoRight] = JadwalPdf::logos();
 
@@ -443,6 +445,7 @@ class JadwalMeetingController extends Controller
             'signatureMengetahui' => $signatureMengetahui,
             'signatureDisetujui' => $signatureDisetujui,
             'signatureDibuat' => $signatureDibuat,
+            'workflowMarks' => $workflowMarks,
         ]];
     }
 

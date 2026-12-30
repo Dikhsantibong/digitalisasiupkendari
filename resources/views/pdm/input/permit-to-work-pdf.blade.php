@@ -26,23 +26,16 @@
 
     <div class="bar bar-orange">LAPORAN PTW PEMBANGKIT — {{ strtoupper($periodLabel) }}</div>
     <table class="grid grid-fixed th-orange">
-        <colgroup>
-            <col style="width: 5%;">
-            <col style="width: 55%;">
-            <col style="width: 16%;">
-            <col style="width: 12%;">
-            <col style="width: 12%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2">NO</th>
-                <th rowspan="2">URAIAN</th>
-                <th rowspan="2">TANGGAL</th>
+                <th rowspan="2" style="width: 5%;">NO</th>
+                <th rowspan="2" style="width: 55%;">URAIAN</th>
+                <th rowspan="2" style="width: 16%;">TANGGAL</th>
                 <th colspan="2">STATUS</th>
             </tr>
             <tr>
-                <th>OPEN</th>
-                <th>CLOSE</th>
+                <th style="width: 12%;">OPEN</th>
+                <th style="width: 12%;">CLOSE</th>
             </tr>
         </thead>
         <tbody>

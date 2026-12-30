@@ -3,21 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Enums\EmployeePosition;
+use App\Enums\ReportModule;
 use App\Enums\ReportStatus;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
 use App\Models\FuelFacilityBbmReceipt;
+use App\Models\HarDailyMeeting;
 use App\Models\HarInspeksiP0P5;
+use App\Models\HarInstruksiKerja;
 use App\Models\OperatorLogsheetReview;
 use App\Models\OperatorMutasi;
+use App\Models\PdmInstruksiKerja;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
 use App\Models\Unit;
 use App\Services\Operator\PresenceRecorder;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 
 /**
@@ -26,6 +32,35 @@ use Illuminate\Support\Carbon;
  */
 class SignatureVerificationController extends Controller
 {
+    public function qr(string $ref, string $token, SignatureQrService $qr): Response
+    {
+        $valid = match (true) {
+            preg_match('/^fm([a-z]{3})([0-9]+)$/', $ref, $m) === 1 => FormulirSignatureService::byCode($m[1]) !== null
+                && $qr->verifyToken($ref, (int) $m[2], $token),
+            preg_match('/^dm([0-9]+)$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            preg_match('/^ik([hp])([0-9]+)$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[2], $token),
+            preg_match('/^jc[kpt]([0-9]+)$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            str_starts_with($ref, 'w') => $qr->verifyToken($ref, (int) substr($ref, 1), $token),
+            preg_match('/^[0-9]+$/', $ref) === 1 => ($step = ReportWorkflowStep::query()->find((int) $ref)) !== null
+                && $qr->verifyToken($ref, $step->report_workflow_id, $token),
+            preg_match('/^m[st]([0-9]+)$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            preg_match('/^ff([0-9]+)$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            preg_match('/^ls[kt]([0-9]+)$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            preg_match('/^lsm([0-9]+)d[0-9]{8}$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            preg_match('/^ba[mt][a-z]+u([0-9]+)p[0-9]{6}$/', $ref, $m) === 1 => $qr->verifyToken($ref, (int) $m[1], $token),
+            default => false,
+        };
+
+        abort_unless($valid, 404);
+
+        $bytes = $qr->pngBytes(route('signature.verify', ['ref' => $ref, 'token' => $token]));
+
+        return response($bytes, 200, [
+            'Content-Type' => 'image/png',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    }
+
     public function show(string $ref, string $token, SignatureQrService $qr): View
     {
         if (str_starts_with($ref, 'ms')) {
@@ -44,6 +79,21 @@ class SignatureVerificationController extends Controller
         // Job Card Pemeliharaan P0 - P5 (user 2026-12-02): jc{k|p|t}{inspection id}.
         if (str_starts_with($ref, 'jc')) {
             return $this->verifyJobCard(substr($ref, 2, 1), (int) substr($ref, 3), $ref, $token, $qr);
+        }
+
+        // Technical Formulir PdM / Pemeliharaan creator auto-signature: fm{code}{record id}.
+        if (preg_match('/^fm([a-z]{3})([0-9]+)$/', $ref, $m) === 1) {
+            return $this->verifyTechnicalFormulir($m[1], (int) $m[2], $ref, $token, $qr);
+        }
+
+        // Daily Meeting Pemeliharaan creator/Officer HAR signature: dm{meeting id}.
+        if (preg_match('/^dm([0-9]+)$/', $ref, $m) === 1) {
+            return $this->verifyDailyMeeting((int) $m[1], $ref, $token, $qr);
+        }
+
+        // Instruksi Kerja (IK) Pemeliharaan / PdM creator signature: ik{h|p}{doc id}.
+        if (preg_match('/^ik([hp])([0-9]+)$/', $ref, $m) === 1) {
+            return $this->verifyInstruksiKerja($m[1], (int) $m[2], $ref, $token, $qr);
         }
 
         // Daily Logsheet Operator review: lsk{review id} (Koordinator), lst{review id} (TL Operasi), lsm{unit id}d{Ymd} (Manager UL).
@@ -217,6 +267,207 @@ class SignatureVerificationController extends Controller
             'signedAt' => $signedAtText !== null ? $signedAtText.' WITA' : null,
             'note' => null,
             'chain' => $chain,
+        ]);
+    }
+
+    private function verifyTechnicalFormulir(string $code, int $recordId, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $spec = FormulirSignatureService::byCode($code);
+        if ($spec === null || ! $qr->verifyToken($ref, $recordId, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $record = $spec['model']::query()->with(['unit.serviceUnit', 'machine', 'creator.employee', 'staffHar'])->find($recordId);
+        if ($record === null || $record->unit === null) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $unit = $record->unit;
+        $testDate = Carbon::parse($record->getAttribute('test_date'));
+        $creatorUser = $record->getRelation('creator');
+        $creatorEmployee = $creatorUser?->employee;
+        $staffHar = $record->getRelation('staffHar');
+        $creatorName = $creatorEmployee?->name ?? $staffHar?->name ?? $creatorUser?->name ?? '—';
+        $creatorPosition = $creatorEmployee?->position ?? $staffHar?->position ?? $creatorUser?->position ?? 'Pembuat Formulir';
+        $signedAt = ($record->getAttribute('updated_at') ?? $record->getAttribute('created_at'))
+            ?->copy()->timezone(PresenceRecorder::TIMEZONE);
+
+        $workflows = app(FormulirSignatureService::class)->workflowsForUnitPeriod($spec, $unit, (int) $testDate->month, (int) $testDate->year);
+        $tlStep = null;
+        $managerStep = null;
+        foreach ($workflows as $workflow) {
+            if ($workflow->status === ReportStatus::Ditolak) {
+                continue;
+            }
+            $steps = $workflow->steps->where('stage', ReportWorkflowStep::STAGE_PENGESAHAN);
+            $tlStep ??= $steps->firstWhere('sequence', 2);
+            $managerStep ??= $steps->firstWhere('sequence', 3);
+        }
+
+        $signatories = app(ReportSignatories::class);
+        $tlName = $tlStep?->employee?->name ?? $tlStep?->signer?->name ?? $signatories->holder($unit, EmployeePosition::TeamLeaderPemeliharaan)?->name ?? '—';
+        $managerName = $managerStep?->employee?->name ?? $managerStep?->signer?->name ?? $signatories->holder($unit, EmployeePosition::ManagerUl)?->name ?? '—';
+
+        $workflowStatus = match (true) {
+            $managerStep?->signed_at !== null => 'Disahkan Manager UL (FINAL)',
+            $tlStep?->signed_at !== null => 'Diperiksa TL — Menunggu Manager UL',
+            default => 'Tersimpan — Menunggu Approval Laporan',
+        };
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => true,
+            'statusBadge' => 'SAH & TERVERIFIKASI',
+            'reason' => 'Formulir ditandatangani otomatis oleh pembuat saat disimpan di sistem KIT-SIPP.',
+            'documentTitle' => $spec['title'].($record->machine ? ' — '.$record->machine->name : ''),
+            'unitName' => $unit->name,
+            'period' => Indonesian::longDate($testDate),
+            'workflowStatus' => $workflowStatus,
+            'signerName' => $creatorName,
+            'signerPosition' => EmployeePosition::signerText($creatorPosition),
+            'signerRole' => 'Dibuat Oleh',
+            'signedAt' => $signedAt?->format('d M Y, H:i \W\I\T\A'),
+            'note' => null,
+            'chain' => [
+                [
+                    'caption' => 'Dibuat',
+                    'position' => EmployeePosition::signerText($creatorPosition),
+                    'name' => $creatorName,
+                    'signed' => true,
+                    'signed_at' => $signedAt?->format('d M Y, H:i'),
+                ],
+                [
+                    'caption' => 'Diperiksa',
+                    'position' => EmployeePosition::signerText($tlStep?->position ?? $signatories->positionLabel($unit, EmployeePosition::TeamLeaderPemeliharaan)),
+                    'name' => $tlName,
+                    'signed' => $tlStep?->signed_at !== null,
+                    'signed_at' => $tlStep?->signed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),
+                ],
+                [
+                    'caption' => 'Mengetahui',
+                    'position' => EmployeePosition::signerText($managerStep?->position ?? $signatories->positionLabel($unit, EmployeePosition::ManagerUl)),
+                    'name' => $managerName,
+                    'signed' => $managerStep?->signed_at !== null,
+                    'signed_at' => $managerStep?->signed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),
+                ],
+            ],
+        ]);
+    }
+
+    private function verifyDailyMeeting(int $meetingId, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $meeting = HarDailyMeeting::query()->with(['unit.serviceUnit'])->find($meetingId);
+        if ($meeting === null || $meeting->unit === null || ! $qr->verifyToken($ref, $meeting->id, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $unit = $meeting->unit;
+        $tanggal = Carbon::parse($meeting->tanggal->toDateString());
+        $signatories = app(ReportSignatories::class);
+        $koordinator = $signatories->holder($unit, EmployeePosition::KoordinatorPemeliharaan);
+        $projectLeader = $signatories->holder($unit, EmployeePosition::ProjectLeader);
+        $workflow = ReportWorkflow::query()
+            ->where('module', ReportModule::Har)
+            ->where('unit_id', $unit->id)
+            ->where('month', (int) $tanggal->month)
+            ->where('year', (int) $tanggal->year)
+            ->with(['steps.employee', 'steps.signer'])
+            ->first();
+        $plStep = $workflow !== null && $workflow->status !== ReportStatus::Ditolak
+            ? $workflow->steps->first(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 1)
+            : null;
+        $signedAt = ($meeting->updated_at ?? $meeting->created_at)?->copy()->timezone(PresenceRecorder::TIMEZONE);
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => true,
+            'statusBadge' => 'SAH & TERVERIFIKASI',
+            'reason' => 'Formulir Daily Meeting Pemeliharaan tercatat sah di sistem KIT-SIPP.',
+            'documentTitle' => 'Daily Meeting Pemeliharaan — '.$meeting->acara,
+            'unitName' => $unit->name,
+            'period' => Indonesian::longDate($tanggal),
+            'workflowStatus' => $plStep?->signed_at !== null ? 'Disetujui Project Leader' : 'Tercatat — Menunggu Approval Laporan',
+            'signerName' => $koordinator?->name ?? '—',
+            'signerPosition' => 'Officer HAR',
+            'signerRole' => 'Dibuat Oleh',
+            'signedAt' => $signedAt?->format('d M Y, H:i \W\I\T\A'),
+            'note' => null,
+            'chain' => [
+                [
+                    'caption' => 'Dibuat',
+                    'position' => 'Officer HAR',
+                    'name' => $koordinator?->name ?? '—',
+                    'signed' => true,
+                    'signed_at' => $signedAt?->format('d M Y, H:i'),
+                ],
+                [
+                    'caption' => 'Disetujui',
+                    'position' => 'Project Leader',
+                    'name' => $plStep?->employee?->name ?? $projectLeader?->name ?? '—',
+                    'signed' => $plStep?->signed_at !== null,
+                    'signed_at' => $plStep?->signed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),
+                ],
+            ],
+        ]);
+    }
+
+    private function verifyInstruksiKerja(string $divisionCode, int $docId, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $modelClass = $divisionCode === 'p' ? PdmInstruksiKerja::class : HarInstruksiKerja::class;
+        $module = $divisionCode === 'p' ? ReportModule::Pdm : ReportModule::Har;
+        $doc = $modelClass::query()->with(['unit.serviceUnit'])->find($docId);
+        if ($doc === null || $doc->unit === null || ! $qr->verifyToken($ref, $doc->id, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $unit = $doc->unit;
+        $tanggal = $doc->tanggal ? Carbon::parse($doc->tanggal) : Carbon::parse($doc->updated_at ?? $doc->created_at ?? now());
+        $workflow = ReportWorkflow::query()
+            ->where('module', $module)
+            ->where('unit_id', $unit->id)
+            ->where('month', (int) $tanggal->month)
+            ->where('year', (int) $tanggal->year)
+            ->with(['steps.employee', 'steps.signer'])
+            ->first();
+        $tlStep = $workflow !== null && $workflow->status !== ReportStatus::Ditolak
+            ? $workflow->steps->first(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 2)
+            : null;
+        $signedAt = ($doc->updated_at ?? $doc->created_at)?->copy()->timezone(PresenceRecorder::TIMEZONE);
+        $creatorName = trim((string) ($doc->dibuat_nama ?? '')) ?: '—';
+        $creatorPosition = trim((string) ($doc->dibuat_jabatan ?? '')) ?: 'Pembuat IK';
+        $approverName = $tlStep?->employee?->name ?? (trim((string) ($doc->disetujui_nama ?? '')) ?: '—');
+        $approverPosition = trim((string) ($doc->disetujui_jabatan ?? '')) ?: 'Team Leader Pemeliharaan';
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => true,
+            'statusBadge' => 'SAH & TERVERIFIKASI',
+            'reason' => 'Instruksi Kerja (IK) tercatat sah dan ditandatangani pembuat di sistem KIT-SIPP.',
+            'documentTitle' => 'Instruksi Kerja (IK) — '.str_replace("\n", ' ', (string) $doc->judul),
+            'unitName' => $unit->name,
+            'period' => Indonesian::longDate($tanggal),
+            'workflowStatus' => $tlStep?->signed_at !== null ? 'Disetujui Team Leader' : 'Tercatat — Menunggu Approval Laporan',
+            'signerName' => $creatorName,
+            'signerPosition' => EmployeePosition::signerText($creatorPosition),
+            'signerRole' => 'Dibuat',
+            'signedAt' => $signedAt?->format('d M Y, H:i \W\I\T\A'),
+            'note' => null,
+            'chain' => [
+                [
+                    'caption' => 'Dibuat',
+                    'position' => EmployeePosition::signerText($creatorPosition),
+                    'name' => $creatorName,
+                    'signed' => true,
+                    'signed_at' => $signedAt?->format('d M Y, H:i'),
+                ],
+                [
+                    'caption' => 'Disetujui',
+                    'position' => EmployeePosition::signerText($approverPosition),
+                    'name' => $approverName,
+                    'signed' => $tlStep?->signed_at !== null,
+                    'signed_at' => $tlStep?->signed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),
+                ],
+            ],
         ]);
     }
 

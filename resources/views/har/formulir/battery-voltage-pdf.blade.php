@@ -370,31 +370,19 @@
             <td>
                 <div>Mengetahui,</div>
                 <div style="font-weight: bold; margin-top: 1px;">{{ $data['manager_ul_title'] }}</div>
-                <div style="height: 38px; margin-top: 3px;">
-                    @if(!empty($data['manager_ul_signature']))
-                        <img src="{{ $data['manager_ul_signature'] }}" alt="Tanda Tangan" style="max-height: 36px; max-width: 110px;">
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'manager', 'mark' => $data['signature_marks']['manager'] ?? [], 'height' => 44, 'qrSize' => 40])
                 <div class="sign-name" style="margin-top: 3px;">{{ $data['manager_ul_name'] }}</div>
             </td>
             <td>
                 <div>Diperiksa,</div>
                 <div style="font-weight: bold; margin-top: 1px;">{{ $data['tl_har_title'] }}</div>
-                <div style="height: 38px; margin-top: 3px;">
-                    @if(!empty($data['tl_har_signature']))
-                        <img src="{{ $data['tl_har_signature'] }}" alt="Tanda Tangan" style="max-height: 36px; max-width: 110px;">
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'tl', 'mark' => $data['signature_marks']['tl'] ?? [], 'height' => 44, 'qrSize' => 40])
                 <div class="sign-name" style="margin-top: 3px;">{{ $data['tl_har_name'] }}</div>
             </td>
             <td>
                 <div>Dibuat,</div>
                 <div style="font-weight: bold; margin-top: 1px;">{{ $data['staff_har_title'] }}</div>
-                <div style="height: 38px; margin-top: 3px;">
-                    @if(!empty($data['staff_har_signature']))
-                        <img src="{{ $data['staff_har_signature'] }}" alt="Tanda Tangan" style="max-height: 36px; max-width: 110px;">
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'creator', 'mark' => $data['signature_marks']['creator'] ?? [], 'height' => 44, 'qrSize' => 40])
                 <div class="sign-name" style="margin-top: 3px;">{{ $data['staff_har_name'] }}</div>
             </td>
         </tr>

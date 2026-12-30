@@ -34,8 +34,8 @@ class LaporanPengusahaanController extends Controller
     use RendersReportPdf;
     use ResolvesUlReport;
 
-    /** v8 = Lembar Pengesahan removed; v9 = one report per UL; v10 = embeds Formulir PdM, Formulir HAR, Jadwal & Input PdM; v11 = remove Laporan Project parts (Formulir Project HAR, Jadwal & Input PdM) so Laporan Pemeliharaan non-project stays separate from Laporan Project. */
-    private const BODY_VERSION = 11;
+    /** v8 = Lembar Pengesahan removed; v9 = one report per UL; v10 = embeds Formulir PdM, Formulir HAR, Jadwal & Input PdM; v11 = remove Laporan Project parts (Formulir Project HAR, Jadwal & Input PdM) so Laporan Pemeliharaan non-project stays separate from Laporan Project; v12 = verifiable QR signature slots synced to workflow / auto-signed creator (no master-profile signature_path). */
+    private const BODY_VERSION = 12;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN';
 
@@ -66,7 +66,13 @@ class LaporanPengusahaanController extends Controller
 
                 return [
                     'document_number' => $data['document']['number'] ?? 'FMKD-314-10.3.3',
-                    'content' => self::withCurrentCover($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data)),
+                    'content' => $this->withCurrentSignatures(
+                        self::withCurrentCover($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data)),
+                        ReportModule::HarPengusahaan,
+                        $unit,
+                        $month,
+                        $year,
+                    ),
                     'content_styles' => $this->builder->contentStyles($data),
                     'letterhead' => $this->builder->letterhead($data),
                     'grid' => $record?->content_grid ?? $this->gridBuilder->build($data),
@@ -95,7 +101,13 @@ class LaporanPengusahaanController extends Controller
             $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
             $body = $isGrid
                 ? $this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid)
-                : ($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data));
+                : $this->withCurrentSignatures(
+                    $record?->content_html ?? $this->builder->pengusahaanBodyHtml($data),
+                    ReportModule::HarPengusahaan,
+                    $unit,
+                    $month,
+                    $year,
+                );
 
             return [$this->builder->contentStyles($data), $body, $isGrid];
         });

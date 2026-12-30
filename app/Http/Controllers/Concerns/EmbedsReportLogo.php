@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Services\Reports\SignatureQrService;
 use App\Support\PdfPhoto;
 use App\Support\PrintLogo;
 use App\Support\SafeRegex;
@@ -109,6 +110,20 @@ trait EmbedsReportLogo
             $html = SafeRegex::replace(
                 '#src=(["\'])(?!data:)[^"\']*images/laporan/sampul\.svg\1#i',
                 'src="'.$coverUri.'"',
+                $html,
+            );
+        }
+
+        // Inline dynamic signature QR PNG routes directly so DomPDF never performs HTTP fetches.
+        if (str_contains($html, '/verifikasi-ttd/qr/')) {
+            $qrService = app(SignatureQrService::class);
+            $html = SafeRegex::replaceCallback(
+                '#src=(["\'])(?:https?://[^/"\']+)?/verifikasi-ttd/qr/([A-Za-z0-9]+)/([a-f0-9]+)\.png\1#i',
+                static function (array $matches) use ($qrService): string {
+                    $verifyUrl = route('signature.verify', ['ref' => $matches[2], 'token' => $matches[3]]);
+
+                    return 'src="'.$qrService->pngDataUri($verifyUrl).'"';
+                },
                 $html,
             );
         }

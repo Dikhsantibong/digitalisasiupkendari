@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Har;
 use App\Enums\ActivityEvent;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
+use App\Enums\ReportModule;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\SignatureVerificationController;
 use App\Models\Employee;
@@ -16,6 +17,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Har\HarDocumentBuilder;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\SignatureQrService;
 use App\Support\HarP0P5Items;
@@ -250,7 +252,7 @@ class InspeksiP0P5Controller extends Controller
      *
      * @return array{0: string, 1: array<string, mixed>}
      */
-    public function pdfView(Unit $unit, Machine $machine, int $month, int $year): array
+    public function pdfView(Unit $unit, Machine $machine, int $month, int $year, bool $inlineQr = true): array
     {
         $plan = HarJadwalP0P5::query()->where('unit_id', $unit->id)->where('machine_id', $machine->id)
             ->where('year', $year)->where('month', $month)->first();
@@ -279,7 +281,7 @@ class InspeksiP0P5Controller extends Controller
             'days' => $days,
             'inspections' => $inspections,
             'pelaksana' => $this->pelaksana($unit),
-            'signers' => $this->signers($unit, $inspections),
+            'signers' => $this->signers($unit, $inspections, $month, $year, $inlineQr),
             ...JadwalPdf::logos(),
         ]];
     }
@@ -341,24 +343,41 @@ class InspeksiP0P5Controller extends Controller
      * @param  Collection<int, HarInspeksiP0P5>  $inspections
      * @return list<array{caption: string, name: string, position: string, mode: string, qr: string|null, verify_url: string|null}>
      */
-    private function signers(Unit $unit, Collection $inspections): array
+    private function signers(Unit $unit, Collection $inspections, int $month, int $year, bool $inlineQr = true): array
     {
         $signatories = app(ReportSignatories::class);
         $qr = app(SignatureQrService::class);
+        $wfMarks = app(FormulirSignatureService::class)->workflowMarks(ReportModule::Har, $unit, $month, $year, $inlineQr);
         $first = $inspections->first();
+        $roleToWf = ['p' => 'project-leader', 't' => 'tl'];
 
         $signers = [];
         foreach (self::SIGNER_ROLES as $role => [$caption, $position]) {
             $holder = $signatories->holder($unit, $position);
-            $url = $first !== null && $holder !== null ? self::verifyUrl($first, $role) : null;
-            $signers[] = [
-                'caption' => $caption,
-                'name' => $holder?->name ?? '',
-                'position' => EmployeePosition::signerText($holder?->position ?? $position->value).' '.$unit->name,
-                'mode' => 'qr',
-                'qr' => $url !== null ? $qr->pngDataUri($url) : null,
-                'verify_url' => $url,
-            ];
+            if ($role === 'k') {
+                $url = $first !== null && $holder !== null ? self::verifyUrl($first, $role) : null;
+                $signers[] = [
+                    'caption' => $caption,
+                    'name' => $holder?->name ?? '',
+                    'position' => EmployeePosition::signerText($holder?->position ?? $position->value).' '.$unit->name,
+                    'mode' => 'qr',
+                    'wf_role' => null,
+                    'qr' => $url !== null ? ($inlineQr ? $qr->pngDataUri($url) : $qr->qrImageUrlForRef("jc{$role}{$first->id}", (int) $first->id)) : null,
+                    'verify_url' => $url,
+                ];
+            } else {
+                $wfRole = $roleToWf[$role];
+                $mark = $wfMarks[$wfRole] ?? FormulirSignatureService::unsigned();
+                $signers[] = [
+                    'caption' => $caption,
+                    'name' => $holder?->name ?? '',
+                    'position' => EmployeePosition::signerText($holder?->position ?? $position->value).' '.$unit->name,
+                    'mode' => $mark['mode'] ?? 'qr',
+                    'wf_role' => $wfRole,
+                    'qr' => $mark['qr'] ?? null,
+                    'verify_url' => $mark['verify_url'] ?? null,
+                ];
+            }
         }
 
         return $signers;

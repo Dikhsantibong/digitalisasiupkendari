@@ -15,7 +15,6 @@ use App\Http\Controllers\Pdm\PermitToWorkController;
 use App\Http\Controllers\Pdm\Program5s5rController;
 use App\Http\Controllers\Pdm\RealisasiPrediktifController;
 use App\Http\Controllers\Pdm\SampleMonitoringController;
-use App\Models\Employee;
 use App\Models\HarCombustionPressure;
 use App\Models\HarLubeQuality;
 use App\Models\HarVibration;
@@ -36,6 +35,7 @@ use App\Services\Har\HarCombustionPressurePdfBuilder;
 use App\Services\Har\HarLubeQualityPdfBuilder;
 use App\Services\Har\HarVibrationPdfBuilder;
 use App\Services\K3\K3DocumentBuilder;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\Indonesian;
@@ -125,27 +125,29 @@ class PdmDocumentBuilder
      */
     private function renderSources(array $sources): array
     {
-        $parts = [];
-        $styles = [];
+        return FormulirSignatureService::withUrlQr(function () use ($sources): array {
+            $parts = [];
+            $styles = [];
 
-        foreach ($sources as $source) {
-            [$view, $data] = ($source['view'])();
-            $scope = 'pdm-v-'.Str::slug(str_replace('.', '-', $view));
-            $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
-            $styles[$scope] = $fragment['css'];
+            foreach ($sources as $source) {
+                [$view, $data] = ($source['view'])();
+                $scope = 'pdm-v-'.Str::slug(str_replace('.', '-', $view));
+                $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
+                $styles[$scope] = $fragment['css'];
 
-            $parts[] = [
-                'group' => $source['group'],
-                'key' => $source['key'],
-                'title' => $source['title'],
-                'orientation' => $source['orientation'],
-                'saved' => $source['saved'],
-                'scope' => $scope,
-                'body' => $fragment['body'],
-            ];
-        }
+                $parts[] = [
+                    'group' => $source['group'],
+                    'key' => $source['key'],
+                    'title' => $source['title'],
+                    'orientation' => $source['orientation'],
+                    'saved' => $source['saved'],
+                    'scope' => $scope,
+                    'body' => $fragment['body'],
+                ];
+            }
 
-        return ['parts' => $parts, 'styles' => implode("\n", $styles)];
+            return ['parts' => $parts, 'styles' => implode("\n", $styles)];
+        });
     }
 
     /**
@@ -182,23 +184,7 @@ class PdmDocumentBuilder
         $from = Carbon::create($year, $month, 1)->toDateString();
         $to = Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
 
-        $signatureCache = [];
-        $signatureUrl = static function (mixed $employeeId) use (&$signatureCache): ?string {
-            $id = is_numeric($employeeId) ? (int) $employeeId : 0;
-            if ($id <= 0) {
-                return null;
-            }
-            if (! array_key_exists($id, $signatureCache)) {
-                $path = (string) (Employee::query()->whereKey($id)->value('signature_path') ?? '');
-                $signatureCache[$id] = (
-                    $path !== ''
-                    && ! str_starts_with($path, 'data:')
-                    && Storage::disk('public')->exists($path)
-                ) ? '/storage/'.ltrim($path, '/') : null;
-            }
-
-            return $signatureCache[$id];
-        };
+        $formulirSignatures = app(FormulirSignatureService::class);
 
         $specs = [
             [
@@ -227,7 +213,7 @@ class PdmDocumentBuilder
         $sources = [];
         foreach ($specs as $spec) {
             $records = $spec['model']::query()
-                ->with('machine')
+                ->with(['machine', 'creator.employee', 'staffHar'])
                 ->where('unit_id', $unit->id)
                 ->whereDate('test_date', '>=', $from)
                 ->whereDate('test_date', '<=', $to)
@@ -253,7 +239,7 @@ class PdmDocumentBuilder
                     'title' => $title,
                     'orientation' => 'portrait',
                     'saved' => true,
-                    'view' => static function () use ($builder, $spec, $unit, $record, $storedPhoto, $signatureUrl): array {
+                    'view' => static function () use ($builder, $spec, $unit, $record, $storedPhoto, $formulirSignatures, $month, $year): array {
                         $input = $record->toArray();
                         $input['format'] = 'form';
                         $input['content_html'] = null;
@@ -282,9 +268,29 @@ class PdmDocumentBuilder
                         ) {
                             $viewData['photo_base64'] = '/storage/'.ltrim($storedPhoto, '/');
                         }
-                        $viewData['manager_ul_signature'] = $signatureUrl($viewData['manager_ul_id'] ?? null);
-                        $viewData['tl_har_signature'] = $signatureUrl($viewData['tl_har_id'] ?? null);
-                        $viewData['staff_har_signature'] = $signatureUrl($viewData['staff_har_id'] ?? null);
+                        $sig = $formulirSignatures->forTechnicalFormulir(
+                            $spec['slug'],
+                            $record,
+                            $unit,
+                            $month,
+                            $year,
+                            module: ReportModule::Pdm,
+                            workflowUnit: $unit,
+                            inlineQr: false,
+                        );
+                        $viewData['manager_ul_signature'] = null;
+                        $viewData['tl_har_signature'] = null;
+                        $viewData['staff_har_signature'] = null;
+                        $viewData['signature_marks'] = $sig['marks'];
+                        if ($sig['tl_name'] !== null) {
+                            $viewData['tl_har_name'] = $sig['tl_name'];
+                        }
+                        if ($sig['manager_name'] !== null) {
+                            $viewData['manager_ul_name'] = $sig['manager_name'];
+                        }
+                        if ($sig['creator_name'] !== null) {
+                            $viewData['staff_har_name'] = $sig['creator_name'];
+                        }
 
                         return [$spec['view'], ['data' => $viewData]];
                     },

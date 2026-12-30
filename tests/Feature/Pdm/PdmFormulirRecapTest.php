@@ -181,7 +181,8 @@ class PdmFormulirRecapTest extends TestCase
             [$view, $data] = app(FormInputController::class)->pdfView(PdmForms::find($formKey), $this->unit, 12, 2026, null);
             $html = view($view, $data)->render();
 
-            $this->assertStringContainsString('<colgroup>', $html);
+            $this->assertStringNotContainsString('<colgroup>', $html);
+            $this->assertMatchesRegularExpression('/<th[^>]*style="[^"]*width:\s*[0-9.]+%/i', $html);
             $this->assertStringContainsString('table-layout: fixed', $html);
             $this->assertStringContainsString($needle, $html);
 

@@ -44,23 +44,11 @@
 
             <div class="section-title">C. REKAP MONITORING</div>
             <table class="grid grid-fixed th-navy">
-                <colgroup>
-                    <col style="width: 3%;">
-                    <col style="width: 14%;">
-                    <col style="width: 8%;">
-                    <col style="width: 8%;">
-                    <col style="width: 8%;">
-                    <col style="width: 8%;">
-                    <col style="width: 8%;">
-                    <col style="width: 8%;">
-                    <col style="width: 11%;">
-                    <col style="width: 24%;">
-                </colgroup>
                 <thead>
                     <tr>
-                        <th>No</th><th>Jenis Sample</th><th>Target Pengiriman</th><th>Jumlah Terkirim</th>
-                        <th>Jumlah Belum Terkirim</th><th>Jumlah Hasil Diterima</th><th>Jumlah Menunggu</th>
-                        <th>Jumlah Perlu Tindak Lanjut</th><th>Status Monitoring</th><th>Keterangan</th>
+                        <th style="width: 3%;">No</th><th style="width: 14%;">Jenis Sample</th><th style="width: 8%;">Target Pengiriman</th><th style="width: 8%;">Jumlah Terkirim</th>
+                        <th style="width: 8%;">Jumlah Belum Terkirim</th><th style="width: 8%;">Jumlah Hasil Diterima</th><th style="width: 8%;">Jumlah Menunggu</th>
+                        <th style="width: 8%;">Jumlah Perlu Tindak Lanjut</th><th style="width: 11%;">Status Monitoring</th><th style="width: 24%;">Keterangan</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -91,21 +79,15 @@
         @endphp
         <div class="section-title">{{ $section['title'] }}</div>
         <table class="grid grid-fixed th-navy">
-            <colgroup>
-                <col style="width: 3%;">
-                @foreach($section['columns'] as $column)
-                    @php
-                        $w = $loop->last ? round(100 - $secAcc, 2) : $secColWidth;
-                        $secAcc += $w;
-                    @endphp
-                    <col style="width: {{ $w }}%;">
-                @endforeach
-            </colgroup>
             <thead>
                 <tr>
-                    <th>No</th>
+                    <th style="width: 3%;">No</th>
                     @foreach($section['columns'] as $column)
-                        <th>{{ $column['label'] }}</th>
+                        @php
+                            $w = $loop->last ? round(100 - $secAcc, 2) : $secColWidth;
+                            $secAcc += $w;
+                        @endphp
+                        <th style="width: {{ $w }}%;">{{ $column['label'] }}</th>
                     @endforeach
                 </tr>
             </thead>

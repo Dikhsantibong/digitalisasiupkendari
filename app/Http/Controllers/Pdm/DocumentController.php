@@ -54,7 +54,7 @@ class DocumentController extends Controller
      * v11 = renders per-row Eviden photos in Checklist 5S5R PdM and uses /media/public URLs for embedded PdM form photos (2026-12-30).
      * v12 = DomPDF-safe PdM tables: zero tbody rowspan in Vibrasi/Pelumas recaps, jadwal & realisasi, percentage colgroup + table-layout: fixed, and balanced pembuatan-ik colspan="15" (2026-12-31).
      */
-    private const BODY_VERSION = 12;
+    private const BODY_VERSION = 13;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PdM & MATURITY LEVEL PEMBANGKIT';
 

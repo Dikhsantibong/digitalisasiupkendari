@@ -50,38 +50,25 @@
         $dayAcc = 0.0;
     @endphp
     <table class="grid grid-fixed">
-        <colgroup>
-            <col style="width: 2.5%;">
-            <col style="width: 12.5%;">
-            <col style="width: 9.5%;">
-            <col style="width: 5.5%;">
-            @foreach($days as $day)
-                @php
-                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
-                    $dayAcc += $dw;
-                @endphp
-                <col style="width: {{ $dw }}%;">
-            @endforeach
-            <col style="width: 4%;">
-            <col style="width: 3.8%;">
-            <col style="width: 4.1%;">
-            <col style="width: 4.1%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2">NO</th>
-                <th rowspan="2">URAIAN</th>
-                <th rowspan="2">MESIN / TIPE / S.N</th>
-                <th rowspan="2">STATUS</th>
+                <th rowspan="2" style="width: 2.5%;">NO</th>
+                <th rowspan="2" style="width: 13.5%;">URAIAN</th>
+                <th rowspan="2" style="width: 9.5%;">MESIN / TIPE / S.N</th>
+                <th rowspan="2" style="width: 5.5%;">STATUS</th>
                 <th colspan="{{ count($days) }}">{{ strtoupper($periodLabel) }}</th>
-                <th rowspan="2">DURASI</th>
-                <th rowspan="2">TARGET</th>
-                <th rowspan="2">REALISASI</th>
-                <th rowspan="2">A. KINERJA</th>
+                <th rowspan="2" style="width: 3.8%; font-size: 6px;">DURASI</th>
+                <th rowspan="2" style="width: 3.6%; font-size: 6px;">TARGET</th>
+                <th rowspan="2" style="width: 3.8%; font-size: 6px;">REALISASI</th>
+                <th rowspan="2" style="width: 3.8%; font-size: 6px;">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach($days as $day)
-                    <th class="day {{ $day['is_red'] ? 'red' : '' }}">{{ $day['day'] }}</th>
+                    @php
+                        $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
+                        $dayAcc += $dw;
+                    @endphp
+                    <th class="day {{ $day['is_red'] ? 'red' : '' }}" style="width: {{ $dw }}%;">{{ $day['day'] }}</th>
                 @endforeach
             </tr>
         </thead>

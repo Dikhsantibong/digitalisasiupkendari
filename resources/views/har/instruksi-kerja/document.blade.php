@@ -110,9 +110,17 @@
                 <td style="border: 1px solid #000; border-bottom: none; text-align: center; padding: 2px;">{{ $doc['disetujui_jabatan'] ?? '' }}</td>
             </tr>
             <tr>
-                <td style="border-left: 1px solid #000; border-right: 1px solid #000; height: 46px;"></td>
+                <td style="border-left: 1px solid #000; border-right: 1px solid #000; height: 46px; vertical-align: middle;">
+                    @if(!empty($doc['signature_marks']))
+                        @include('reports.partials.workflow-signature-slot', ['role' => 'creator', 'mark' => $doc['signature_marks']['creator'] ?? [], 'height' => 46, 'qrSize' => 40])
+                    @endif
+                </td>
                 <td style="border-left: 1px solid #000; border-right: 1px solid #000;"></td>
-                <td style="border-left: 1px solid #000; border-right: 1px solid #000;"></td>
+                <td style="border-left: 1px solid #000; border-right: 1px solid #000; height: 46px; vertical-align: middle;">
+                    @if(!empty($doc['signature_marks']))
+                        @include('reports.partials.workflow-signature-slot', ['role' => 'tl', 'mark' => $doc['signature_marks']['tl'] ?? [], 'height' => 46, 'qrSize' => 40])
+                    @endif
+                </td>
             </tr>
             <tr>
                 <td style="border: 1px solid #000; border-top: none; text-align: center; padding: 2px;">{{ strtoupper($doc['dibuat_nama'] ?? '') }}</td>

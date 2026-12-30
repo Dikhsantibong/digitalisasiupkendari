@@ -81,7 +81,10 @@
                 <td>{{ $signers['kiri']['jabatan'] }}</td>
                 <td>{{ $signers['kanan']['jabatan'] }}</td>
             </tr>
-            <tr><td class="space"></td><td class="space"></td></tr>
+            <tr>
+                <td>@include('reports.partials.workflow-signature-slot', ['role' => 'project-leader', 'mark' => $workflow_marks['project-leader'] ?? [], 'height' => 56, 'qrSize' => 48])</td>
+                <td>@include('reports.partials.workflow-signature-slot', ['role' => 'creator', 'mark' => $meeting['creator_mark'] ?? [], 'height' => 56, 'qrSize' => 48])</td>
+            </tr>
             <tr>
                 <td class="name">{{ $signers['kiri']['nama'] ?: '(....................................)' }}</td>
                 <td class="name">{{ $signers['kanan']['nama'] ?: '(....................................)' }}</td>

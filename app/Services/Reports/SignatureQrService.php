@@ -61,6 +61,21 @@ class SignatureQrService
         return 'ba'.$roleCode.$cleanKey.'u'.$unitId.'p'.sprintf('%04d%02d', $year, $month);
     }
 
+    public function formulirCreatorRef(string $code, int $recordId): string
+    {
+        return "fm{$code}{$recordId}";
+    }
+
+    public function dailyMeetingRef(int $meetingId): string
+    {
+        return "dm{$meetingId}";
+    }
+
+    public function instruksiKerjaRef(string $divisionCode, int $docId): string
+    {
+        return "ik{$divisionCode}{$docId}";
+    }
+
     public function tokenForRef(string $ref, int $workflowId): string
     {
         return substr(hash_hmac('sha256', "ttd:{$ref}:{$workflowId}", (string) config('app.key')), 0, 16);
@@ -71,6 +86,22 @@ class SignatureQrService
         return hash_equals($this->tokenForRef($ref, $workflowId), strtolower($token));
     }
 
+    public function verifyUrlForRef(string $ref, int $recordId): string
+    {
+        return route('signature.verify', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $recordId),
+        ]);
+    }
+
+    public function qrImageUrlForRef(string $ref, int $recordId): string
+    {
+        return route('signature.qr', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $recordId),
+        ], false);
+    }
+
     public function verifyUrlForStep(ReportWorkflowStep $step): string
     {
         $ref = $this->stepRef($step);
@@ -79,6 +110,16 @@ class SignatureQrService
             'ref' => $ref,
             'token' => $this->tokenForRef($ref, $step->report_workflow_id),
         ]);
+    }
+
+    public function qrImageUrlForStep(ReportWorkflowStep $step): string
+    {
+        $ref = $this->stepRef($step);
+
+        return route('signature.qr', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $step->report_workflow_id),
+        ], false);
     }
 
     public function verifyUrlForSubmission(ReportWorkflow $workflow): string
@@ -178,14 +219,10 @@ class SignatureQrService
     }
 
     /**
-     * Render a crisp monochrome QR PNG with a white center badge carrying public/logo/icon.png.
+     * Render a crisp monochrome QR PNG binary with a white center badge carrying public/logo/icon.png.
      */
-    public function pngDataUri(string $payload): string
+    public function pngBytes(string $payload): string
     {
-        if (isset($this->uriCache[$payload])) {
-            return $this->uriCache[$payload];
-        }
-
         $qr = Encoder::encode($payload, ErrorCorrectionLevel::H(), 'UTF-8');
         $matrix = $qr->getMatrix();
         $modules = $matrix->getWidth();
@@ -222,7 +259,19 @@ class SignatureQrService
         $bytes = ob_get_clean();
         imagedestroy($canvas);
 
-        return $this->uriCache[$payload] = 'data:image/png;base64,'.base64_encode((string) $bytes);
+        return (string) $bytes;
+    }
+
+    /**
+     * Render a crisp monochrome QR PNG data URI with a white center badge carrying public/logo/icon.png.
+     */
+    public function pngDataUri(string $payload): string
+    {
+        if (isset($this->uriCache[$payload])) {
+            return $this->uriCache[$payload];
+        }
+
+        return $this->uriCache[$payload] = 'data:image/png;base64,'.base64_encode($this->pngBytes($payload));
     }
 
     private function drawCenterLogo(\GdImage $canvas, int $canvasSize, int $matrixPx, int $white, int $border): void

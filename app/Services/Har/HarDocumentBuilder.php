@@ -21,6 +21,7 @@ use App\Models\HarTabelRow;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\Unit;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\HarLembar\HarLembar;
@@ -153,28 +154,30 @@ class HarDocumentBuilder
      */
     private function renderSources(array $sources): array
     {
-        $parts = [];
-        $styles = [];
+        return FormulirSignatureService::withUrlQr(function () use ($sources): array {
+            $parts = [];
+            $styles = [];
 
-        foreach ($sources as $source) {
-            [$view, $data] = ($source['view'])();
-            $scope = 'har-v-'.Str::slug(str_replace('.', '-', $view));
-            $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
-            $styles[$scope] = $fragment['css'];
+            foreach ($sources as $source) {
+                [$view, $data] = ($source['view'])();
+                $scope = 'har-v-'.Str::slug(str_replace('.', '-', $view));
+                $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
+                $styles[$scope] = $fragment['css'];
 
-            $parts[] = [
-                'group' => $source['group'],
-                'key' => $source['key'],
-                'title' => $source['title'],
-                'orientation' => $source['orientation'],
-                'saved' => $source['saved'],
-                'toc' => (bool) ($source['toc'] ?? true),
-                'scope' => $scope,
-                'body' => $fragment['body'],
-            ];
-        }
+                $parts[] = [
+                    'group' => $source['group'],
+                    'key' => $source['key'],
+                    'title' => $source['title'],
+                    'orientation' => $source['orientation'],
+                    'saved' => $source['saved'],
+                    'toc' => (bool) ($source['toc'] ?? true),
+                    'scope' => $scope,
+                    'body' => $fragment['body'],
+                ];
+            }
 
-        return ['parts' => $parts, 'styles' => implode("\n", $styles)];
+            return ['parts' => $parts, 'styles' => implode("\n", $styles)];
+        });
     }
 
     /**
@@ -238,7 +241,7 @@ class HarDocumentBuilder
                 'title' => 'Job Card Pemeliharaan P0 - P5 — '.$p0p5Machine->name,
                 'orientation' => 'landscape',
                 'saved' => true,
-                'view' => fn (): array => app(InspeksiP0P5Controller::class)->pdfView($unit, $p0p5Machine, $month, $year),
+                'view' => fn (): array => app(InspeksiP0P5Controller::class)->pdfView($unit, $p0p5Machine, $month, $year, inlineQr: false),
             ];
         }
 
@@ -351,7 +354,7 @@ class HarDocumentBuilder
                 'orientation' => 'portrait',
                 'saved' => false,
                 'toc' => true,
-                'view' => fn (): array => $meetings->pdfView($unit, collect()),
+                'view' => fn (): array => $meetings->pdfView($unit, collect(), inlineQr: false),
             ];
         } else {
             foreach ($meetingRows->values() as $index => $meeting) {
@@ -362,7 +365,7 @@ class HarDocumentBuilder
                     'orientation' => 'portrait',
                     'saved' => true,
                     'toc' => $index === 0,
-                    'view' => fn (): array => $meetings->pdfView($unit, collect([$meeting])),
+                    'view' => fn (): array => $meetings->pdfView($unit, collect([$meeting]), inlineQr: false),
                 ];
             }
         }

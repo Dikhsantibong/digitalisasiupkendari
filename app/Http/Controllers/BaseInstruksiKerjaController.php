@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EmployeePosition;
+use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Models\HarInstruksiKerja;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\SignatureQrService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -234,6 +237,49 @@ abstract class BaseInstruksiKerjaController extends Controller
      *
      * @return array{0: string, 1: array<string, mixed>}|null
      */
+    protected function signatureRefPrefix(): ?string
+    {
+        return null;
+    }
+
+    protected function workflowModule(): ?ReportModule
+    {
+        return null;
+    }
+
+    /**
+     * Attach creator auto-signature QR and workflow-synced TL/approver QR mark
+     * to a presented IK document for Har / PdM modules.
+     *
+     * @param  array<string, mixed>  $presented
+     * @return array<string, mixed>
+     */
+    protected function withSignatureMarks(array $presented, Model $doc, Unit $unit, int $month, int $year, bool $inlineQr): array
+    {
+        $prefix = $this->signatureRefPrefix();
+        $module = $this->workflowModule();
+        if ($prefix === null || $module === null) {
+            return $presented;
+        }
+
+        $sigService = app(FormulirSignatureService::class);
+        $qrService = app(SignatureQrService::class);
+        $wfMarks = $sigService->workflowMarks($module, $unit, $month, $year, $inlineQr);
+
+        $presented['signature_marks'] = [
+            'creator' => $sigService->forCreatorRef(
+                $qrService->instruksiKerjaRef($prefix, (int) $doc->getKey()),
+                (int) $doc->getKey(),
+                (string) ($presented['dibuat_jabatan'] ?: 'Pembuat'),
+                $doc->getAttribute('updated_at') ?? $doc->getAttribute('created_at'),
+                $inlineQr,
+            ),
+            'tl' => $wfMarks['tl'] ?? FormulirSignatureService::unsigned(),
+        ];
+
+        return $presented;
+    }
+
     public function pdfView(Unit $unit): ?array
     {
         $docs = $this->docs($unit);
@@ -241,8 +287,14 @@ abstract class BaseInstruksiKerjaController extends Controller
             return null;
         }
 
+        $now = now();
+
         return ['har.instruksi-kerja.pdf', [
-            'docs' => $docs->map(fn (Model $doc): array => $this->present($doc))->all(),
+            'docs' => $docs->map(function (Model $doc) use ($unit, $now): array {
+                $date = $doc->getAttribute('tanggal') ?? $doc->getAttribute('created_at') ?? $now;
+
+                return $this->withSignatureMarks($this->present($doc), $doc, $unit, (int) $date->month, (int) $date->year, false);
+            })->all(),
             'unitName' => $unit->name,
         ]];
     }
@@ -278,7 +330,7 @@ abstract class BaseInstruksiKerjaController extends Controller
         }
 
         return ['har.instruksi-kerja.pdf', [
-            'docs' => $docs->map(fn (Model $doc): array => $this->present($doc))->all(),
+            'docs' => $docs->map(fn (Model $doc): array => $this->withSignatureMarks($this->present($doc), $doc, $unit, $month, $year, false))->all(),
             'unitName' => $unit->name,
         ]];
     }
@@ -297,8 +349,13 @@ abstract class BaseInstruksiKerjaController extends Controller
             ->values();
         abort_if($docs->isEmpty(), 404, 'Instruksi Kerja tidak ditemukan.');
 
+        $now = now();
         $html = view('har.instruksi-kerja.pdf', [
-            'docs' => $docs->map(fn (Model $doc): array => $this->present($doc))->all(),
+            'docs' => $docs->map(function (Model $doc) use ($unit, $now): array {
+                $date = $doc->getAttribute('tanggal') ?? $doc->getAttribute('created_at') ?? $now;
+
+                return $this->withSignatureMarks($this->present($doc), $doc, $unit, (int) $date->month, (int) $date->year, true);
+            })->all(),
             'unitName' => $unit->name,
         ])->render();
 

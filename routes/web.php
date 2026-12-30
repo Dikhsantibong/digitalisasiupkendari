@@ -33,8 +33,13 @@ Route::view('menyiapkan-dokumen', 'reports.pdf-loading', ['url' => null, 'sentCo
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
 
 // Public QR barcode signature verification (no authentication needed when scanned on paper/PDF).
+Route::get('verifikasi-ttd/qr/{ref}/{token}.png', [SignatureVerificationController::class, 'qr'])
+    ->where('ref', '(?:w|ms|mt|ff|jc[kpt]|ls[kt]|lsm[0-9]+d|ba[mt][a-z]+u[0-9]+p|fm[a-z]{3}|dm|ik[hp])?[0-9]+')
+    ->where('token', '[a-f0-9]+')
+    ->name('signature.qr');
+
 Route::get('verifikasi-ttd/{ref}/{token}', [SignatureVerificationController::class, 'show'])
-    ->where('ref', '(?:w|ms|mt|ff|jc[kpt]|ls[kt]|lsm[0-9]+d|ba[mt][a-z]+u[0-9]+p)?[0-9]+')
+    ->where('ref', '(?:w|ms|mt|ff|jc[kpt]|ls[kt]|lsm[0-9]+d|ba[mt][a-z]+u[0-9]+p|fm[a-z]{3}|dm|ik[hp])?[0-9]+')
     ->where('token', '[a-f0-9]+')
     ->name('signature.verify');
 

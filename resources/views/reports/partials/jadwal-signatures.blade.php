@@ -10,14 +10,23 @@
      */
     $jadwalSignatories = app(\App\Services\Reports\ReportSignatories::class);
     $jadwalUnit = ($unit ?? null) instanceof \App\Models\Unit ? $unit : null;
+    $jadwalWfModule = match ($division ?? '') {
+        'pemeliharaan' => \App\Enums\ReportModule::Har,
+        'pdm' => \App\Enums\ReportModule::Pdm,
+        default => null,
+    };
+    $jadwalWfMarks = $jadwalWfModule !== null && $jadwalUnit !== null && isset($month, $year)
+        ? app(\App\Services\Reports\FormulirSignatureService::class)->workflowMarks($jadwalWfModule, $jadwalUnit, (int) $month, (int) $year)
+        : [];
     $jadwalSigners = [];
     foreach ([
-        ['caption' => 'Disetujui Oleh', 'position' => \App\Enums\EmployeePosition::ProjectLeader],
-        ['caption' => 'Disusun Oleh', 'position' => \App\Enums\EmployeePosition::koordinatorFor($division)],
+        ['caption' => 'Disetujui Oleh', 'position' => \App\Enums\EmployeePosition::ProjectLeader, 'wf_role' => 'project-leader'],
+        ['caption' => 'Disusun Oleh', 'position' => \App\Enums\EmployeePosition::koordinatorFor($division), 'wf_role' => 'koordinator'],
     ] as $jadwalSigner) {
         $jadwalHolder = $jadwalUnit ? $jadwalSignatories->holder($jadwalUnit, $jadwalSigner['position']) : null;
         $jadwalSigners[] = [
             'caption' => $jadwalSigner['caption'],
+            'wf_role' => $jadwalSigner['wf_role'],
             'position' => \App\Enums\EmployeePosition::signerText($jadwalUnit ? $jadwalSignatories->positionLabel($jadwalUnit, $jadwalSigner['position']) : $jadwalSigner['position']->value),
             'name' => $jadwalHolder?->name,
         ];
@@ -29,7 +38,11 @@
             <td style="width:50%; text-align:center; vertical-align:top; border:none; padding:0 10px;">
                 <div style="font-weight:bold; text-transform:uppercase;">{{ $jadwalSigner['caption'] }}</div>
                 <div style="font-weight:bold; margin-top:2px;">{{ $jadwalSigner['position'] }}</div>
-                <div style="height:56px;">&nbsp;</div>
+                @if($jadwalWfModule !== null)
+                    @include('reports.partials.workflow-signature-slot', ['role' => $jadwalSigner['wf_role'], 'mark' => $jadwalWfMarks[$jadwalSigner['wf_role']] ?? [], 'height' => 56, 'qrSize' => 48])
+                @else
+                    <div style="height:56px;">&nbsp;</div>
+                @endif
                 <div style="font-weight:bold; text-decoration:underline;">{{ $jadwalSigner['name'] ? strtoupper($jadwalSigner['name']) : '(...................................)' }}</div>
             </td>
         @endforeach

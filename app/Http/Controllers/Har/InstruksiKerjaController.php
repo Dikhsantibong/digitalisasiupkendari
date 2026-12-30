@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Har;
 
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
+use App\Enums\ReportModule;
 use App\Http\Controllers\BaseInstruksiKerjaController;
 use App\Models\HarInstruksiKerja;
 use App\Models\User;
@@ -56,5 +57,15 @@ class InstruksiKerjaController extends BaseInstruksiKerjaController
     protected function preparedBy(): array
     {
         return ['Koordinator HAR', EmployeePosition::KoordinatorPemeliharaan];
+    }
+
+    protected function signatureRefPrefix(): ?string
+    {
+        return 'h';
+    }
+
+    protected function workflowModule(): ?ReportModule
+    {
+        return ReportModule::Har;
     }
 }

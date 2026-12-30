@@ -405,7 +405,8 @@ body { font-size: 11px; color: #000; }
     width: 33.33%;
 }
 .har-formulir-wrapper .sign-table img {
-    max-height: 38px !important;
+    max-height: 44px;
+    max-width: 44px;
 }
 .har-formulir-wrapper .sign-name {
     font-weight: bold;

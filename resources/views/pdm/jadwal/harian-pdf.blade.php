@@ -238,41 +238,30 @@
 
     {{-- TABEL JADWAL KEGIATAN --}}
     @php
-        $dayBudget = 56.0;
+        $dayBudget = 55.0;
         $eachDay = round($dayBudget / max(1, $daysInMonth), 3);
         $dayAcc = 0.0;
     @endphp
     <table class="data-table">
-        <colgroup>
-            <col style="width: 2.5%;">
-            <col style="width: 22.5%;">
-            @foreach ($days as $d)
-                @php
-                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
-                    $dayAcc += $dw;
-                @endphp
-                <col style="width: {{ $dw }}%;">
-            @endforeach
-            <col style="width: 3.8%;">
-            <col style="width: 4.1%;">
-            <col style="width: 4.1%;">
-            <col style="width: 7%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" class="th-green-accent">No</th>
-                <th rowspan="2" class="th-green-accent text-left">Nama Peralatan</th>
+                <th rowspan="2" class="th-green-accent" style="width: 2.5%;">No</th>
+                <th rowspan="2" class="th-green-accent text-left" style="width: 23.5%;">Nama Peralatan</th>
                 <th colspan="{{ $daysInMonth }}" class="th-green-accent" style="text-transform: uppercase;">
                     {{ $monthName }}
                 </th>
-                <th rowspan="2" class="th-green-accent">TARGET</th>
-                <th rowspan="2" class="th-green-accent">REALISASI</th>
-                <th rowspan="2" class="th-green-accent">A. KINERJA</th>
-                <th rowspan="2" class="th-green-accent">Keterangan</th>
+                <th rowspan="2" class="th-green-accent" style="width: 3.6%; font-size: 6px;">TARGET</th>
+                <th rowspan="2" class="th-green-accent" style="width: 4%; font-size: 6px;">REALISASI</th>
+                <th rowspan="2" class="th-green-accent" style="width: 4%; font-size: 6px;">A. KINERJA</th>
+                <th rowspan="2" class="th-green-accent" style="width: 7.4%;">Keterangan</th>
             </tr>
             <tr>
                 @foreach ($days as $d)
-                    <th style="padding: 2px 0;" class="{{ $d['is_red'] ? 'th-day-red' : '' }}">
+                    @php
+                        $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
+                        $dayAcc += $dw;
+                    @endphp
+                    <th style="width: {{ $dw }}%; padding: 2px 0;" class="{{ $d['is_red'] ? 'th-day-red' : '' }}">
                         {{ $d['day'] }}
                     </th>
                 @endforeach
@@ -326,18 +315,19 @@
     </table>
 
     {{-- TANDA TANGAN / PENGESAHAN --}}
+    @php($jadwalHarianWfMarks = $workflowMarks ?? app(\App\Services\Reports\FormulirSignatureService::class)->workflowMarks(\App\Enums\ReportModule::Pdm, $unit, (int) $month, (int) $year))
     <table class="sign-table">
         <tr>
             <td>
                 <div>Menyetujui,</div>
                 <div style="font-weight: bold; margin-top: 1px;">{{ $meta?->disetujui_jabatan ?: 'Project Leader' }}</div>
-                <div class="sign-space">&nbsp;</div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'project-leader', 'mark' => $jadwalHarianWfMarks['project-leader'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">{{ $meta?->disetujui_nama ?: '..........................................' }}</div>
             </td>
             <td>
                 <div>Dibuat,</div>
                 <div style="font-weight: bold; margin-top: 1px;">{{ \App\Enums\EmployeePosition::signerText($meta?->dibuat_jabatan ?: 'Koordinator PDM') }}</div>
-                <div class="sign-space">&nbsp;</div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'koordinator', 'mark' => $jadwalHarianWfMarks['koordinator'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">{{ $meta?->dibuat_nama ?: '..........................................' }}</div>
             </td>
         </tr>

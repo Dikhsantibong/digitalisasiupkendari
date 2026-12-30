@@ -8,7 +8,6 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 
 class HarCrankshaftDeflectionPdfBuilder
 {
@@ -101,17 +100,19 @@ class HarCrankshaftDeflectionPdfBuilder
             'manager_ul_id' => $managerUl?->id,
             'manager_ul_name' => $signatories->nameFor($input, 'manager_ul', $managerUl),
             'manager_ul_title' => $input['manager_ul_title'] ?? ('Manager '.$ulLabel),
-            'manager_ul_signature' => $this->resolveSignatureBase64($managerUl),
+            'manager_ul_signature' => null,
 
             'tl_har_id' => $tlHar?->id,
             'tl_har_name' => $signatories->nameFor($input, 'tl_har', $tlHar),
             'tl_har_title' => EmployeePosition::reportText($input['tl_har_title'] ?? null) ?? $signatories->positionLabel($unit, EmployeePosition::TeamLeaderPemeliharaan),
-            'tl_har_signature' => $this->resolveSignatureBase64($tlHar),
+            'tl_har_signature' => null,
 
             'staff_har_id' => $staffHar?->id,
             'staff_har_name' => $signatories->nameFor($input, 'staff_har', $staffHar),
             'staff_har_title' => $input['staff_har_title'] ?? 'Staff Pemeliharaan',
-            'staff_har_signature' => $this->resolveSignatureBase64($staffHar),
+            'staff_har_signature' => null,
+
+            'signature_marks' => ['manager' => [], 'tl' => [], 'creator' => []],
 
             // Page settings
             'page_margin_top' => (int) ($input['page_margin_top'] ?? 10),
@@ -135,21 +136,6 @@ class HarCrankshaftDeflectionPdfBuilder
     public function renderHtml(array $data): string
     {
         return view('har.formulir.crankshaft-deflection-pdf', ['data' => $data])->render();
-    }
-
-    private function resolveSignatureBase64(?Employee $employee): ?string
-    {
-        if (! $employee || empty($employee->signature_path)) {
-            return null;
-        }
-
-        if (Storage::disk('public')->exists($employee->signature_path)) {
-            $path = Storage::disk('public')->path($employee->signature_path);
-
-            return $this->fileToBase64($path);
-        }
-
-        return null;
     }
 
     private function fileToBase64(string $absolutePath): ?string

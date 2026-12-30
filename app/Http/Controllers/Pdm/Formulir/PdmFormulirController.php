@@ -12,6 +12,7 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportSignatories;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Model;
@@ -118,6 +119,27 @@ abstract class PdmFormulirController extends Controller
         $input = $this->applyMachineIdentity($unit, $machine, $input);
         $viewData = $this->builder()->buildData($unit, $machine, $this->withSignatories($input, $unit, $user));
 
+        $parsedDate = Carbon::parse($testDate);
+        $sig = app(FormulirSignatureService::class)->forTechnicalFormulir(
+            $this->slug(),
+            $record,
+            $unit,
+            (int) $parsedDate->month,
+            (int) $parsedDate->year,
+            module: null,
+            inlineQr: false,
+        );
+        $viewData['signature_marks'] = $sig['marks'];
+        if ($sig['tl_name'] !== null) {
+            $viewData['tl_har_name'] = $sig['tl_name'];
+        }
+        if ($sig['manager_name'] !== null) {
+            $viewData['manager_ul_name'] = $sig['manager_name'];
+        }
+        if ($record !== null && $sig['creator_name'] !== null) {
+            $viewData['staff_har_name'] = $sig['creator_name'];
+        }
+
         return Inertia::render("pdm/formulir/{$this->slug()}/index", [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
             'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values(),
@@ -220,6 +242,27 @@ abstract class PdmFormulirController extends Controller
         $input = $record ? $record->toArray() : $this->defaults($unit, $machine, $testDate);
         $input = $this->applyMachineIdentity($unit, $machine, $input);
         $viewData = $this->builder()->buildData($unit, $machine, $this->withSignatories($input, $unit, $user));
+
+        $parsedDate = Carbon::parse($testDate);
+        $sig = app(FormulirSignatureService::class)->forTechnicalFormulir(
+            $this->slug(),
+            $record,
+            $unit,
+            (int) $parsedDate->month,
+            (int) $parsedDate->year,
+            module: null,
+            inlineQr: true,
+        );
+        $viewData['signature_marks'] = $sig['marks'];
+        if ($sig['tl_name'] !== null) {
+            $viewData['tl_har_name'] = $sig['tl_name'];
+        }
+        if ($sig['manager_name'] !== null) {
+            $viewData['manager_ul_name'] = $sig['manager_name'];
+        }
+        if ($record !== null && $sig['creator_name'] !== null) {
+            $viewData['staff_har_name'] = $sig['creator_name'];
+        }
 
         $pdf = Pdf::loadHTML($this->builder()->renderHtml($viewData))
             ->setPaper('a4', 'portrait')
@@ -496,7 +539,7 @@ abstract class PdmFormulirController extends Controller
             ->first();
 
         $ownEmployee = $user->employee;
-        $staff = $ownEmployee !== null && $ownEmployee->is_active && $ownEmployee->unit_id === $unit->id && $ownEmployee->position === 'Staf Pemeliharaan'
+        $staff = $ownEmployee !== null && $ownEmployee->is_active && $ownEmployee->unit_id === $unit->id
             ? $ownEmployee
             : $holder('Staf Pemeliharaan');
 

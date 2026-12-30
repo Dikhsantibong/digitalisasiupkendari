@@ -164,36 +164,27 @@
 
     <!-- Main Table -->
     <table class="data-table">
-        <colgroup>
-            <col style="width: 3%;">
-            <col style="width: 31%;">
-            <col style="width: 16%;">
-            @for($m = 1; $m <= 12; $m++)
-                <col style="width: 3.7%;">
-            @endfor
-            <col style="width: 5.6%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" class="th-orange">NO</th>
-                <th rowspan="2" class="th-orange">INSTRUKSI KERJA</th>
-                <th rowspan="2" class="th-orange">PIC PEMBUAT</th>
+                <th rowspan="2" class="th-orange" style="width: 3%;">NO</th>
+                <th rowspan="2" class="th-orange" style="width: 31%;">INSTRUKSI KERJA</th>
+                <th rowspan="2" class="th-orange" style="width: 16%;">PIC PEMBUAT</th>
                 <th colspan="12" class="th-orange">BULAN</th>
-                <th rowspan="2" class="th-orange">JUMLAH</th>
+                <th rowspan="2" class="th-orange" style="width: 5.6%;">JUMLAH</th>
             </tr>
             <tr>
-                <th class="th-orange">JAN</th>
-                <th class="th-orange">FEB</th>
-                <th class="th-orange">MAR</th>
-                <th class="th-orange">APR</th>
-                <th class="th-orange">MAY</th>
-                <th class="th-orange">JUN</th>
-                <th class="th-orange">JUL</th>
-                <th class="th-orange">AUG</th>
-                <th class="th-orange">SEP</th>
-                <th class="th-orange">OCT</th>
-                <th class="th-orange">NOV</th>
-                <th class="th-orange">DEC</th>
+                <th class="th-orange" style="width: 3.7%;">JAN</th>
+                <th class="th-orange" style="width: 3.7%;">FEB</th>
+                <th class="th-orange" style="width: 3.7%;">MAR</th>
+                <th class="th-orange" style="width: 3.7%;">APR</th>
+                <th class="th-orange" style="width: 3.7%;">MAY</th>
+                <th class="th-orange" style="width: 3.7%;">JUN</th>
+                <th class="th-orange" style="width: 3.7%;">JUL</th>
+                <th class="th-orange" style="width: 3.7%;">AUG</th>
+                <th class="th-orange" style="width: 3.7%;">SEP</th>
+                <th class="th-orange" style="width: 3.7%;">OCT</th>
+                <th class="th-orange" style="width: 3.7%;">NOV</th>
+                <th class="th-orange" style="width: 3.7%;">DEC</th>
             </tr>
         </thead>
         <tbody>

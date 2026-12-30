@@ -4,6 +4,7 @@ namespace App\Services\Har;
 
 use App\Enums\EmployeePosition;
 use App\Enums\MaintenanceScope;
+use App\Enums\ReportModule;
 use App\Enums\SchedulePlanType;
 use App\Enums\WoWaitingReason;
 use App\Http\Controllers\Har\JadwalHarianController;
@@ -37,10 +38,12 @@ use App\Models\ServiceRequest;
 use App\Models\Unit;
 use App\Models\WorkOrder;
 use App\Services\Jadwal\JadwalRealisasiSync;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use App\Support\JadwalKegiatanGroups;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -1416,13 +1419,16 @@ class HarReportBuilder
         $defaultMachine = $machines->first();
         $sections = [];
         $defaultDate = Carbon::create($year, $month, 1)->format('Y-m-d');
+        $formulirSignatures = app(FormulirSignatureService::class);
 
         foreach ($forms as $form) {
             $modelClass = $form['model'];
+            $slug = FormulirSignatureService::slugForModel($modelClass) ?? $form['key'];
             $builder = $builderInstances[$form['key']];
             $sheets = [];
 
             $records = $modelClass::query()
+                ->with(['creator.employee', 'staffHar'])
                 ->where('unit_id', $unit->id)
                 ->whereYear('test_date', $year)
                 ->whereMonth('test_date', $month)
@@ -1452,7 +1458,7 @@ class HarReportBuilder
                         'machine_id' => $machine->id,
                         'machine_name' => $label,
                         'has_data' => true,
-                        'html' => $this->renderFormulirSheet($builder, $unit, $machine, $record->toArray()),
+                        'html' => $this->renderFormulirSheet($builder, $unit, $machine, $record->toArray(), $slug, $record, $month, $year, $formulirSignatures),
                     ];
                 }
             } else {
@@ -1471,7 +1477,7 @@ class HarReportBuilder
                     'machine_id' => $defaultMachine->id,
                     'machine_name' => $defaultMachine->name,
                     'has_data' => false,
-                    'html' => $this->renderFormulirSheet($builder, $unit, $defaultMachine, $inputData),
+                    'html' => $this->renderFormulirSheet($builder, $unit, $defaultMachine, $inputData, $slug, null, $month, $year, $formulirSignatures),
                 ];
             }
 
@@ -1490,9 +1496,41 @@ class HarReportBuilder
      *
      * @param  array<string, mixed>  $inputData
      */
-    private function renderFormulirSheet(object $builder, Unit $unit, Machine $machine, array $inputData): string
-    {
+    private function renderFormulirSheet(
+        object $builder,
+        Unit $unit,
+        Machine $machine,
+        array $inputData,
+        string $slug,
+        ?Model $record,
+        int $month,
+        int $year,
+        FormulirSignatureService $formulirSignatures,
+    ): string {
         $viewData = $builder->buildData($unit, $machine, $inputData);
+        $sig = $formulirSignatures->forTechnicalFormulir(
+            $slug,
+            $record,
+            $unit,
+            $month,
+            $year,
+            module: ReportModule::HarPengusahaan,
+            workflowUnit: $unit,
+            inlineQr: false,
+        );
+        $viewData['signature_marks'] = $sig['marks'];
+        $viewData['manager_ul_signature'] = null;
+        $viewData['tl_har_signature'] = null;
+        $viewData['staff_har_signature'] = null;
+        if ($sig['tl_name'] !== null) {
+            $viewData['tl_har_name'] = $sig['tl_name'];
+        }
+        if ($sig['manager_name'] !== null) {
+            $viewData['manager_ul_name'] = $sig['manager_name'];
+        }
+        if ($record !== null && $sig['creator_name'] !== null) {
+            $viewData['staff_har_name'] = $sig['creator_name'];
+        }
         $viewData['logo_pln'] = '/logo/sidebar-logo.png';
         $viewData['logo_k3'] = '/logo/k3.png';
         $rawHtml = $builder->renderHtml($viewData);

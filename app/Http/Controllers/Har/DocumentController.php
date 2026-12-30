@@ -63,7 +63,7 @@ class DocumentController extends Controller
      * v26 = Jadwal Kegiatan Pemeliharaan grouped Harian, Mingguan, Bulanan & Non Rutin.
      * v28 = split multi-day/multi-meeting HAR parts (Daily Meeting, Logbook Mutasi, 5S5R, IK) per item/day + PdfPhoto compression for fast parallel PDF rendering.
      */
-    private const BODY_VERSION = 28;
+    private const BODY_VERSION = 29;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN PEMBANGKIT';
 

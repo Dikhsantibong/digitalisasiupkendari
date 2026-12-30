@@ -203,41 +203,30 @@
 
     {{-- DATA TABLE JADWAL PIKET PATROL CHECK --}}
     @php
-        $dayBudget = 59.0;
+        $dayBudget = 58.5;
         $eachDay = round($dayBudget / max(1, $daysInMonth), 3);
         $dayAcc = 0.0;
     @endphp
     <table class="data-table">
-        <colgroup>
-            <col style="width: 2.5%;">
-            <col style="width: 16.5%;">
-            <col style="width: 8.5%;">
-            @foreach ($days as $d)
-                @php
-                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
-                    $dayAcc += $dw;
-                @endphp
-                <col style="width: {{ $dw }}%;">
-            @endforeach
-            <col style="width: 4.3%;">
-            <col style="width: 4.6%;">
-            <col style="width: 4.6%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2">No.</th>
-                <th rowspan="2" class="text-left">&nbsp;Nama</th>
-                <th rowspan="2">No. Hp</th>
+                <th rowspan="2" style="width: 2.5%;">No.</th>
+                <th rowspan="2" class="text-left" style="width: 17.5%;">&nbsp;Nama</th>
+                <th rowspan="2" style="width: 8.5%;">No. Hp</th>
                 <th colspan="{{ $daysInMonth }}" style="text-transform: uppercase;">
                     {{ $month_name }} {{ $year }}
                 </th>
-                <th rowspan="2">TARGET</th>
-                <th rowspan="2">REALISASI</th>
-                <th rowspan="2">A. KINERJA</th>
+                <th rowspan="2" style="width: 4.1%; font-size: 6px;">TARGET</th>
+                <th rowspan="2" style="width: 4.4%; font-size: 6px;">REALISASI</th>
+                <th rowspan="2" style="width: 4.5%; font-size: 6px;">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach ($days as $d)
-                    <th style="padding: 2px 0;" class="{{ $d['is_red'] ? 'th-day-red' : '' }}">
+                    @php
+                        $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
+                        $dayAcc += $dw;
+                    @endphp
+                    <th style="width: {{ $dw }}%; padding: 2px 0;" class="{{ $d['is_red'] ? 'th-day-red' : '' }}">
                         {{ $d['day'] }}
                     </th>
                 @endforeach
@@ -311,13 +300,7 @@
                 <div style="font-weight: bold; margin-top: 1px;">
                     {{ $meta?->disetujui_jabatan ?: 'Project Leader' }}
                 </div>
-                <div class="sign-space">
-                    @if (!empty($signatureDisetujui))
-                        <img src="{{ $signatureDisetujui }}" class="sign-img" alt="TTD Menyetujui">
-                    @else
-                        &nbsp;
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'project-leader', 'mark' => $workflowMarks['project-leader'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">
                     {{ $meta?->disetujui_nama ?: '..........................................' }}
                 </div>
@@ -329,13 +312,7 @@
                 <div style="font-weight: bold; margin-top: 1px;">
                     {{ \App\Enums\EmployeePosition::signerText($meta?->dibuat_jabatan ?: 'Koordinator Pemeliharaan') }}
                 </div>
-                <div class="sign-space">
-                    @if (!empty($signatureDibuat))
-                        <img src="{{ $signatureDibuat }}" class="sign-img" alt="TTD Dibuat">
-                    @else
-                        &nbsp;
-                    @endif
-                </div>
+                @include('reports.partials.workflow-signature-slot', ['role' => 'koordinator', 'mark' => $workflowMarks['koordinator'] ?? [], 'height' => 48, 'qrSize' => 42])
                 <div style="font-weight: bold; text-decoration: underline;">
                     {{ $meta?->dibuat_nama ?: '..........................................' }}
                 </div>

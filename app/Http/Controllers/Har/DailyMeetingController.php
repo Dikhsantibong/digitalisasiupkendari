@@ -275,8 +275,15 @@ class DailyMeetingController extends Controller
      * @param  Collection<int, HarDailyMeeting>  $meetings
      * @return array{0: string, 1: array<string, mixed>}
      */
-    public function pdfView(Unit $unit, Collection $meetings): array
+    public function pdfView(Unit $unit, Collection $meetings, bool $inlineQr = true): array
     {
+        $firstMeeting = $meetings->first();
+        $month = $firstMeeting?->month ?? (int) Carbon::now()->month;
+        $year = $firstMeeting?->year ?? (int) Carbon::now()->year;
+        $wfMarks = app(\App\Services\Reports\FormulirSignatureService::class)->workflowMarks(\App\Enums\ReportModule::Har, $unit, (int) $month, (int) $year, $inlineQr);
+        $sigService = app(\App\Services\Reports\FormulirSignatureService::class);
+        $qrService = app(\App\Services\Reports\SignatureQrService::class);
+
         return ['har.formulir.daily-meeting-pdf', [
             'unit' => $unit,
             'meetings' => $meetings->map(fn (HarDailyMeeting $meeting): array => [
@@ -284,9 +291,17 @@ class DailyMeetingController extends Controller
                 'hari_tanggal' => Indonesian::dayName(Carbon::parse($meeting->tanggal->format('Y-m-d'))).' / '.Indonesian::longDate(Carbon::parse($meeting->tanggal->format('Y-m-d'))),
                 'ttd_images' => array_map(fn (array $p): ?string => empty($p['ttd']) ? null : PdfPhoto::dataUri($p['ttd'], maxSide: 320, flattenOnWhite: true), $meeting->peserta),
                 'eviden_images' => array_values(array_filter(array_map(fn (string $path): ?string => PdfPhoto::dataUri($path), $meeting->eviden))),
+                'creator_mark' => $sigService->forCreatorRef(
+                    $qrService->dailyMeetingRef((int) $meeting->id),
+                    (int) $meeting->id,
+                    'Officer HAR',
+                    $meeting->updated_at ?? $meeting->created_at,
+                    $inlineQr,
+                ),
             ])->values()->all(),
             'minRows' => self::MIN_ROWS,
             'signers' => $this->signers($unit),
+            'workflow_marks' => $wfMarks,
             ...JadwalPdf::logos(),
         ]];
     }

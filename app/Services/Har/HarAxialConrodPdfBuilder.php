@@ -8,7 +8,6 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 
 class HarAxialConrodPdfBuilder
 {
@@ -73,22 +72,6 @@ class HarAxialConrodPdfBuilder
         $tlName = $signatories->nameFor($input, 'tl_har', $tlHar);
         $staffName = $signatories->nameFor($input, 'staff_har', $staffHar);
 
-        // Resolve signatures with fallback to scanned official signatures
-        $managerSignature = $this->resolveSignatureBase64($managerUl);
-        if (! $managerSignature) {
-            $managerSignature = $this->fileToBase64(public_path('images/har/signatures/suryadi_stamp.png'));
-        }
-
-        $tlSignature = $this->resolveSignatureBase64($tlHar);
-        if (! $tlSignature) {
-            $tlSignature = $this->fileToBase64(public_path('images/har/signatures/suryadi_sig.png'));
-        }
-
-        $staffSignature = $this->resolveSignatureBase64($staffHar);
-        if (! $staffSignature) {
-            $staffSignature = $this->fileToBase64(public_path('images/har/signatures/rahmat_sig.png'));
-        }
-
         return [
             'unit' => $unit,
             'machine' => $machine,
@@ -119,17 +102,18 @@ class HarAxialConrodPdfBuilder
             'manager_ul_id' => $managerUl?->id,
             'manager_ul_name' => $managerName,
             'manager_ul_title' => $input['manager_ul_title'] ?? ('PH. Manager Unit PLTD '.($unit->serviceUnit?->name ?? $unit->name)),
-            'manager_ul_signature' => $managerSignature,
+            'manager_ul_signature' => null,
 
             'tl_har_id' => $tlHar?->id,
             'tl_har_name' => $tlName,
             'tl_har_title' => EmployeePosition::reportText($input['tl_har_title'] ?? null) ?? $signatories->positionLabel($unit, EmployeePosition::TeamLeaderPemeliharaan),
-            'tl_har_signature' => $tlSignature,
+            'tl_har_signature' => null,
 
             'staff_har_id' => $staffHar?->id,
             'staff_har_name' => $staffName,
             'staff_har_title' => $input['staff_har_title'] ?? 'Staf Pemeliharaan',
-            'staff_har_signature' => $staffSignature,
+            'staff_har_signature' => null,
+            'signature_marks' => ['manager' => [], 'tl' => [], 'creator' => []],
 
             // Page settings
             'page_margin_top' => (int) ($input['page_margin_top'] ?? 10),
@@ -152,21 +136,6 @@ class HarAxialConrodPdfBuilder
     public function renderHtml(array $data): string
     {
         return view('har.formulir.axial-conrod-pdf', ['data' => $data])->render();
-    }
-
-    private function resolveSignatureBase64(?Employee $employee): ?string
-    {
-        if (! $employee || empty($employee->signature_path)) {
-            return null;
-        }
-
-        if (Storage::disk('public')->exists($employee->signature_path)) {
-            $path = Storage::disk('public')->path($employee->signature_path);
-
-            return $this->fileToBase64($path);
-        }
-
-        return null;
     }
 
     private function fileToBase64(string $absolutePath): ?string

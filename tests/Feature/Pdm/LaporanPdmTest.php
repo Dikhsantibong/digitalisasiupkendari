@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Pdm;
 
+use App\Enums\EmployeePosition;
+use App\Enums\ReportModule;
 use App\Enums\RoleName;
+use App\Http\Controllers\Pdm\JadwalHarianController;
 use App\Models\Employee;
 use App\Models\HarCombustionPressure;
 use App\Models\HarLubeQuality;
@@ -15,6 +18,8 @@ use App\Models\PdmPermitToWork;
 use App\Models\PdmSampleMonitoring;
 use App\Models\Unit;
 use App\Services\Pdm\PdmDocumentBuilder;
+use App\Services\Reports\ReportWorkflowService;
+use App\Services\Reports\SignatureQrService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -440,7 +445,12 @@ class LaporanPdmTest extends TestCase
                             && str_contains($content, 'Hasil uji oli MAK #2 baik')
                             && str_contains($content, 'CBA Layak Operasi')
                             && str_contains($content, '/storage/'.$photoPath)
-                            && str_contains($content, '/storage/'.$sigPath)
+                            && ! str_contains($content, '/storage/'.$sigPath)
+                            && str_contains($content, '/verifikasi-ttd/qr/fmcmb'.$combustion->id.'/')
+                            && str_contains($content, '/verifikasi-ttd/qr/fmvib'.$vibration->id.'/')
+                            && str_contains($content, '/verifikasi-ttd/qr/fmlub'.$lube->id.'/')
+                            && str_contains($content, 'wf-sig-slot wf-sig-role-tl')
+                            && str_contains($content, 'wf-sig-slot wf-sig-role-manager')
                             && ! str_contains($content, 'Pembakaran bulan lain')
                             && ! str_contains($content, 'Pelumas unit lain')
                             && ! str_contains($content, 'data:image/png;base64');
@@ -610,5 +620,189 @@ class LaporanPdmTest extends TestCase
             ->all();
         $this->assertContains('P', $orientations);
         $this->assertContains('L', $orientations);
+    }
+
+    public function test_jadwal_harian_pdf_gives_nama_peralatan_wide_column_in_dompdf(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'PLTD Wua-Wua', 'is_active' => true]);
+        [$view, $data] = app(JadwalHarianController::class)->pdfView($unit, 12, 2026);
+        $html = view($view, $data)->render();
+
+        $this->assertStringNotContainsString('<colgroup>', $html);
+        $this->assertMatchesRegularExpression('/<th[^>]*style="[^"]*width:\s*23\.5%/i', $html);
+
+        $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false]);
+        $dompdf->setPaper('a4', 'landscape');
+        $dompdf->loadHtml($html);
+        $dompdf->render();
+
+        $findDataTable = function (\Dompdf\Frame $frame) use (&$findDataTable): ?\Dompdf\FrameDecorator\Table {
+            if ($frame instanceof \Dompdf\FrameDecorator\Table && str_contains((string) $frame->get_node()->getAttribute('class'), 'data-table')) {
+                return $frame;
+            }
+            foreach ($frame->get_children() as $child) {
+                $found = $findDataTable($child);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+
+            return null;
+        };
+
+        $table = $findDataTable($dompdf->getTree()->get_root());
+        $this->assertNotNull($table, 'Expected table.data-table in DomPDF frame tree');
+
+        $columns = $table->get_cellmap()->get_columns();
+        $this->assertArrayHasKey(1, $columns);
+        $namaColWidth = (float) ($columns[1]['used-width'] ?? $columns[1]['max-width'] ?? 0);
+        $this->assertGreaterThanOrEqual(140.0, $namaColWidth, "Expected Nama Peralatan column >= 140pt, got {$namaColWidth}pt");
+    }
+
+    public function test_laporan_pdm_workflow_approval_refreshes_embedded_formulir_and_jadwal_qr_slots(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #3']);
+
+        $sigPath = UploadedFile::fake()->image('ttd-master.png', 100, 50)->store('signatures', 'public');
+
+        $koordinator = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $koordinator->id,
+            'name' => 'Koordinator PdM Uji',
+            'position' => EmployeePosition::KoordinatorPdm->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $pl = $this->userWithRole(RoleName::ProjectLeader, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $pl->id,
+            'name' => 'Project Leader Uji',
+            'position' => EmployeePosition::ProjectLeader->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $tl->id,
+            'name' => 'TL Har Uji',
+            'position' => EmployeePosition::TeamLeaderPemeliharaan->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $manager = $this->userWithRole(RoleName::ManagerUl, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $manager->id,
+            'name' => 'Manager UL Uji',
+            'position' => EmployeePosition::ManagerUl->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $vibration = HarVibration::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'test_date' => '2026-08-10',
+            'measurements' => [
+                ['pos' => 1, 'point' => 'A1', 'v_max' => '2,10', 'v_min' => '1,90', 'v_avg' => '2,00', 'h_max' => '2,40', 'h_min' => '2,20', 'h_avg' => '2,30', 'notes' => 'Normal'],
+            ],
+            'conclusion_text' => 'Vibrasi aman',
+            'created_by' => $koordinator->id,
+        ]);
+
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $builder = app(PdmDocumentBuilder::class);
+        $initialHtml = $builder->bodyHtml($builder->build($unit, 8, 2026));
+
+        $this->actingAs($koordinator)->post(route('pdm.laporan.document.store'), [
+            ...$period,
+            'format' => 'html',
+            'content_html' => $initialHtml,
+        ])->assertRedirect();
+
+        $record = PdmDocumentRecord::query()->where('unit_id', $unit->id)->where('month', 8)->where('year', 2026)->firstOrFail();
+        $savedHtml = (string) $record->content_html;
+        $this->assertStringNotContainsString('/storage/'.$sigPath, $savedHtml);
+        $this->assertStringNotContainsString('data:image/png;base64', $savedHtml);
+        $this->assertStringContainsString('/verifikasi-ttd/qr/fmvib'.$vibration->id.'/', $savedHtml);
+
+        // Public verification page for creator auto-signature returns SAH & TERVERIFIKASI.
+        $qrService = app(SignatureQrService::class);
+        $verifyUrl = $qrService->verifyUrlForRef($qrService->formulirCreatorRef('vib', $vibration->id), $vibration->id);
+        $this->get($verifyUrl)->assertOk()->assertSee('SAH & TERVERIFIKASI')->assertSee('Koordinator PdM Uji');
+
+        // Draft: workflow slots contain no <img>.
+        preg_match_all('/<div[^>]*class="[^"]*\bwf-sig-slot\b[^"]*wf-sig-role-(?:tl|manager)[^"]*"[^>]*>(.*?)<\/div>/s', $savedHtml, $draftSlots);
+        $this->assertNotEmpty($draftSlots[1]);
+        foreach ($draftSlots[1] as $slotInner) {
+            $this->assertStringNotContainsString('<img', $slotInner);
+        }
+
+        // Advance workflow: submit -> verify -> approve -> ratify.
+        $workflows = app(ReportWorkflowService::class);
+        $wf = $workflows->submit($koordinator, ReportModule::Pdm, $unit, 8, 2026);
+        $wf = $workflows->verify($pl, $wf);
+        $wf = $workflows->approve($tl, $wf);
+        $wf = $workflows->ratify($manager, $wf);
+
+        $assertRoleHasQr = function (string $content, string $role, bool $expected): void {
+            preg_match_all('/<div[^>]*class="[^"]*\bwf-sig-slot\b[^"]*wf-sig-role-'.$role.'\b[^"]*"[^>]*>(.*?)<\/div>/s', $content, $m);
+            $this->assertNotEmpty($m[1], "Expected wf-sig-role-{$role} slot in content");
+            foreach ($m[1] as $inner) {
+                if ($expected) {
+                    $this->assertStringContainsString('/verifikasi-ttd/qr/', $inner);
+                } else {
+                    $this->assertStringNotContainsString('<img', $inner);
+                }
+            }
+        };
+
+        $this->actingAs($koordinator)
+            ->get(route('pdm.laporan.document.edit', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', function (string $content) use ($assertRoleHasQr, $sigPath, $vibration): bool {
+                        $this->assertStringNotContainsString('/storage/'.$sigPath, $content);
+                        $this->assertStringNotContainsString('data:image/png;base64', $content);
+                        $this->assertStringContainsString('/verifikasi-ttd/qr/fmvib'.$vibration->id.'/', $content);
+                        foreach (['koordinator', 'project-leader', 'tl', 'manager'] as $role) {
+                            $assertRoleHasQr($content, $role, true);
+                        }
+
+                        return true;
+                    }),
+                ),
+            );
+
+        $this->actingAs($koordinator)
+            ->get(route('pdm.laporan.document.pdf', $period + ['download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Rejecting clears all workflow QR slots while keeping the creator auto-signature intact.
+        $wf->update(['status' => \App\Enums\ReportStatus::Verifikasi]);
+        $wf->steps()->where('sequence', 2)->update(['signed_by' => null, 'signed_at' => null]);
+        $wf->steps()->where('sequence', 3)->update(['signed_by' => null, 'signed_at' => null]);
+        $workflows->reject($tl, $wf->fresh('steps'), 'Perbaiki data vibrasi');
+
+        $this->actingAs($koordinator)
+            ->get(route('pdm.laporan.document.edit', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', function (string $content) use ($assertRoleHasQr, $vibration): bool {
+                        $this->assertStringContainsString('/verifikasi-ttd/qr/fmvib'.$vibration->id.'/', $content);
+                        foreach (['koordinator', 'project-leader', 'tl', 'manager'] as $role) {
+                            $assertRoleHasQr($content, $role, false);
+                        }
+
+                        return true;
+                    }),
+                ),
+            );
     }
 }

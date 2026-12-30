@@ -103,25 +103,24 @@
         $accWidth += $pct;
     }
     $isCompactGrid = count($columns) >= 15;
+    $colIndexByKey = [];
+    foreach ($columns as $i => $c) {
+        $colIndexByKey[$c['key']] = $i + 1;
+    }
 @endphp
 <div class="form-title">{{ $section['title'] }}</div>
 @if(! empty($section['note']))
     <div class="form-note">{{ $section['note'] }}</div>
 @endif
 <table class="grid grid-fixed{{ $isCompactGrid ? ' grid-compact' : '' }} th-{{ $form->headerColor() }}">
-    <colgroup>
-        @foreach($colWidths as $pct)
-            <col style="width: {{ $pct }}%;">
-        @endforeach
-    </colgroup>
     <thead>
         <tr class="group-head">
-            <th rowspan="{{ $headRows }}">No</th>
+            <th rowspan="{{ $headRows }}" style="width: {{ $colWidths[0] }}%;">No</th>
             @foreach($groupCells as $cell)
                 @if($cell['group'] !== null)
                     <th colspan="{{ $cell['span'] }}">{{ $cell['label'] }}</th>
                 @else
-                    <th rowspan="{{ $headRows - ($hasUnits && isset($cell['column']['unit']) ? 1 : 0) }}">{{ $cell['label'] }}</th>
+                    <th rowspan="{{ $headRows - ($hasUnits && isset($cell['column']['unit']) ? 1 : 0) }}" style="width: {{ $colWidths[$colIndexByKey[$cell['column']['key']]] }}%;">{{ $cell['label'] }}</th>
                 @endif
             @endforeach
         </tr>
@@ -129,7 +128,7 @@
             <tr>
                 @foreach($columns as $c)
                     @if(isset($c['group']))
-                        <th>{{ $c['label'] }}</th>
+                        <th style="width: {{ $colWidths[$colIndexByKey[$c['key']]] }}%;">{{ $c['label'] }}</th>
                     @endif
                 @endforeach
             </tr>

@@ -3,15 +3,24 @@
 namespace Tests\Feature\Pdm;
 
 use App\Enums\EmployeePosition;
+use App\Enums\ReportModule;
 use App\Enums\RoleName;
 use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Models\Employee;
+use App\Models\HarAxialConrod;
 use App\Models\HarBatteryVoltage;
+use App\Models\HarDocumentRecord;
 use App\Models\HarPrelubeTest;
 use App\Models\HarVibration;
 use App\Models\Machine;
+use App\Models\PdmDocumentRecord;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Services\Har\HarAxialConrodPdfBuilder;
+use App\Services\Har\HarVibrationPdfBuilder;
+use App\Services\Reports\FormulirSignatureService;
+use App\Services\Reports\ReportWorkflowService;
+use App\Services\Reports\SignatureQrService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
@@ -397,5 +406,147 @@ class PdmFormulirTest extends TestCase
             ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('pdf_url', fn (string $url) => str_contains($url, '/har/formulir-pemeliharaan/hydrotest/pdf')));
         $this->actingAs($pdm)->get(route('pdm.formulir.vibration.index', $query))->assertOk();
         $this->assertFalse(Route::has('pdm.formulir.hydrotest.index'));
+    }
+
+    public function test_standalone_formulir_pdf_uses_creator_qr_and_workflow_approval_instead_of_master_signature_or_static_stamp(): void
+    {
+        $sigPath = UploadedFile::fake()->image('ttd-pegawai.png', 100, 50)->store('signatures', 'public');
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $pdm->id,
+            'name' => 'Pembuat Form Uji',
+            'position' => EmployeePosition::KoordinatorPdm->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $koordinatorHar = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $koordinatorHar->id,
+            'name' => 'Koordinator HAR Uji',
+            'position' => EmployeePosition::KoordinatorPemeliharaan->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $pl = $this->userWithRole(RoleName::ProjectLeader, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $pl->id,
+            'name' => 'Project Leader Uji',
+            'position' => EmployeePosition::ProjectLeader->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $tl->id,
+            'name' => 'TL Har Uji',
+            'position' => EmployeePosition::TeamLeaderPemeliharaan->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $manager = $this->userWithRole(RoleName::ManagerUl, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $manager->id,
+            'name' => 'Manager UL Uji',
+            'position' => EmployeePosition::ManagerUl->value,
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $axial = HarAxialConrod::query()->create([
+            'unit_id' => $this->unit->id,
+            'machine_id' => $this->machine->id,
+            'test_date' => '2026-09-10',
+            'cylinders_count' => 2,
+            'measurements' => [['cylinder' => 1], ['cylinder' => 2]],
+            'created_by' => $pdm->id,
+        ]);
+        $vibration = HarVibration::query()->create([
+            'unit_id' => $this->unit->id,
+            'machine_id' => $this->machine->id,
+            'test_date' => '2026-09-10',
+            'measurements' => [['pos' => 1, 'point' => 'A1', 'v_max' => '1,5', 'v_min' => '1,2', 'v_avg' => '1,35']],
+            'created_by' => $pdm->id,
+        ]);
+
+        $sigService = app(FormulirSignatureService::class);
+
+        // Before report approval: creator QR is auto-signed; TL & Manager slots are empty; no master signature / static stamp.
+        foreach ([
+            ['axial-conrod', $axial, HarAxialConrodPdfBuilder::class],
+            ['vibration', $vibration, HarVibrationPdfBuilder::class],
+        ] as [$slug, $record, $builderClass]) {
+            $builder = app($builderClass);
+            $data = $builder->buildData($this->unit, $this->machine, $record->toArray());
+            $sig = $sigService->forTechnicalFormulir($slug, $record, $this->unit, 9, 2026, module: null, inlineQr: true);
+            $data['signature_marks'] = $sig['marks'];
+            $html = $builder->renderHtml($data);
+
+            $this->assertStringNotContainsString($sigPath, $html);
+            $this->assertStringNotContainsString('suryadi_stamp', $html);
+            $this->assertStringNotContainsString('suryadi_sig', $html);
+            $this->assertStringContainsString('data:image/png;base64,', (string) $sig['marks']['creator']['qr']);
+            $this->assertNull($sig['marks']['tl']['qr']);
+            $this->assertNull($sig['marks']['manager']['qr']);
+        }
+
+        // Verify standalone PDF routes return valid PDFs.
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+        $this->actingAs($pdm)->get(route('har.formulir-pemeliharaan.axial-conrod.pdf', $query))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->actingAs($pdm)->get(route('pdm.formulir.vibration.pdf', $query))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Verify QR PNG endpoint returns 200 image/png with valid token and 404 when tampered.
+        $qrService = app(SignatureQrService::class);
+        $ref = $qrService->formulirCreatorRef('axc', $axial->id);
+        $token = $qrService->tokenForRef($ref, $axial->id);
+        $this->get(route('signature.qr', ['ref' => $ref, 'token' => $token]))
+            ->assertOk()->assertHeader('content-type', 'image/png');
+        $this->get(route('signature.qr', ['ref' => $ref, 'token' => 'tampered']))
+            ->assertNotFound();
+
+        // Approve HarPengusahaan workflow for axial-conrod & Pdm workflow for vibration.
+        HarDocumentRecord::query()->create([
+            'unit_id' => $this->unit->id,
+            'type' => 'pengusahaan',
+            'year' => 2026,
+            'month' => 9,
+            'format' => 'html',
+            'content_html' => '<p>Test</p>',
+            'content_version' => 12,
+        ]);
+        PdmDocumentRecord::query()->create([
+            'unit_id' => $this->unit->id,
+            'type' => 'bulanan',
+            'year' => 2026,
+            'month' => 9,
+            'format' => 'html',
+            'content_html' => '<p>Test</p>',
+            'content_version' => 13,
+        ]);
+
+        $workflows = app(ReportWorkflowService::class);
+        $harWf = $workflows->submit($koordinatorHar, ReportModule::HarPengusahaan, $this->unit, 9, 2026);
+        $harWf = $workflows->approve($tl, $harWf);
+        $workflows->ratify($manager, $harWf);
+
+        $pdmWf = $workflows->submit($pdm, ReportModule::Pdm, $this->unit, 9, 2026);
+        $pdmWf = $workflows->verify($pl, $pdmWf);
+        $pdmWf = $workflows->approve($tl, $pdmWf);
+        $workflows->ratify($manager, $pdmWf);
+
+        foreach ([
+            ['axial-conrod', $axial],
+            ['vibration', $vibration],
+        ] as [$slug, $record]) {
+            $sigAfter = $sigService->forTechnicalFormulir($slug, $record, $this->unit, 9, 2026, module: null, inlineQr: true);
+            $this->assertStringStartsWith('data:image/png;base64,', (string) $sigAfter['marks']['tl']['qr']);
+            $this->assertStringStartsWith('data:image/png;base64,', (string) $sigAfter['marks']['manager']['qr']);
+            $this->assertStringStartsWith('data:image/png;base64,', (string) $sigAfter['marks']['creator']['qr']);
+        }
     }
 }

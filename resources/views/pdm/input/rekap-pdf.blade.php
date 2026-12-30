@@ -117,11 +117,6 @@
             @endphp
             <div class="recap-group{{ count($group['rows']) <= 22 ? ' recap-keep' : '' }}">
                 <table class="recap recap-block">
-                    <colgroup>
-                        @foreach ($blockColWidths as $pct)
-                            <col style="width: {{ $pct }}%;">
-                        @endforeach
-                    </colgroup>
                     <thead>
                         <tr class="recap-group-banner">
                             <th colspan="{{ $colCount }}">
@@ -131,7 +126,7 @@
                         <tr>
                             @foreach ($columns as $i => $col)
                                 @if (empty($col['group']))
-                                    <th rowspan="{{ ($hasGroups ? 2 : 1) + ($hasUnits && empty($col['unit']) ? 1 : 0) }}">{{ $col['label'] }}</th>
+                                    <th rowspan="{{ ($hasGroups ? 2 : 1) + ($hasUnits && empty($col['unit']) ? 1 : 0) }}" style="width: {{ $blockColWidths[$i] }}%;">{{ $col['label'] }}</th>
                                 @elseif ($i === 0 || ($columns[$i - 1]['group'] ?? null) !== $col['group'])
                                     <th colspan="{{ collect($columns)->where('group', $col['group'])->count() }}">{{ $col['group'] }}</th>
                                 @endif
@@ -139,9 +134,9 @@
                         </tr>
                         @if ($hasGroups)
                             <tr class="recap-subhead">
-                                @foreach ($columns as $col)
+                                @foreach ($columns as $i => $col)
                                     @if (! empty($col['group']))
-                                        <th>{{ $col['label'] }}</th>
+                                        <th style="width: {{ $blockColWidths[$i] }}%;">{{ $col['label'] }}</th>
                                     @endif
                                 @endforeach
                             </tr>
@@ -174,16 +169,11 @@
             </div>
         @empty
             <table class="recap recap-block">
-                <colgroup>
-                    @foreach ($blockColWidths as $pct)
-                        <col style="width: {{ $pct }}%;">
-                    @endforeach
-                </colgroup>
                 <thead>
                     <tr>
                         @foreach ($columns as $i => $col)
                             @if (empty($col['group']))
-                                <th rowspan="{{ ($hasGroups ? 2 : 1) + ($hasUnits && empty($col['unit']) ? 1 : 0) }}">{{ $col['label'] }}</th>
+                                <th rowspan="{{ ($hasGroups ? 2 : 1) + ($hasUnits && empty($col['unit']) ? 1 : 0) }}" style="width: {{ $blockColWidths[$i] }}%;">{{ $col['label'] }}</th>
                             @elseif ($i === 0 || ($columns[$i - 1]['group'] ?? null) !== $col['group'])
                                 <th colspan="{{ collect($columns)->where('group', $col['group'])->count() }}">{{ $col['group'] }}</th>
                             @endif
@@ -191,9 +181,9 @@
                     </tr>
                     @if ($hasGroups)
                         <tr class="recap-subhead">
-                            @foreach ($columns as $col)
+                            @foreach ($columns as $i => $col)
                                 @if (! empty($col['group']))
-                                    <th>{{ $col['label'] }}</th>
+                                    <th style="width: {{ $blockColWidths[$i] }}%;">{{ $col['label'] }}</th>
                                 @endif
                             @endforeach
                         </tr>
@@ -219,29 +209,24 @@
         @endforelse
     @else
         <table class="recap recap-flat">
-            <colgroup>
-                @foreach ($flatColWidths as $pct)
-                    <col style="width: {{ $pct }}%;">
-                @endforeach
-            </colgroup>
             <thead>
                 <tr>
-                    <th rowspan="{{ $hasUnits ? 3 : 2 }}">No</th>
-                    <th rowspan="{{ $hasUnits ? 3 : 2 }}">Mesin</th>
-                    <th rowspan="{{ $hasUnits ? 3 : 2 }}">Tanggal Uji</th>
+                    <th rowspan="{{ $hasUnits ? 3 : 2 }}" style="width: 2.5%;">No</th>
+                    <th rowspan="{{ $hasUnits ? 3 : 2 }}" style="width: 7.5%;">Mesin</th>
+                    <th rowspan="{{ $hasUnits ? 3 : 2 }}" style="width: 6.5%;">Tanggal Uji</th>
                     @foreach ($columns as $i => $col)
                         @if (empty($col['group']))
-                            <th rowspan="2">{{ $col['label'] }}</th>
+                            <th rowspan="2" style="width: {{ $flatColWidths[$i + 3] }}%;">{{ $col['label'] }}</th>
                         @elseif ($i === 0 || ($columns[$i - 1]['group'] ?? null) !== $col['group'])
                             <th colspan="{{ collect($columns)->where('group', $col['group'])->count() }}">{{ $col['group'] }}</th>
                         @endif
                     @endforeach
-                    <th rowspan="{{ $hasUnits ? 3 : 2 }}">Status / Kesimpulan</th>
+                    <th rowspan="{{ $hasUnits ? 3 : 2 }}" style="width: 17%;">Status / Kesimpulan</th>
                 </tr>
                 <tr class="recap-subhead">
-                    @foreach ($columns as $col)
+                    @foreach ($columns as $i => $col)
                         @if (! empty($col['group']))
-                            <th>{{ $col['label'] }}</th>
+                            <th style="width: {{ $flatColWidths[$i + 3] }}%;">{{ $col['label'] }}</th>
                         @endif
                     @endforeach
                 </tr>

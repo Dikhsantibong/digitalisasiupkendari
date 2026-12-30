@@ -189,45 +189,36 @@
 
     {{-- DATA TABLE JADWAL MEETING PDM --}}
     @php
-        $dayBudget = 61.5;
+        $dayBudget = 61.0;
         $eachDay = round($dayBudget / max(1, $daysInMonth), 3);
+        $dayWidths = [];
         $dayAcc = 0.0;
+        foreach ($days as $i => $d) {
+            $dw = $i === $daysInMonth - 1 ? round($dayBudget - $dayAcc, 3) : $eachDay;
+            $dayWidths[$i] = $dw;
+            $dayAcc += $dw;
+        }
     @endphp
     <table class="data-table">
-        <colgroup>
-            <col style="width: 16%;">
-            <col style="width: 7.5%;">
-            @foreach ($days as $d)
-                @php
-                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
-                    $dayAcc += $dw;
-                @endphp
-                <col style="width: {{ $dw }}%;">
-            @endforeach
-            <col style="width: 3.8%;">
-            <col style="width: 3.6%;">
-            <col style="width: 3.8%;">
-            <col style="width: 3.8%;">
-        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" class="th-orange">URAIAN</th>
-                <th rowspan="2" class="th-orange">
+                <th rowspan="2" class="th-orange" style="width: 16.5%;">URAIAN</th>
+                <th rowspan="2" class="th-orange" style="width: 7.5%;">
                     {{ strtoupper($month_name) }} {{ $year }}
                 </th>
                 @foreach ($days as $d)
-                    <th class="th-orange th-day">
+                    <th class="th-orange th-day" style="width: {{ $dayWidths[$loop->index] }}%;">
                         {{ $d['dow'] }}
                     </th>
                 @endforeach
-                <th rowspan="2" class="th-orange">RENCANA</th>
-                <th rowspan="2" class="th-orange">TARGET</th>
-                <th rowspan="2" class="th-orange">REALISASI</th>
-                <th rowspan="2" class="th-orange">A. KINERJA</th>
+                <th rowspan="2" class="th-orange" style="width: 3.8%; font-size: 6px;">RENCANA</th>
+                <th rowspan="2" class="th-orange" style="width: 3.5%; font-size: 6px;">TARGET</th>
+                <th rowspan="2" class="th-orange" style="width: 3.8%; font-size: 6px;">REALISASI</th>
+                <th rowspan="2" class="th-orange" style="width: 3.9%; font-size: 6px;">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach ($days as $d)
-                    <th class="th-orange th-day">
+                    <th class="th-orange th-day" style="width: {{ $dayWidths[$loop->index] }}%;">
                         {{ $d['day'] }}
                     </th>
                 @endforeach
@@ -333,13 +324,7 @@
                 {{-- PROJECT LEADER --}}
                 <td style="width: 50%;">
                     <div>{{ $meta?->disetujui_jabatan ?: 'Project Leader' }}</div>
-                    <div class="sign-space">
-                        @if (!empty($signatureDisetujui))
-                            <img src="{{ $signatureDisetujui }}" class="sign-img" alt="TTD Project Leader">
-                        @else
-                            &nbsp;
-                        @endif
-                    </div>
+                    @include('reports.partials.workflow-signature-slot', ['role' => 'project-leader', 'mark' => $workflowMarks['project-leader'] ?? [], 'height' => 48, 'qrSize' => 42])
                     <div style="font-weight: bold; text-decoration: underline;">
                         {{ $meta?->disetujui_nama ?: '..........................................' }}
                     </div>
@@ -348,13 +333,7 @@
                 {{-- KOORDINATOR --}}
                 <td style="width: 50%;">
                     <div>{{ \App\Enums\EmployeePosition::signerText($meta?->dibuat_jabatan ?: 'Koordinator Pemeliharaan') }}</div>
-                    <div class="sign-space">
-                        @if (!empty($signatureDibuat))
-                            <img src="{{ $signatureDibuat }}" class="sign-img" alt="TTD Koordinator">
-                        @else
-                            &nbsp;
-                        @endif
-                    </div>
+                    @include('reports.partials.workflow-signature-slot', ['role' => 'koordinator', 'mark' => $workflowMarks['koordinator'] ?? [], 'height' => 48, 'qrSize' => 42])
                     <div style="font-weight: bold; text-decoration: underline;">
                         {{ $meta?->dibuat_nama ?: '..........................................' }}
                     </div>
