@@ -26,7 +26,7 @@
         table { border-collapse: collapse; width: 100%; }
         .title { text-align: center; font-weight: bold; font-size: 11px; line-height: 1.4; margin: 2px 0 6px; }
         .sheet th, .sheet td { border: 0.6px solid #000; padding: 1.5px 3px; }
-        .sheet th { background: #e5e7eb; text-align: center; font-size: 7px; }
+        .sheet th { background: #163a5f; color: #ffffff; text-align: center; font-size: 7px; }
         .sheet td { text-align: right; }
         .sheet td.l { text-align: left; font-weight: bold; white-space: nowrap; }
         .sheet td.c { text-align: center; }

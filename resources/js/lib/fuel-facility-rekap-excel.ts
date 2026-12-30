@@ -38,6 +38,7 @@ export async function downloadRekapPenerimaanBbmExcel(
     unitName: string,
     month: number,
     year: number,
+    filterSuffix?: string,
 ): Promise<void> {
     const workbook = new ExcelJS.Workbook();
     const ws = workbook.addWorksheet('REKAP PENERIMAAN BBM', {
@@ -99,6 +100,7 @@ export async function downloadRekapPenerimaanBbmExcel(
     }
 
     const logoBase64 = await loadImageBase64('/logo/sidebar-logo.png');
+
     if (logoBase64) {
         const logoId = workbook.addImage({
             base64: logoBase64,
@@ -175,6 +177,7 @@ export async function downloadRekapPenerimaanBbmExcel(
 
         if (item?.penerima_qr) {
             const qrBase64 = await loadImageBase64(item.penerima_qr);
+
             if (qrBase64) {
                 const qrId = workbook.addImage({
                     base64: qrBase64,
@@ -190,8 +193,9 @@ export async function downloadRekapPenerimaanBbmExcel(
 
     const slugUnit = unitName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const mm = String(month).padStart(2, '0');
+    const periodPart = filterSuffix ? filterSuffix : `${year}-${mm}`;
     await downloadWorkbook(
         workbook,
-        `rekap-penerimaan-bbm-${slugUnit}-${year}-${mm}.xlsx`,
+        `rekap-penerimaan-bbm-${slugUnit}-${periodPart}.xlsx`,
     );
 }

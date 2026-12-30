@@ -91,10 +91,11 @@
         .data-table thead th {
             font-size: 7px;
             font-weight: bold;
-            background-color: #f8fafc;
+            background-color: #163a5f;
+            color: #ffffff;
         }
         .th-day-red {
-            background-color: #ff0000 !important;
+            background-color: #991b1b !important;
             color: #ffffff !important;
             font-weight: bold;
         }
@@ -104,7 +105,8 @@
             font-weight: bold;
         }
         .row-category td {
-            background-color: #f1f5f9;
+            background-color: #dbe7f3;
+            color: #0b2545;
             font-weight: bold;
             font-size: 8px;
             text-align: left;

@@ -56,7 +56,7 @@
         .ident td.k { width: 70px; }
         h2 { font-size: 9px; margin: 10px 0 4px 0; text-transform: uppercase; }
         .grid th, .grid td { border: 0.6px solid #000; padding: 2px 3px; vertical-align: top; }
-        .grid th { background: #e6e6e6; font-weight: bold; text-align: center; }
+        .grid th { background: #163a5f; color: #ffffff; font-weight: bold; text-align: center; }
         .grid td.c { text-align: center; }
         .grid td.r { text-align: right; }
         .grid tr.total td { font-weight: bold; }

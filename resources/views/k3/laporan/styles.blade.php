@@ -20,7 +20,7 @@ body { font-size: 11px; color: #000; }
 .toc-table td.n { width: 34px; font-weight: bold; }
 .toc-table td.pg { width: 60px; text-align: right; white-space: nowrap; font-weight: bold; }
 .toc-table td.pg a { color: #000; text-decoration: none; }
-.toc-table tr.toc-head td { font-weight: bold; font-size: 8.5pt; background-color: #f1f5f9; border-top: 1px solid #0b2545; border-bottom: 1px solid #0b2545; }
+.toc-table tr.toc-head td { font-weight: bold; font-size: 8.5pt; background-color: #e8f0f8; color: #0b2545; border-top: 1px solid #0b2545; border-bottom: 1px solid #0b2545; }
 .k3-org { text-align: center; font-weight: bold; line-height: 1.35; font-size: 12px; }
 .k3-org small { font-weight: normal; }
 .k3-meta { border: 1px solid #000; border-collapse: collapse; width: 100%; font-size: 10px; }
@@ -37,7 +37,7 @@ body { font-size: 11px; color: #000; }
 .k3-toc td.n { width: 28px; font-weight: bold; }
 .k3-data { width: 100%; border-collapse: collapse; margin-top: 4px; }
 .k3-data th, .k3-data td { border: 1px solid #000; padding: 2px 4px; }
-.k3-data th { background: #eee; text-align: center; }
+.k3-data th { background-color: #163a5f; color: #ffffff; text-align: center; }
 .k3-data td.c { text-align: center; }
 .k3-note { color: #555; }
 .k3-nihil { font-weight: bold; }
@@ -48,14 +48,14 @@ body { font-size: 11px; color: #000; }
 /* Standard Data Tables */
 .report-table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 12px; font-family: 'DejaVu Sans', Arial, sans-serif; }
 .report-table th, .report-table td { border: 1px solid #64748b; padding: 4px 6px; vertical-align: middle; }
-.report-table th { background-color: #f1f5f9; color: #0f172a; font-weight: bold; font-size: 8.5px; text-align: center; }
+.report-table th { background-color: #163a5f; color: #ffffff; border-color: #2c5282; font-weight: bold; font-size: 8.5px; text-align: center; }
 .report-table td { font-size: 8px; color: #1e293b; }
 .report-table tbody tr:nth-child(even) { background-color: #f8fafc; }
 
 /* Wide Landscape Tables */
 .wide-table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; font-family: 'DejaVu Sans', Arial, sans-serif; }
 .wide-table th, .wide-table td { border: 1px solid #475569; padding: 3px 4px; vertical-align: middle; }
-.wide-table th { background-color: #e2e8f0; color: #0f172a; font-weight: bold; font-size: 7.5px; text-align: center; line-height: 1.2; }
+.wide-table th { background-color: #163a5f; color: #ffffff; border-color: #2c5282; font-weight: bold; font-size: 7.5px; text-align: center; line-height: 1.2; }
 .wide-table td { font-size: 7.5px; color: #1e293b; }
 .wide-table tbody tr:nth-child(even) { background-color: #f8fafc; }
 
@@ -66,6 +66,7 @@ body { font-size: 11px; color: #000; }
 
 /* Pekerjaan Rutin Matrix Cells */
 .th-day-red { color: #dc2626 !important; font-weight: bold; }
+.wide-table th.th-day-red { background-color: #991b1b !important; color: #ffffff !important; font-weight: bold; }
 .td-red { background-color: #fca5a5 !important; }
 .td-green { background-color: #86efac !important; color: #000 !important; font-weight: bold; }
 .td-yellow { background-color: #fef08a !important; color: #000 !important; font-weight: bold; }
@@ -189,8 +190,8 @@ body { font-size: 11px; color: #000; }
     padding: 2px 5px;
 }
 .k3-resume-table th {
-    background-color: #93c5fd;
-    color: #000;
+    background-color: #163a5f;
+    color: #ffffff;
     text-align: center;
     font-weight: bold;
     font-size: 7.5pt;
@@ -199,7 +200,8 @@ body { font-size: 11px; color: #000; }
     text-align: center;
 }
 .k3-resume-table .group-row {
-    background-color: #f1f5f9;
+    background-color: #e8f0f8;
+    color: #0b2545;
     font-weight: bold;
 }
 

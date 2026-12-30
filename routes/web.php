@@ -109,6 +109,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('feedback')->name('feedback.')->group(function (): void {
         Route::get('/', [FeedbackController::class, 'index'])->name('index');
         Route::post('/', [FeedbackController::class, 'store'])->name('store');
+        Route::post('{feedback}/balas', [FeedbackController::class, 'reply'])->name('reply');
+        Route::get('{feedback}/balas/{reply}/lampiran', [FeedbackController::class, 'replyAttachment'])->name('reply.attachment');
         Route::get('{feedback}/lampiran', [FeedbackController::class, 'attachment'])->name('attachment');
         Route::delete('{feedback}', [FeedbackController::class, 'destroy'])->name('destroy');
     });

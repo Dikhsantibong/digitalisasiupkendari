@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Enums\EmployeePosition;
+use App\Support\PdfCanvas;
 use App\Support\PdfText;
 use App\Support\PrintLogo;
 use App\Support\SafeRegex;
@@ -28,8 +29,12 @@ use Throwable;
  *   letterhead logo without transparency (PrintLogo): both cost time in every section;
  * - the sections still to render are spread over several `php artisan
  *   reports:render-pdf-parts` processes running at the same time
- *   (config reports.pdf_workers), largest first; anything a worker did not
- *   deliver is rendered here, so the result never depends on the workers.
+ *   (config reports.pdf_workers), fullest first; anything a worker did not
+ *   deliver is rendered here, so the result never depends on the workers;
+ * - a section is kept the moment it is finished, so a render the server cuts
+ *   off goes on where it stopped;
+ * - the fonts are cut down to the characters of a report once, not in every
+ *   section (PdfFonts, through PdfCanvas).
  */
 class SectionPdfRenderer
 {
@@ -38,6 +43,9 @@ class SectionPdfRenderer
 
     /** Kept parts not used for this many days are deleted (checked now and then). */
     private const KEEP_DAYS = 21;
+
+    /** What a section costs whatever it holds, counted in elements (sharing the work between the workers). */
+    private const FIXED_WEIGHT = 300;
 
     /**
      * Told how many sections are done while a report renders (BackgroundReportPdf's heartbeat).
@@ -76,18 +84,15 @@ class SectionPdfRenderer
         self::reportProgress(count($results), $total);
 
         if ($missing !== []) {
-            $rendered = $this->renderInWorkers($parts, array_keys($missing), count($results));
+            $results += $this->renderInWorkers($parts, $missing, count($results));
 
-            foreach ($missing as $index => $key) {
-                if (! isset($rendered[$index])) {
-                    self::reportProgress(count($results), $total);
-                }
-
-                $results[$index] = $rendered[$index]
-                    ?? self::renderDocument(self::document($parts[$index]['styles'], $parts[$index]['html'], $parts[$index]['orientation']), $parts[$index]['orientation'], $parts[$index]['track']);
-                $this->remember($key, $results[$index]);
+            foreach (array_diff_key($missing, $results) as $index => $key) {
                 self::reportProgress(count($results), $total);
+                $results[$index] = self::renderDocument(self::document($parts[$index]['styles'], $parts[$index]['html'], $parts[$index]['orientation']), $parts[$index]['orientation'], $parts[$index]['track']);
+                $this->remember($key, $results[$index]);
             }
+
+            self::reportProgress(count($results), $total);
 
             $this->pruneNowAndThen();
         }
@@ -113,9 +118,13 @@ class SectionPdfRenderer
      */
     public static function renderDocument(string $document, string $orientation, array $trackIds): array
     {
-        // Only the glyphs used: a whole DejaVu font (~350 KB) in every section made the merged PDF 5x bigger.
+        // Never the whole DejaVu font (~350 KB) in every section: PdfCanvas embeds the kept copy of
+        // PdfFonts, or only the glyphs used.
         $pdf = Pdf::loadHTML($document)->setPaper('a4', $orientation)->setOption('isFontSubsettingEnabled', true);
         $dompdf = $pdf->getDomPDF();
+        $dompdf->setCanvas(new PdfCanvas('a4', $orientation, $dompdf));
+        // A canvas of its own for measuring text, so a font only measured is not embedded.
+        $dompdf->getFontMetrics()->setCanvas(new PdfCanvas('a4', $orientation, $dompdf));
 
         $anchors = [];
         if ($trackIds !== []) {
@@ -155,31 +164,37 @@ class SectionPdfRenderer
     }
 
     /**
-     * Runs the worker command over the given parts; returns what the workers rendered.
+     * Runs the worker command over the given parts; keeps and returns what the workers rendered.
      *
      * @param  list<array{html: string, styles: string, orientation: string, track: list<string>}>  $parts
-     * @param  list<int>  $indexes
+     * @param  array<int, string>  $missing  index of a part => its key
      * @return array<int, array{pdf: string, pages: int, anchors: array<string, int>}>
      */
-    private function renderInWorkers(array $parts, array $indexes, int $alreadyDone): array
+    private function renderInWorkers(array $parts, array $missing, int $alreadyDone): array
     {
-        $workers = min(self::workers(), count($indexes));
+        $workers = min(self::workers(), count($missing));
         if ($workers < 2) {
             return [];
         }
 
         $directory = storage_path('app'.DIRECTORY_SEPARATOR.'pdf-tmp'.DIRECTORY_SEPARATOR.'parts-'.bin2hex(random_bytes(8)));
         File::ensureDirectoryExists($directory);
+        $rendered = [];
 
         try {
-            // Largest sections first, each to the least loaded worker.
-            usort($indexes, fn (int $a, int $b): int => strlen($parts[$b]['html']) <=> strlen($parts[$a]['html']));
+            // Fullest sections first, each to the least loaded worker. The time goes into the number of
+            // elements: the length of the HTML is mostly the inline logos and photos.
+            $weights = [];
+            foreach (array_keys($missing) as $index) {
+                $weights[$index] = self::FIXED_WEIGHT + substr_count($parts[$index]['html'], '<');
+            }
+            arsort($weights);
             $loads = array_fill(0, $workers, 0);
             $jobs = array_fill(0, $workers, []);
 
-            foreach ($indexes as $index) {
+            foreach ($weights as $index => $weight) {
                 $worker = array_keys($loads, min($loads), true)[0];
-                $loads[$worker] += strlen($parts[$index]['html']);
+                $loads[$worker] += $weight;
 
                 $documentPath = $directory.DIRECTORY_SEPARATOR.$index.'.html';
                 file_put_contents($documentPath, self::document($parts[$index]['styles'], $parts[$index]['html'], $parts[$index]['orientation']));
@@ -203,11 +218,23 @@ class SectionPdfRenderer
                 }
             })->start();
 
-            // Heartbeat with the sections the workers have finished so far.
+            // Takes in what the workers have finished so far, with a heartbeat.
+            $waiting = array_column(array_merge(...$jobs), null, 'index');
+            $collect = function () use (&$waiting, &$rendered, $missing): void {
+                foreach ($waiting as $index => $job) {
+                    $result = self::finishedJob($job);
+                    if ($result !== null) {
+                        $rendered[$index] = $result;
+                        $this->remember($missing[$index], $result);
+                        unset($waiting[$index]);
+                    }
+                }
+            };
             $lastReported = -1;
             $lastBeat = 0.0;
             while ($running->running()->isNotEmpty()) {
-                $done = min(count($parts), $alreadyDone + max(0, count(glob($directory.DIRECTORY_SEPARATOR.'*.json') ?: []) - $workers));
+                $collect();
+                $done = $alreadyDone + count($rendered);
                 $now = microtime(true);
                 if ($done !== $lastReported || $now - $lastBeat >= 2.0) {
                     self::reportProgress($done, count($parts));
@@ -227,24 +254,30 @@ class SectionPdfRenderer
                 }
             }
 
-            $rendered = [];
-            foreach (array_merge(...$jobs) as $job) {
-                $meta = is_file($job['meta']) ? json_decode((string) file_get_contents($job['meta']), true) : null;
-                $pdf = is_file($job['pdf']) ? (string) file_get_contents($job['pdf']) : '';
-
-                if (is_array($meta) && str_starts_with($pdf, '%PDF')) {
-                    $rendered[$job['index']] = ['pdf' => $pdf, 'pages' => (int) $meta['pages'], 'anchors' => (array) $meta['anchors']];
-                }
-            }
+            $collect();
 
             return $rendered;
         } catch (Throwable $exception) {
             Log::warning('Report PDF workers could not run; rendering in the request process.', ['error' => $exception->getMessage()]);
 
-            return [];
+            return $rendered;
         } finally {
             File::deleteDirectory($directory);
         }
+    }
+
+    /**
+     * What a worker wrote for one section; null while it is not finished (the meta file comes last).
+     *
+     * @param  array{pdf: string, meta: string}  $job
+     * @return array{pdf: string, pages: int, anchors: array<string, int>}|null
+     */
+    private static function finishedJob(array $job): ?array
+    {
+        $meta = is_file($job['meta']) ? json_decode((string) @file_get_contents($job['meta']), true) : null;
+        $pdf = is_array($meta) && is_file($job['pdf']) ? (string) file_get_contents($job['pdf']) : '';
+
+        return str_starts_with($pdf, '%PDF') ? ['pdf' => $pdf, 'pages' => (int) $meta['pages'], 'anchors' => (array) $meta['anchors']] : null;
     }
 
     /**

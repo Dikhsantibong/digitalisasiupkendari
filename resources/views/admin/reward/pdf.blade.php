@@ -16,7 +16,7 @@
         .card-name { font-size: 9px; font-weight: bold; color: #0f172a; margin-top: 2px; }
         .card-sub { font-size: 7.5px; color: #475569; margin-top: 1px; }
         .grid th, .grid td { border: 0.6px solid #475569; padding: 3px 4px; vertical-align: top; }
-        .grid th { background: #e2e8f0; font-size: 7.5px; font-weight: bold; text-align: center; }
+        .grid th { background: #163a5f; color: #ffffff; font-size: 7.5px; font-weight: bold; text-align: center; }
         .grid td { font-size: 7.8px; }
         .c { text-align: center; }
         .r { text-align: right; }

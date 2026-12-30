@@ -117,15 +117,15 @@
             vertical-align: middle;
         }
         .data-table thead th {
-            background-color: #f3f4f6;
+            background-color: #163a5f;
             font-weight: bold;
-            color: #000;
+            color: #ffffff;
         }
         .th-green-accent {
             border-top: 2.5px solid #70ad47 !important;
         }
         .th-day-red {
-            background-color: #ff0000 !important;
+            background-color: #991b1b !important;
             color: #ffffff !important;
             font-weight: bold;
         }
@@ -135,7 +135,8 @@
             font-weight: bold;
         }
         .row-category {
-            background-color: #fafafa;
+            background-color: #dbe7f3;
+            color: #0b2545;
             font-weight: bold;
         }
         .text-left {

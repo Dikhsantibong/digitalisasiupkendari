@@ -675,8 +675,8 @@
             <tbody>
                 @foreach($jadwal5s5r as $gIdx => $group)
                     <tr>
-                        <td class="text-center font-bold" style="background-color: #e2e8f0;">{{ ['I', 'II'][$gIdx] ?? '' }}</td>
-                        <td colspan="5" class="font-bold" style="background-color: #e2e8f0;">{{ $group['label'] }} ({{ count($group['rows']) }} pelaksana)</td>
+                        <td class="text-center font-bold" style="background-color: #dbe7f3; color: #0b2545;">{{ ['I', 'II'][$gIdx] ?? '' }}</td>
+                        <td colspan="5" class="font-bold" style="background-color: #dbe7f3; color: #0b2545;">{{ $group['label'] }} ({{ count($group['rows']) }} pelaksana)</td>
                     </tr>
                     @forelse($group['rows'] as $idx => $s5)
                         <tr>

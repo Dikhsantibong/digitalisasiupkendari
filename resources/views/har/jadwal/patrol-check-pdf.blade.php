@@ -76,12 +76,13 @@
             vertical-align: middle;
         }
         .data-table th {
-            background-color: #ffffff;
+            background-color: #163a5f;
+            color: #ffffff;
             font-weight: bold;
         }
         .data-table th.th-red, .data-table td.td-red {
-            background-color: #dc2626 !important;
-            color: #000000;
+            background-color: #991b1b !important;
+            color: #ffffff !important;
             font-weight: bold;
         }
         .cell-piket {

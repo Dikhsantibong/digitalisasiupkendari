@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\UserFeedback;
+use App\Models\UserFeedbackMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -233,5 +234,164 @@ class FeedbackTest extends TestCase
         // Super Admin can delete fb2.
         $this->actingAs($admin)->delete(route('admin.feedback.destroy', $fb2))->assertRedirect();
         $this->assertDatabaseMissing('user_feedbacks', ['id' => $fb2->id]);
+    }
+
+    public function test_two_way_chat_replies_with_attachments_and_notifications(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia']);
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+
+        $this->actingAs($operator)->post(route('feedback.store'), [
+            'category' => 'kendala',
+            'subject' => 'Tombol simpan macet',
+            'message' => 'Saat klik simpan di logsheet tidak merespons.',
+        ])->assertSessionHasNoErrors();
+
+        $feedback = UserFeedback::query()->sole();
+
+        // Admin replies with a photo attachment.
+        $this->actingAs($admin)->post(route('admin.feedback.reply', $feedback), [
+            'message' => 'Bisa kirim screenshot konsol atau bagian jam berapa?',
+            'attachment' => UploadedFile::fake()->image('admin-guide.png', 150, 150),
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $adminReply = UserFeedbackMessage::query()->where('feedback_id', $feedback->id)->sole();
+        $this->assertTrue($adminReply->is_admin);
+        $this->assertSame($admin->id, $adminReply->user_id);
+        $this->assertNotNull($adminReply->attachment_path);
+        Storage::disk('local')->assertExists($adminReply->attachment_path);
+
+        $feedback->refresh();
+        $this->assertSame('Bisa kirim screenshot konsol atau bagian jam berapa?', $feedback->admin_reply);
+        $this->assertSame($admin->id, $feedback->replied_by);
+        $this->assertNotNull($feedback->replied_at);
+        $this->assertSame(1, $operator->notifications()->count());
+
+        // Operator replies back with a screenshot.
+        $this->actingAs($operator)->post(route('feedback.reply', $feedback), [
+            'message' => 'Ini screenshot jam 02:00 Pak.',
+            'attachment' => UploadedFile::fake()->image('operator-shot.png', 150, 150),
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $userReply = UserFeedbackMessage::query()
+            ->where('feedback_id', $feedback->id)
+            ->where('is_admin', false)
+            ->sole();
+        $this->assertSame($operator->id, $userReply->user_id);
+        $this->assertNotNull($userReply->attachment_path);
+        Storage::disk('local')->assertExists($userReply->attachment_path);
+        // Admin received 1 notification for the new feedback + 1 for the chat reply.
+        $this->assertSame(2, $admin->notifications()->count());
+
+        // Both parties can download reply attachments.
+        $this->actingAs($operator)->get(route('feedback.reply.attachment', [$feedback, $adminReply]))->assertOk();
+        $this->actingAs($admin)->get(route('feedback.reply.attachment', [$feedback, $userReply]))->assertOk();
+
+        // Inertia payload carries ordered messages to both submitter and admin pages.
+        $this->actingAs($operator)->get(route('feedback.index'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('items.0.reply_count', 2)
+                ->where('items.0.last_reply_is_admin', false)
+                ->where('items.0.can_delete', false)
+                ->has('items.0.messages', 2)
+                ->where('items.0.messages.0.is_admin', true)
+                ->where('items.0.messages.1.is_admin', false));
+
+        $this->actingAs($admin)->get(route('admin.feedback.index'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('items.data.0.reply_count', 2)
+                ->where('items.data.0.last_reply_is_admin', false)
+                ->has('items.data.0.messages', 2));
+
+        // Admin sends final reply with close=true.
+        $this->actingAs($admin)->post(route('admin.feedback.reply', $feedback), [
+            'message' => 'Sudah diperbaiki, silakan coba kembali.',
+            'close' => true,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $feedback->refresh();
+        $this->assertSame(UserFeedback::STATUS_CLOSED, $feedback->status);
+        $this->assertSame($admin->id, $feedback->closed_by);
+        $this->assertNotNull($feedback->closed_at);
+        $this->assertSame(3, $feedback->messages()->count());
+        $this->assertSame(2, $operator->notifications()->count());
+    }
+
+    public function test_chat_reply_guards_authorization_closed_threads_and_cleans_up_attachments(): void
+    {
+        $unit = Unit::factory()->create();
+        $alice = $this->userWithRole(RoleName::Operator, $unit);
+        $bob = $this->userWithRole(RoleName::Harmes, $unit);
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+
+        $this->actingAs($alice)->post(route('feedback.store'), [
+            'category' => 'pertanyaan',
+            'subject' => 'Thread Alice',
+            'message' => 'Pertanyaan awal.',
+            'attachment' => UploadedFile::fake()->image('open.png', 100, 100),
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($bob)->post(route('feedback.store'), [
+            'category' => 'pertanyaan',
+            'subject' => 'Thread Bob',
+            'message' => 'Pertanyaan Bob.',
+        ])->assertSessionHasNoErrors();
+
+        $aliceFeedback = UserFeedback::query()->where('subject', 'Thread Alice')->sole();
+        $bobFeedback = UserFeedback::query()->where('subject', 'Thread Bob')->sole();
+
+        // Bob cannot reply to Alice's thread or use admin reply route.
+        $this->actingAs($bob)->post(route('feedback.reply', $aliceFeedback), [
+            'message' => 'Nyusup',
+        ])->assertForbidden();
+        $this->actingAs($alice)->post(route('admin.feedback.reply', $aliceFeedback), [
+            'message' => 'Hack admin',
+        ])->assertForbidden();
+
+        // Alice replies with an attachment; Bob cannot download it; mismatched feedback/reply returns 404.
+        $this->actingAs($alice)->post(route('feedback.reply', $aliceFeedback), [
+            'message' => 'Lampiran tambahan.',
+            'attachment' => UploadedFile::fake()->image('reply.png', 100, 100),
+        ])->assertSessionHasNoErrors();
+
+        $reply = UserFeedbackMessage::query()->where('feedback_id', $aliceFeedback->id)->sole();
+        $this->actingAs($bob)->get(route('feedback.reply.attachment', [$aliceFeedback, $reply]))->assertForbidden();
+        $this->actingAs($admin)->get(route('feedback.reply.attachment', [$bobFeedback, $reply]))->assertNotFound();
+
+        // Alice cannot delete her feedback once a reply exists.
+        $this->actingAs($alice)->delete(route('feedback.destroy', $aliceFeedback))->assertForbidden();
+
+        // Close Alice's thread -> Alice cannot reply while closed.
+        $this->actingAs($admin)->patch(route('admin.feedback.update', $aliceFeedback), [
+            'status' => 'closed',
+            'admin_reply' => 'Selesai dulu.',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($alice)->post(route('feedback.reply', $aliceFeedback), [
+            'message' => 'Masih ada pertanyaan.',
+        ])->assertForbidden();
+
+        // Reopen -> Alice can reply again.
+        $this->actingAs($admin)->patch(route('admin.feedback.update', $aliceFeedback), [
+            'status' => 'open',
+            'admin_reply' => 'Selesai dulu.',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($alice)->post(route('feedback.reply', $aliceFeedback), [
+            'message' => 'Terima kasih sudah dibuka kembali.',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        // Deleting feedback removes both opening and reply attachments from disk.
+        $openingPath = $aliceFeedback->attachment_path;
+        $replyPath = $reply->attachment_path;
+        $this->actingAs($admin)->delete(route('admin.feedback.destroy', $aliceFeedback))->assertRedirect();
+
+        $this->assertDatabaseMissing('user_feedbacks', ['id' => $aliceFeedback->id]);
+        $this->assertDatabaseMissing('user_feedback_messages', ['id' => $reply->id]);
+        Storage::disk('local')->assertMissing((string) $openingPath);
+        Storage::disk('local')->assertMissing((string) $replyPath);
     }
 }

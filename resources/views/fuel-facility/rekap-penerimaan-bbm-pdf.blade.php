@@ -71,7 +71,14 @@
             font-weight: bold;
             font-size: 8.5px;
             text-transform: uppercase;
-            background: #f5f5f5;
+            background: #163a5f;
+            color: #ffffff;
+        }
+        .filter-note {
+            margin: 0 0 6px 0;
+            font-size: 8px;
+            color: #334155;
+            font-style: italic;
         }
         .rekap-table td {
             height: 36px;
@@ -130,6 +137,10 @@
             <td class="kop-title" style="font-size: 11px;">FORMULIR REKAP PENERIMAAN BBM</td>
         </tr>
     </table>
+
+    @if(!empty($filter_note))
+        <div class="filter-note">{{ $filter_note }}</div>
+    @endif
 
     {{-- TABEL REKAP PENERIMAAN BBM --}}
     <table class="rekap-table">

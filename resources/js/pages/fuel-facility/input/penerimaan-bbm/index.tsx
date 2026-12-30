@@ -6,6 +6,7 @@ import {
     List,
     Plus,
     QrCode,
+    RotateCcw,
     Save,
     Ship,
     Table2,
@@ -34,6 +35,7 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
     Table,
     TableBody,
@@ -68,6 +70,9 @@ type Props = {
         month: number;
         year: number;
         mode: 'all' | TransportMode;
+        date_from: string | null;
+        date_to: string | null;
+        sort: 'asc' | 'desc';
         tab: 'daftar' | 'rekap';
         edit: number | null;
     };
@@ -157,11 +162,30 @@ export default function FuelFacilityPenerimaanBbmPage({
         },
     ) => {
         const nextTab = patch.tab ?? activeTab;
-        const next = {
+        const changingMonthOrYear =
+            (patch.month !== undefined && patch.month !== filters.month) ||
+            (patch.year !== undefined && patch.year !== filters.year);
+        const nextDateFrom =
+            'date_from' in patch
+                ? patch.date_from
+                : changingMonthOrYear
+                  ? null
+                  : filters.date_from;
+        const nextDateTo =
+            'date_to' in patch
+                ? patch.date_to
+                : changingMonthOrYear
+                  ? null
+                  : filters.date_to;
+        const nextSort = patch.sort ?? filters.sort;
+        const next: Record<string, string | number> = {
             unit_id: patch.unit_id ?? filters.unit_id,
             month: patch.month ?? filters.month,
             year: patch.year ?? filters.year,
             mode: patch.mode ?? filters.mode,
+            sort: nextSort,
+            ...(nextDateFrom ? { date_from: nextDateFrom } : {}),
+            ...(nextDateTo ? { date_to: nextDateTo } : {}),
             ...(nextTab === 'rekap' ? { tab: 'rekap' } : {}),
             ...(patch.edit ? { edit: patch.edit } : {}),
         };
@@ -171,6 +195,22 @@ export default function FuelFacilityPenerimaanBbmPage({
             replace: true,
         });
     };
+
+    const hasDateRange = Boolean(filters.date_from || filters.date_to);
+    const hasCustomFilter =
+        hasDateRange || filters.mode !== 'all' || filters.sort !== 'asc';
+
+    const rekapPdfUrl = fuelFacilityPenerimaanBbm.rekapPdf.url({
+        query: {
+            unit_id: filters.unit_id,
+            month: filters.month,
+            year: filters.year,
+            mode: filters.mode,
+            sort: filters.sort,
+            ...(filters.date_from ? { date_from: filters.date_from } : {}),
+            ...(filters.date_to ? { date_to: filters.date_to } : {}),
+        },
+    });
 
     const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -268,11 +308,15 @@ export default function FuelFacilityPenerimaanBbmPage({
         setExporting('rekap');
 
         try {
+            const filterSuffix = hasDateRange
+                ? `${filters.date_from ?? 'awal'}_sd_${filters.date_to ?? 'akhir'}`
+                : undefined;
             await downloadRekapPenerimaanBbmExcel(
                 rekap,
                 activeUnit?.name ?? 'Unit',
                 filters.month,
                 filters.year,
+                filterSuffix,
             );
         } catch {
             toast.error('Gagal membuat file Excel Rekap BBM.');
@@ -482,13 +526,83 @@ export default function FuelFacilityPenerimaanBbmPage({
                             ))}
                         </div>
                     </div>
+                    <OperasiSelect
+                        label="Urutan Waktu"
+                        value={filters.sort}
+                        onChange={(value) =>
+                            visit({ sort: value === 'desc' ? 'desc' : 'asc' })
+                        }
+                        options={[
+                            { value: 'asc', label: 'Terlama → Terbaru' },
+                            { value: 'desc', label: 'Terbaru → Terlama' },
+                        ]}
+                    />
+                    <div className="flex flex-col gap-1">
+                        <label
+                            htmlFor="ff-date-from"
+                            className="text-[11px] font-medium text-muted-foreground"
+                        >
+                            Dari Tanggal
+                        </label>
+                        <Input
+                            id="ff-date-from"
+                            type="date"
+                            value={filters.date_from ?? ''}
+                            onChange={(event) =>
+                                visit({
+                                    date_from: event.target.value || null,
+                                })
+                            }
+                            className="h-9 w-[150px] bg-background text-xs"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label
+                            htmlFor="ff-date-to"
+                            className="text-[11px] font-medium text-muted-foreground"
+                        >
+                            Sampai Tanggal
+                        </label>
+                        <Input
+                            id="ff-date-to"
+                            type="date"
+                            value={filters.date_to ?? ''}
+                            onChange={(event) =>
+                                visit({
+                                    date_to: event.target.value || null,
+                                })
+                            }
+                            className="h-9 w-[150px] bg-background text-xs"
+                        />
+                    </div>
+                    {hasCustomFilter && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                                visit({
+                                    mode: 'all',
+                                    sort: 'asc',
+                                    date_from: null,
+                                    date_to: null,
+                                })
+                            }
+                            className="h-9 gap-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                            <RotateCcw className="size-3.5" />
+                            Reset
+                        </Button>
+                    )}
                 </div>
 
                 {!simplifiedMobile && (
                     <div className="grid gap-3 sm:grid-cols-3">
                         <div className="rounded-md border border-border bg-card p-3">
                             <p className="text-xs text-muted-foreground">
-                                Total Formulir Bulan Ini
+                                {hasDateRange
+                                    ? 'Total Formulir Periode Ini'
+                                    : 'Total Formulir Bulan Ini'}
                             </p>
                             <p className="mt-1 text-xl font-semibold tabular-nums">
                                 {summary.total}
@@ -540,56 +654,47 @@ export default function FuelFacilityPenerimaanBbmPage({
                             Rekap Penerimaan BBM ({rekap.rows.length})
                         </Button>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            asChild
+                        >
+                            <a
+                                href={rekapPdfUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="gap-1.5"
+                            >
+                                <FileDown className="size-4" />
+                                Unduh PDF
+                            </a>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={exporting === 'rekap'}
+                            onClick={handleRekapExcel}
+                            className="gap-1.5"
+                        >
+                            <FileSpreadsheet className="size-4" />
+                            {exporting === 'rekap'
+                                ? 'Menyiapkan…'
+                                : 'Unduh Excel'}
+                        </Button>
+                    </div>
                 </div>
 
                 {activeTab === 'rekap' ? (
                     <div className="flex flex-col gap-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card p-3">
+                        <div className="rounded-md border border-border bg-card px-3 py-2">
                             <p className="text-xs text-muted-foreground">
-                                Terisi otomatis dari seluruh inputan Via Mobil &amp;
-                                Via Kapal pada periode terpilih. Klik baris
-                                untuk membuka formulir asalnya.
+                                Terisi otomatis mengikuti filter &amp; urutan
+                                waktu yang dipilih. Klik baris untuk membuka
+                                formulir asalnya.
                             </p>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    asChild
-                                >
-                                    <a
-                                        href={fuelFacilityPenerimaanBbm.rekapPdf.url(
-                                            {
-                                                query: {
-                                                    unit_id: filters.unit_id,
-                                                    month: filters.month,
-                                                    year: filters.year,
-                                                    mode: filters.mode,
-                                                },
-                                            },
-                                        )}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="gap-1.5"
-                                    >
-                                        <FileDown className="size-4" />
-                                        Unduh PDF
-                                    </a>
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={exporting === 'rekap'}
-                                    onClick={handleRekapExcel}
-                                    className="gap-1.5"
-                                >
-                                    <FileSpreadsheet className="size-4" />
-                                    {exporting === 'rekap'
-                                        ? 'Menyiapkan…'
-                                        : 'Unduh Excel'}
-                                </Button>
-                            </div>
                         </div>
 
                         <RekapPenerimaanBbmSheet

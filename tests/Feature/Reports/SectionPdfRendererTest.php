@@ -92,6 +92,35 @@ class SectionPdfRendererTest extends TestCase
         $this->assertSame([], glob(storage_path('app/pdf-tmp/parts-*')) ?: []);
     }
 
+    public function test_what_the_workers_finish_is_kept_even_when_one_of_them_stops(): void
+    {
+        config(['reports.pdf_workers' => 2]);
+        $manifests = [];
+        Process::fake(function (PendingProcess $process) use (&$manifests) {
+            $jobs = json_decode((string) file_get_contents(last((array) $process->command)), true);
+            $manifests[] = array_column($jobs, 'index');
+
+            // Each worker delivers its first section, then the server cuts it off.
+            file_put_contents($jobs[0]['pdf'], '%PDF-worker-'.$jobs[0]['index']);
+            file_put_contents($jobs[0]['meta'], json_encode(['pages' => 1, 'anchors' => []]));
+
+            return Process::result(errorOutput: 'killed', exitCode: 137);
+        });
+
+        $part = fn (string $html): array => ['html' => $html, 'orientation' => 'portrait', 'track' => []];
+        $results = app(SectionPdfRenderer::class)->renderMany('', [
+            $part('<img src="data:image/png;base64,'.str_repeat('A', 60_000).'">'),
+            $part('<table>'.str_repeat('<tr><td>1</td></tr>', 300).'</table>'),
+            $part('<p>Tiga</p>'),
+        ]);
+
+        // Shared by the number of elements, not by the length of an inline photo.
+        $this->assertSame([[1], [2, 0]], $manifests);
+        $this->assertSame(['%PDF-worker-1', '%PDF-worker-2'], [$results[1]['pdf'], $results[2]['pdf']]);
+        $this->assertStringStartsWith('%PDF-1.', $results[0]['pdf']);
+        $this->assertCount(6, File::allFiles($this->cache));
+    }
+
     public function test_the_worker_command_renders_its_manifest(): void
     {
         $directory = storage_path('framework/testing/worker-'.bin2hex(random_bytes(4)));

@@ -21,10 +21,10 @@
         .meta-table tr:last-child td { border-bottom: none; }
         .data-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 7.5px; }
         .data-table th, .data-table td { border: 1px solid #000; padding: 2.5px 1px; text-align: center; vertical-align: middle; }
-        .data-table thead th { background-color: #ffffff; font-weight: bold; color: #000; }
-        .th-day-red { color: #dc2626 !important; font-weight: bold; }
+        .data-table thead th { background-color: #163a5f; font-weight: bold; color: #ffffff; }
+        .th-day-red { background-color: #991b1b !important; color: #ffffff !important; font-weight: bold; }
         .td-red { background-color: #ff0000 !important; color: #ffffff !important; }
-        .group-row td { background-color: #e5e7eb !important; font-weight: bold; text-align: left; padding-left: 5px; text-transform: uppercase; }
+        .group-row td { background-color: #dbe7f3 !important; color: #0b2545; font-weight: bold; text-align: left; padding-left: 5px; text-transform: uppercase; }
         .group-roman { text-align: center !important; }
         .activity-name { text-align: left !important; padding-left: 5px !important; font-weight: normal; }
         .keterangan-cell { text-align: left !important; padding-left: 4px !important; font-size: 7px; }

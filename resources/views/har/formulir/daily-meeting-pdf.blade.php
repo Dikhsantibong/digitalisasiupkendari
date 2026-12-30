@@ -17,7 +17,7 @@
         .info .label { width: 60px; }
         .hadir { width: 100%; border-collapse: collapse; }
         .hadir th, .hadir td { border: 1px solid #000; padding: 3px 5px; }
-        .hadir th { font-weight: bold; text-align: center; background: #f2f2f2; }
+        .hadir th { font-weight: bold; text-align: center; background: #163a5f; color: #ffffff; }
         .hadir td { height: 22px; }
         .c { text-align: center; }
         .ttd-no { font-size: 7px; vertical-align: top; padding: 1px 4px !important; }

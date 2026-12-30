@@ -24,7 +24,7 @@
         .sheet.dense th, .sheet.dense td { font-size: 6.2px; padding: 1.2px 1.5px; }
         .recap { width: 55%; margin-top: 8px; }
         .recap th, .recap td { border: 0.6px solid #000; padding: 2.5px 5px; font-size: 8px; }
-        .recap th { background: #e2e8f0; text-align: left; }
+        .recap th { background: #163a5f; color: #ffffff; text-align: left; }
         .recap td.r { text-align: right; }
     </style>
 </head>

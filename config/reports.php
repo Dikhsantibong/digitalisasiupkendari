@@ -50,6 +50,12 @@ return [
     */
     'pdf_photo_cache' => storage_path('app/pdf-assets/photos'),
 
+    /*
+    | Huruf DejaVu yang sudah diperkecil ke huruf & simbol laporan, dibuat sekali lalu
+    | dipakai semua PDF laporan (App\Support\PdfFonts). Aman dihapus: dibuat ulang sendiri.
+    */
+    'pdf_font_cache' => storage_path('app/pdf-assets/fonts'),
+
     // PDF dibuat di proses `php artisan reports:render-pdf` tersendiri (bebas batas waktu PHP-FPM/nginx).
     'pdf_detached' => (bool) env('REPORT_PDF_DETACHED', true),
 ];

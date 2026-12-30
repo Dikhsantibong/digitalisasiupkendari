@@ -89,7 +89,8 @@
             vertical-align: middle;
         }
         .data-table th {
-            background-color: #f1f5f9;
+            background-color: #163a5f;
+            color: #ffffff;
             font-weight: bold;
         }
         .data-table th.th-red, .data-table td.td-red {

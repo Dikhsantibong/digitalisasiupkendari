@@ -1,22 +1,24 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import {
-    CheckCircle2,
+    ArrowLeft,
     Image as ImageIcon,
+    MessageSquare,
     RotateCcw,
     Search,
+    Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import { DataPagination } from '@/components/data-pagination';
 import { EmptyState } from '@/components/empty-state';
+import { FeedbackChatView } from '@/components/feedback-chat';
+import type { FeedbackChatMessage } from '@/components/feedback-chat';
 import { FilterBar, FilterSelect } from '@/components/filter-bar';
-import { FormField } from '@/components/form-field';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import {
     EntryBadge,
     MobileEntryCard,
     MobileEntryList,
-    MobileFormScreen,
 } from '@/components/mobile/entry-flow';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
@@ -44,7 +46,6 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 import { useIndexFilters } from '@/hooks/use-index-filters';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { formatDateTime } from '@/lib/format';
@@ -78,6 +79,10 @@ type FeedbackRow = {
     unit_id: number | null;
     unit_name: string | null;
     user: { id: number; name: string; email: string } | null;
+    messages: FeedbackChatMessage[];
+    reply_count: number;
+    last_reply_is_admin: boolean | null;
+    last_message_at: string | null;
     created_at: string | null;
     updated_at: string | null;
 };
@@ -139,43 +144,26 @@ export default function AdminFeedbackIndex({
         },
     );
 
-    const [activeItem, setActiveItem] = useState<FeedbackRow | null>(null);
-    const [replyText, setReplyText] = useState('');
-    const [replyStatus, setReplyStatus] = useState<'open' | 'closed'>('open');
-    const [saving, setSaving] = useState(false);
+    const [activeId, setActiveId] = useState<number | null>(null);
+    const [togglingStatus, setTogglingStatus] = useState(false);
 
     const [mobileDeleteOpen, setMobileDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    const openReply = (row: FeedbackRow) => {
-        setActiveItem(row);
-        setReplyText(row.admin_reply ?? '');
-        setReplyStatus(row.status);
+    const activeItem = useMemo(
+        () =>
+            activeId === null
+                ? null
+                : (items.data.find((row) => row.id === activeId) ?? null),
+        [items.data, activeId],
+    );
+
+    const openChat = (row: FeedbackRow) => {
+        setActiveId(row.id);
     };
 
-    const submitUpdate = (targetStatus: 'open' | 'closed') => {
-        if (!activeItem) {
-            return;
-        }
-
-        setSaving(true);
-
-        router.patch(
-            adminFeedbackRoutes.update(activeItem.id).url,
-            {
-                status: targetStatus,
-                admin_reply: replyText,
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => setActiveItem(null),
-                onFinish: () => setSaving(false),
-            },
-        );
-    };
-
-    const quickToggleStatus = (row: FeedbackRow) => {
-        const nextStatus = row.status === 'open' ? 'closed' : 'open';
+    const setRowStatus = (row: FeedbackRow, nextStatus: 'open' | 'closed') => {
+        setTogglingStatus(true);
 
         router.patch(
             adminFeedbackRoutes.update(row.id).url,
@@ -183,8 +171,15 @@ export default function AdminFeedbackIndex({
                 status: nextStatus,
                 admin_reply: row.admin_reply ?? '',
             },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onFinish: () => setTogglingStatus(false),
+            },
         );
+    };
+
+    const quickToggleStatus = (row: FeedbackRow) => {
+        setRowStatus(row, row.status === 'open' ? 'closed' : 'open');
     };
 
     const confirmMobileDelete = () => {
@@ -198,99 +193,39 @@ export default function AdminFeedbackIndex({
             preserveScroll: true,
             onSuccess: () => {
                 setMobileDeleteOpen(false);
-                setActiveItem(null);
+                setActiveId(null);
             },
             onFinish: () => setDeleting(false),
         });
     };
 
-    const renderReplyBody = (row: FeedbackRow) => (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-                <StatusBadge
-                    tone={row.status === 'open' ? 'warning' : 'success'}
-                >
-                    {row.status === 'open' ? 'Open' : 'Closed'}
-                </StatusBadge>
-                <StatusBadge tone={categoryTone(row.category)}>
-                    {row.category_label}
-                </StatusBadge>
-                <span className="text-xs text-muted-foreground">
-                    {formatDateTime(row.created_at)}
-                </span>
-            </div>
+    const replyStatusLabel = (row: FeedbackRow) => {
+        if (row.reply_count > 0) {
+            if (row.status === 'open' && row.last_reply_is_admin === false) {
+                return `${row.reply_count} balasan · Balasan baru`;
+            }
 
-            <div className="rounded-md border border-border bg-secondary/50 p-3">
-                <p className="mb-1 text-xs text-muted-foreground">
-                    {row.user?.name ?? '-'}
-                    {row.role_label ? ` · ${row.role_label}` : ''}
-                    {row.unit_name ? ` · ${row.unit_name}` : ''}
-                </p>
-                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
-                    {row.message}
-                </p>
-            </div>
+            return `${row.reply_count} balasan`;
+        }
 
-            {row.attachment_url && (
-                <div>
-                    <button
-                        type="button"
-                        data-photo={row.attachment_url}
-                        data-photo-title={row.subject}
-                        className="inline-flex items-center gap-2 rounded-md border border-border bg-card p-1.5 pr-3 text-xs font-medium text-foreground hover:bg-secondary"
-                    >
-                        <img
-                            src={row.attachment_url}
-                            alt={row.subject}
-                            className="size-10 rounded object-cover"
-                        />
-                        <span className="inline-flex items-center gap-1">
-                            <ImageIcon className="size-3.5 text-muted-foreground" />
-                            Lihat Lampiran
-                        </span>
-                    </button>
-                </div>
-            )}
+        if (row.admin_reply) {
+            return 'Sudah dibalas';
+        }
 
-            <FormField
-                label="Tanggapan / Catatan Update"
-                htmlFor="admin-fb-reply"
-                error={errors?.admin_reply}
-                hint={
-                    row.replied_at
-                        ? `Terakhir dibalas ${row.replied_by_name ?? 'Admin'} · ${formatDateTime(row.replied_at)}`
-                        : undefined
-                }
-            >
-                <Textarea
-                    id="admin-fb-reply"
-                    value={replyText}
-                    onChange={(event) => setReplyText(event.target.value)}
-                    placeholder="Tuliskan jawaban atau informasi tindak lanjut…"
-                    rows={4}
-                    maxLength={3000}
-                />
-            </FormField>
+        return 'Belum dibalas';
+    };
 
-            <FormField label="Status">
-                <ChoiceChips
-                    options={['open', 'closed']}
-                    value={replyStatus}
-                    onChange={(next) => {
-                        if (next === 'open' || next === 'closed') {
-                            setReplyStatus(next);
-                        }
-                    }}
-                    labels={{ open: 'Open', closed: 'Closed' }}
-                    tone={(opt) =>
-                        opt === 'open'
-                            ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-300'
-                            : 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300'
-                    }
-                />
-            </FormField>
-        </div>
-    );
+    const replyStatusClass = (row: FeedbackRow) => {
+        if (row.status === 'open' && row.last_reply_is_admin === false) {
+            return 'font-medium text-primary';
+        }
+
+        if (row.reply_count > 0 || row.admin_reply) {
+            return 'text-emerald-700 dark:text-emerald-400';
+        }
+
+        return 'text-muted-foreground';
+    };
 
     const statusChipValue = values.status ?? 'all';
 
@@ -436,15 +371,16 @@ export default function AdminFeedbackIndex({
                                             .join(' · ') || '—',
                                     ],
                                     ['Kategori', row.category_label],
-                                    ['Waktu', formatDateTime(row.created_at)],
                                     [
-                                        'Balasan',
-                                        row.admin_reply
-                                            ? 'Sudah dibalas'
-                                            : 'Belum dibalas',
+                                        'Pesan Terakhir',
+                                        formatDateTime(
+                                            row.last_message_at ??
+                                                row.created_at,
+                                        ),
                                     ],
+                                    ['Obrolan', replyStatusLabel(row)],
                                 ]}
-                                onClick={() => openReply(row)}
+                                onClick={() => openChat(row)}
                             />
                         ))}
                     </MobileEntryList>
@@ -458,31 +394,61 @@ export default function AdminFeedbackIndex({
                     )}
 
                     {activeItem && (
-                        <MobileFormScreen
-                            title={activeItem.subject}
-                            subtitle={`${activeItem.user?.name ?? '-'} · ${activeItem.category_label}`}
-                            onBack={() => setActiveItem(null)}
-                            onSave={() => submitUpdate(replyStatus)}
-                            saveLabel="Simpan"
-                            saving={saving}
-                            onDelete={() => setMobileDeleteOpen(true)}
-                            extraAction={
-                                activeItem.status === 'open' ? (
-                                    <Button
-                                        size="lg"
-                                        type="button"
-                                        onClick={() => submitUpdate('closed')}
-                                        disabled={saving}
-                                        className="bg-emerald-600 text-white hover:bg-emerald-700"
-                                    >
-                                        <CheckCircle2 className="size-4" />
-                                        Simpan & Close
-                                    </Button>
-                                ) : undefined
-                            }
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            className="screen-rise fixed inset-0 z-40 flex flex-col bg-background"
                         >
-                            {renderReplyBody(activeItem)}
-                        </MobileFormScreen>
+                            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-2 pt-[var(--impersonation-h,0px)]">
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveId(null)}
+                                    className="flex size-10 shrink-0 items-center justify-center rounded-full text-foreground active:bg-muted"
+                                    aria-label="Kembali ke daftar"
+                                >
+                                    <ArrowLeft className="size-5" />
+                                </button>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[15px] leading-tight font-semibold text-foreground">
+                                        {activeItem.subject}
+                                    </p>
+                                    <p className="truncate text-[11px] text-muted-foreground">
+                                        {activeItem.user?.name ?? '-'} ·{' '}
+                                        {activeItem.category_label}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileDeleteOpen(true)}
+                                    className="flex size-10 shrink-0 items-center justify-center rounded-full text-destructive active:bg-muted"
+                                    aria-label="Hapus feedback"
+                                >
+                                    <Trash2 className="size-5" />
+                                </button>
+                            </header>
+                            <FeedbackChatView
+                                key={activeItem.id}
+                                thread={{
+                                    ...activeItem,
+                                    sender_name:
+                                        activeItem.user?.name ?? 'Pengguna',
+                                }}
+                                viewerRole="admin"
+                                replyActionUrl={
+                                    adminFeedbackRoutes.reply(activeItem.id).url
+                                }
+                                canReply={activeItem.status === 'open'}
+                                compact
+                                errors={errors}
+                                togglingStatus={togglingStatus}
+                                onCloseThread={() =>
+                                    setRowStatus(activeItem, 'closed')
+                                }
+                                onReopenThread={() =>
+                                    setRowStatus(activeItem, 'open')
+                                }
+                            />
+                        </div>
                     )}
                 </>
             ) : (
@@ -622,7 +588,7 @@ export default function AdminFeedbackIndex({
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        openReply(row)
+                                                        openChat(row)
                                                     }
                                                     className="text-left"
                                                 >
@@ -650,15 +616,11 @@ export default function AdminFeedbackIndex({
                                                         </button>
                                                     )}
                                                     <span
-                                                        className={
-                                                            row.admin_reply
-                                                                ? 'text-emerald-700 dark:text-emerald-400'
-                                                                : 'text-muted-foreground'
-                                                        }
+                                                        className={replyStatusClass(
+                                                            row,
+                                                        )}
                                                     >
-                                                        {row.admin_reply
-                                                            ? 'Sudah dibalas'
-                                                            : 'Belum dibalas'}
+                                                        {replyStatusLabel(row)}
                                                     </span>
                                                 </div>
                                             </TableCell>
@@ -676,7 +638,10 @@ export default function AdminFeedbackIndex({
                                                 </p>
                                             </TableCell>
                                             <TableCell className="align-top text-xs text-muted-foreground tabular-nums">
-                                                {formatDateTime(row.created_at)}
+                                                {formatDateTime(
+                                                    row.last_message_at ??
+                                                        row.created_at,
+                                                )}
                                             </TableCell>
                                             <TableCell className="text-right align-top">
                                                 <div className="inline-flex items-center justify-end gap-1">
@@ -684,11 +649,13 @@ export default function AdminFeedbackIndex({
                                                         type="button"
                                                         size="sm"
                                                         variant="secondary"
+                                                        className="gap-1.5"
                                                         onClick={() =>
-                                                            openReply(row)
+                                                            openChat(row)
                                                         }
                                                     >
-                                                        Tanggapi
+                                                        <MessageSquare className="size-3.5" />
+                                                        Chat
                                                     </Button>
                                                     <Button
                                                         type="button"
@@ -739,51 +706,48 @@ export default function AdminFeedbackIndex({
                 </div>
             )}
 
-            {/* Desktop detail & reply dialog */}
+            {/* Desktop detail & chat dialog */}
             {!compact && (
                 <Dialog
                     open={activeItem !== null}
                     onOpenChange={(open) => {
-                        if (!open && !saving) {
-                            setActiveItem(null);
+                        if (!open && !togglingStatus) {
+                            setActiveId(null);
                         }
                     }}
                 >
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                        <DialogTitle>{activeItem?.subject}</DialogTitle>
-                        <DialogDescription>
-                            Tinjau isi pesan dan perbarui tanggapan atau status.
-                        </DialogDescription>
-                        {activeItem && renderReplyBody(activeItem)}
-                        <DialogFooter className="gap-2 pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setActiveItem(null)}
-                                disabled={saving}
-                            >
-                                Batal
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={() => submitUpdate(replyStatus)}
-                                disabled={saving}
-                            >
-                                {saving ? 'Menyimpan…' : 'Simpan'}
-                            </Button>
-                            {activeItem?.status === 'open' && (
-                                <Button
-                                    type="button"
-                                    onClick={() => submitUpdate('closed')}
-                                    disabled={saving}
-                                    className="bg-emerald-600 text-white hover:bg-emerald-700"
-                                >
-                                    <CheckCircle2 className="size-4" />
-                                    Simpan & Close
-                                </Button>
-                            )}
-                        </DialogFooter>
+                    <DialogContent className="flex h-[82vh] max-h-[700px] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                        <div className="shrink-0 border-b border-border px-5 pt-4 pr-10 pb-3">
+                            <DialogTitle className="truncate">
+                                {activeItem?.subject}
+                            </DialogTitle>
+                            <DialogDescription className="mt-0.5">
+                                Percakapan dua arah dengan pengguna.
+                            </DialogDescription>
+                        </div>
+                        {activeItem && (
+                            <FeedbackChatView
+                                key={activeItem.id}
+                                thread={{
+                                    ...activeItem,
+                                    sender_name:
+                                        activeItem.user?.name ?? 'Pengguna',
+                                }}
+                                viewerRole="admin"
+                                replyActionUrl={
+                                    adminFeedbackRoutes.reply(activeItem.id).url
+                                }
+                                canReply={activeItem.status === 'open'}
+                                errors={errors}
+                                togglingStatus={togglingStatus}
+                                onCloseThread={() =>
+                                    setRowStatus(activeItem, 'closed')
+                                }
+                                onReopenThread={() =>
+                                    setRowStatus(activeItem, 'open')
+                                }
+                            />
+                        )}
                     </DialogContent>
                 </Dialog>
             )}

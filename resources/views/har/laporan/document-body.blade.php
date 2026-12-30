@@ -392,8 +392,8 @@
         <tbody>
             @forelse($harianGroups as $group)
                 <tr class="group-row">
-                    <td style="text-align: center; font-weight: bold; background: #e5e7eb;">{{ $group['roman'] }}</td>
-                    <td colspan="{{ count($days) + 6 }}" style="text-align: left; font-weight: bold; background: #e5e7eb; padding-left: 5px; text-transform: uppercase;">{{ $group['label'] }}</td>
+                    <td style="text-align: center; font-weight: bold; background: #dbe7f3; color: #0b2545;">{{ $group['roman'] }}</td>
+                    <td colspan="{{ count($days) + 6 }}" style="text-align: left; font-weight: bold; background: #dbe7f3; color: #0b2545; padding-left: 5px; text-transform: uppercase;">{{ $group['label'] }}</td>
                 </tr>
                 @foreach($group['rows'] as $row)
                 <tr>

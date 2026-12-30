@@ -13,7 +13,9 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
+use App\Support\PrintLogo;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -46,19 +48,17 @@ class PenerimaanBbmController extends Controller
             ->get(['id', 'name', 'location']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-        $now = Carbon::now();
-        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
-        $year = (int) ($request->integer('year') ?: $now->year);
+        [
+            'unit' => $unit,
+            'month' => $month,
+            'year' => $year,
+            'mode' => $mode,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'sort' => $sort,
+        ] = $this->resolveFilters($request, $units);
 
-        $rawMode = (string) $request->query('mode', 'all');
-        $mode = in_array($rawMode, ['mobil', 'kapal'], true) ? $rawMode : 'all';
-
-        $baseQuery = FuelFacilityBbmReceipt::query()
-            ->with('inputBy:id,name')
-            ->where('unit_id', $unit->id)
-            ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month);
+        $baseQuery = $this->basePeriodQuery($unit, $month, $year, $dateFrom, $dateTo);
 
         $allMonthCounts = (clone $baseQuery)
             ->selectRaw('transport_mode, count(*) as total')
@@ -72,16 +72,21 @@ class PenerimaanBbmController extends Controller
             $baseQuery->where('transport_mode', $mode);
         }
 
+        if ($sort === 'desc') {
+            $baseQuery->orderByDesc('tanggal')->orderByDesc('id');
+        } else {
+            $baseQuery->orderBy('tanggal')->orderBy('id');
+        }
+
         $receiptModels = $baseQuery
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
+            ->with('inputBy:id,name')
             ->get();
 
         $receipts = $receiptModels
             ->map(fn (FuelFacilityBbmReceipt $receipt): array => $this->present($receipt))
             ->all();
 
-        $rekapRows = $this->buildRekapRows($receiptModels->reverse()->values(), $unit->name);
+        $rekapRows = $this->buildRekapRows($receiptModels, $unit->name);
 
         $tanks = FuelTank::query()
             ->where('unit_id', $unit->id)
@@ -102,6 +107,9 @@ class PenerimaanBbmController extends Controller
                 'month' => $month,
                 'year' => $year,
                 'mode' => $mode,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'sort' => $sort,
                 'tab' => $tab,
                 'edit' => $editId,
             ],
@@ -120,7 +128,7 @@ class PenerimaanBbmController extends Controller
             ],
             'options' => [
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
-                'years' => range($now->year - 3, $now->year + 1),
+                'years' => range(Carbon::now()->year - 3, Carbon::now()->year + 1),
                 'tanks' => $tanks,
                 'modes' => array_map(fn (FuelReceiptTransportMode $m): array => [
                     'value' => $m->value,
@@ -279,22 +287,42 @@ class PenerimaanBbmController extends Controller
             ->get(['id', 'name']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-        $now = Carbon::now();
-        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
-        $year = (int) ($request->integer('year') ?: $now->year);
+        [
+            'unit' => $unit,
+            'month' => $month,
+            'year' => $year,
+            'mode' => $mode,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'sort' => $sort,
+        ] = $this->resolveFilters($request, $units);
 
-        $rawMode = (string) $request->query('mode', 'all');
-        $mode = in_array($rawMode, ['mobil', 'kapal'], true) ? $rawMode : 'all';
+        $query = $this->basePeriodQuery($unit, $month, $year, $dateFrom, $dateTo)
+            ->when($mode !== 'all', fn ($q) => $q->where('transport_mode', $mode));
 
-        $receipts = FuelFacilityBbmReceipt::query()
-            ->where('unit_id', $unit->id)
-            ->whereYear('tanggal', $year)
-            ->whereMonth('tanggal', $month)
-            ->when($mode !== 'all', fn ($query) => $query->where('transport_mode', $mode))
-            ->orderBy('tanggal')
-            ->orderBy('id')
-            ->get();
+        if ($sort === 'desc') {
+            $query->orderByDesc('tanggal')->orderByDesc('id');
+        } else {
+            $query->orderBy('tanggal')->orderBy('id');
+        }
+
+        $receipts = $query->get();
+
+        $filterParts = [];
+        if ($dateFrom !== null && $dateTo !== null) {
+            $filterParts[] = Indonesian::longDate(Carbon::parse($dateFrom)).' s.d. '.Indonesian::longDate(Carbon::parse($dateTo));
+        } elseif ($dateFrom !== null) {
+            $filterParts[] = 'Sejak '.Indonesian::longDate(Carbon::parse($dateFrom));
+        } elseif ($dateTo !== null) {
+            $filterParts[] = 'Sampai '.Indonesian::longDate(Carbon::parse($dateTo));
+        }
+        if ($mode !== 'all') {
+            $filterParts[] = $mode === 'mobil' ? 'Via Mobil' : 'Via Kapal';
+        }
+        if ($filterParts !== [] || $sort === 'desc') {
+            $filterParts[] = $sort === 'desc' ? 'Urutan Terbaru → Terlama' : 'Urutan Terlama → Terbaru';
+        }
+        $filterNote = $filterParts !== [] ? 'Filter: '.implode(' · ', $filterParts) : null;
 
         $rekap = [
             'document_number' => self::REKAP_DOC_NUMBER,
@@ -307,10 +335,13 @@ class PenerimaanBbmController extends Controller
             'unit' => $unit,
             'rekap' => $rekap,
             'rows' => $this->buildRekapRows($receipts, $unit->name),
+            'filter_note' => $filterNote,
             'logo_pln' => $this->logoPln(),
         ])->setPaper('a4', 'landscape');
 
-        $filename = sprintf('rekap-penerimaan-bbm-%04d-%02d.pdf', $year, $month);
+        $filename = $dateFrom !== null || $dateTo !== null
+            ? sprintf('rekap-penerimaan-bbm-%s_sd_%s.pdf', $dateFrom ?? 'awal', $dateTo ?? 'akhir')
+            : sprintf('rekap-penerimaan-bbm-%04d-%02d.pdf', $year, $month);
 
         return response($pdf->output(), 200, [
             'Content-Type' => 'application/pdf',
@@ -318,13 +349,76 @@ class PenerimaanBbmController extends Controller
         ]);
     }
 
+    /**
+     * @param  Collection<int, Unit>  $units
+     * @return array{unit: Unit, month: int, year: int, mode: string, date_from: string|null, date_to: string|null, sort: string}
+     */
+    private function resolveFilters(Request $request, Collection $units): array
+    {
+        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        $now = Carbon::now();
+        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
+        $year = (int) ($request->integer('year') ?: $now->year);
+
+        $rawMode = (string) $request->query('mode', 'all');
+        $mode = in_array($rawMode, ['mobil', 'kapal'], true) ? $rawMode : 'all';
+
+        $dateFrom = $this->parseDateQuery($request->query('date_from'));
+        $dateTo = $this->parseDateQuery($request->query('date_to'));
+        if ($dateFrom !== null && $dateTo !== null && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+
+        $sort = (string) $request->query('sort', 'asc') === 'desc' ? 'desc' : 'asc';
+
+        return [
+            'unit' => $unit,
+            'month' => $month,
+            'year' => $year,
+            'mode' => $mode,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'sort' => $sort,
+        ];
+    }
+
+    private function parseDateQuery(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) !== 1) {
+            return null;
+        }
+
+        $parsed = Carbon::createFromFormat('Y-m-d', $trimmed);
+
+        return $parsed !== false && $parsed->toDateString() === $trimmed ? $trimmed : null;
+    }
+
+    /**
+     * @return Builder<FuelFacilityBbmReceipt>
+     */
+    private function basePeriodQuery(Unit $unit, int $month, int $year, ?string $dateFrom, ?string $dateTo): Builder
+    {
+        $query = FuelFacilityBbmReceipt::query()->where('unit_id', $unit->id);
+
+        if ($dateFrom !== null || $dateTo !== null) {
+            return $query
+                ->when($dateFrom !== null, fn (Builder $q) => $q->whereDate('tanggal', '>=', $dateFrom))
+                ->when($dateTo !== null, fn (Builder $q) => $q->whereDate('tanggal', '<=', $dateTo));
+        }
+
+        return $query
+            ->whereYear('tanggal', $year)
+            ->whereMonth('tanggal', $month);
+    }
+
     private function logoPln(): ?string
     {
-        $logoPath = public_path('logo/sidebar-logo.png');
-
-        return is_file($logoPath)
-            ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath))
-            : null;
+        return PrintLogo::dataUri('logo/sidebar-logo.png', 'image/png');
     }
 
     /**

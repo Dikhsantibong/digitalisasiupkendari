@@ -27,7 +27,7 @@ body { font-size: 11px; color: #000; }
 .har-h2 { font-weight: bold; font-size: 11px; margin: 12px 0 4px; }
 .har-data { width: 100%; border-collapse: collapse; margin-top: 4px; }
 .har-data th, .har-data td { border: 1px solid #000; padding: 2px 4px; }
-.har-data th { background: #eee; text-align: center; }
+.har-data th { background-color: #163a5f; color: #ffffff; text-align: center; }
 .har-data td.r { text-align: right; white-space: nowrap; }
 .har-data td.c { text-align: center; }
 .har-note { color: #555; }
@@ -193,7 +193,9 @@ body { font-size: 11px; color: #000; }
 .meta-table tr:last-child td { border-bottom: none; }
 .data-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 7.5px; }
 .data-table th, .data-table td { border: 1px solid #000; padding: 2.5px 1px; text-align: center; vertical-align: middle; }
-.data-table thead th { background-color: #ffffff; font-weight: bold; color: #000; }
+.data-table thead th { background-color: #163a5f; font-weight: bold; color: #ffffff; }
+.data-table thead th.th-day-red { background-color: #991b1b !important; color: #ffffff !important; }
+.data-table tr.group-row td { background-color: #dbe7f3 !important; color: #0b2545; }
 .th-day-red, .text-red { color: #dc2626 !important; font-weight: bold; }
 .td-red, .th-red { background-color: #ff0000 !important; color: #ffffff !important; }
 .activity-name { text-align: left !important; padding-left: 5px !important; font-weight: normal; }
@@ -208,7 +210,7 @@ body { font-size: 11px; color: #000; }
 .cell-bold { font-weight: bold; color: #000; }
 .machine-name-cell { text-align: left; padding-left: 3px; font-weight: bold; }
 .machine-sub { font-size: 7px; }
-.category-row td { background-color: #f1f5f9; font-weight: bold; text-align: center; padding: 2.5px 1px; }
+.category-row td { background-color: #dbe7f3; color: #0b2545; font-weight: bold; text-align: center; padding: 2.5px 1px; }
 .category-name { text-align: left !important; padding-left: 6px !important; }
 .person-name { text-align: left !important; padding-left: 4px !important; }
 .phone-cell { font-size: 7.5px; text-align: left !important; padding-left: 4px !important; }
@@ -294,7 +296,8 @@ body { font-size: 11px; color: #000; }
     font-weight: bold;
     font-size: 10px;
     letter-spacing: 0.5px;
-    background: #f8fafc;
+    background: #e8f0f8;
+    color: #0b2545;
 }
 .har-formulir-wrapper .specs-table {
     width: 100%;
@@ -333,7 +336,8 @@ body { font-size: 11px; color: #000; }
 .har-formulir-wrapper .param-table th,
 .har-formulir-wrapper .header-row th {
     border: 1px solid #000;
-    background: #f1f5f9;
+    background: #163a5f;
+    color: #ffffff;
     padding: 2px 3px;
     font-weight: bold;
     text-align: center;
@@ -382,7 +386,8 @@ body { font-size: 11px; color: #000; }
     padding: 2px 4px;
     font-size: 7.5px;
     font-weight: bold;
-    background: #f8fafc;
+    background: #e8f0f8;
+    color: #0b2545;
 }
 .har-formulir-wrapper .sign-table {
     width: 100%;
@@ -459,7 +464,8 @@ body { font-size: 11px; color: #000; }
     vertical-align: top;
 }
 .har-formulir-wrapper .split-header {
-    background: #f1f5f9;
+    background: #163a5f;
+    color: #ffffff;
     font-weight: bold;
     text-align: center;
     padding: 2px 4px;

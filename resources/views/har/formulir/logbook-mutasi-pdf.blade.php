@@ -16,7 +16,7 @@
         .lbm-sheet .tgl td { padding: 3px 6px; font-weight: bold; }
         .lbm-sheet .grid { width: 100%; border-collapse: collapse; margin-top: 6px; }
         .lbm-sheet .grid th, .lbm-sheet .grid td { border: 1px solid #000; padding: 3px 5px; vertical-align: top; }
-        .lbm-sheet .grid th { font-weight: bold; text-align: center; background: #f2f2f2; }
+        .lbm-sheet .grid th { font-weight: bold; text-align: center; background: #163a5f; color: #ffffff; }
         .lbm-sheet .grid .section td { font-weight: bold; background: #d9e2f3; }
         .lbm-sheet .grid td { height: 14px; }
         .lbm-sheet .c { text-align: center; }

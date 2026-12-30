@@ -93,12 +93,13 @@
             vertical-align: middle;
         }
         .data-table thead th {
-            background-color: #ffffff;
+            background-color: #163a5f;
             font-weight: bold;
-            color: #000;
+            color: #ffffff;
         }
         .th-day-red {
-            color: #dc2626 !important;
+            background-color: #991b1b !important;
+            color: #ffffff !important;
             font-weight: bold;
         }
         .td-red {

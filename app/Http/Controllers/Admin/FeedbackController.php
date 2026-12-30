@@ -7,6 +7,7 @@ use App\Enums\NotificationCategory;
 use App\Http\Controllers\Controller;
 use App\Models\Unit;
 use App\Models\UserFeedback;
+use App\Models\UserFeedbackMessage;
 use App\Notifications\ReminderNotification;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
@@ -44,7 +45,7 @@ class FeedbackController extends Controller
 
         $query = UserFeedback::query()
             ->visibleTo($request->user())
-            ->with(['user:id,name,email', 'unit:id,name', 'replier:id,name', 'closer:id,name'])
+            ->with(['user:id,name,email', 'unit:id,name', 'replier:id,name', 'closer:id,name', 'messages.user:id,name'])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($category !== '', fn ($q) => $q->where('category', $category))
             ->when($unitId !== null, fn ($q) => $q->where('unit_id', $unitId))
@@ -54,39 +55,61 @@ class FeedbackController extends Controller
                     $inner->where('subject', 'like', $like)
                         ->orWhere('message', 'like', $like)
                         ->orWhere('admin_reply', 'like', $like)
-                        ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', $like));
+                        ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', $like))
+                        ->orWhereHas('messages', fn ($mq) => $mq->where('message', 'like', $like));
                 });
             })
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [UserFeedback::STATUS_OPEN])
+            ->orderByDesc('updated_at')
             ->orderByDesc('id');
 
         $items = $query
             ->paginate(25)
             ->withQueryString()
-            ->through(fn (UserFeedback $feedback): array => [
-                'id' => $feedback->id,
-                'category' => $feedback->category,
-                'category_label' => $feedback->categoryLabel(),
-                'subject' => $feedback->subject,
-                'message' => $feedback->message,
-                'attachment_url' => $feedback->attachmentUrl(),
-                'status' => $feedback->status,
-                'admin_reply' => $feedback->admin_reply,
-                'replied_by_name' => $feedback->replier?->name,
-                'replied_at' => $feedback->replied_at?->toIso8601String(),
-                'closed_by_name' => $feedback->closer?->name,
-                'closed_at' => $feedback->closed_at?->toIso8601String(),
-                'role_label' => $feedback->role_label,
-                'unit_id' => $feedback->unit_id,
-                'unit_name' => $feedback->unit?->name,
-                'user' => $feedback->user === null ? null : [
-                    'id' => $feedback->user->id,
-                    'name' => $feedback->user->name,
-                    'email' => $feedback->user->email,
-                ],
-                'created_at' => $feedback->created_at?->toIso8601String(),
-                'updated_at' => $feedback->updated_at?->toIso8601String(),
-            ]);
+            ->through(function (UserFeedback $feedback): array {
+                $messages = $feedback->messages
+                    ->map(fn (UserFeedbackMessage $msg): array => [
+                        'id' => $msg->id,
+                        'user_id' => $msg->user_id,
+                        'sender_name' => $msg->user?->name ?? ($msg->is_admin ? 'Pengelola' : ($feedback->user?->name ?? 'Pengguna')),
+                        'is_admin' => $msg->is_admin,
+                        'message' => $msg->message,
+                        'attachment_url' => $msg->attachmentUrl(),
+                        'created_at' => $msg->created_at?->toIso8601String(),
+                    ])
+                    ->values()
+                    ->all();
+                $lastMessage = $feedback->messages->last();
+
+                return [
+                    'id' => $feedback->id,
+                    'category' => $feedback->category,
+                    'category_label' => $feedback->categoryLabel(),
+                    'subject' => $feedback->subject,
+                    'message' => $feedback->message,
+                    'attachment_url' => $feedback->attachmentUrl(),
+                    'status' => $feedback->status,
+                    'admin_reply' => $feedback->admin_reply,
+                    'replied_by_name' => $feedback->replier?->name,
+                    'replied_at' => $feedback->replied_at?->toIso8601String(),
+                    'closed_by_name' => $feedback->closer?->name,
+                    'closed_at' => $feedback->closed_at?->toIso8601String(),
+                    'role_label' => $feedback->role_label,
+                    'unit_id' => $feedback->unit_id,
+                    'unit_name' => $feedback->unit?->name,
+                    'user' => $feedback->user === null ? null : [
+                        'id' => $feedback->user->id,
+                        'name' => $feedback->user->name,
+                        'email' => $feedback->user->email,
+                    ],
+                    'messages' => $messages,
+                    'reply_count' => count($messages),
+                    'last_reply_is_admin' => $lastMessage?->is_admin,
+                    'last_message_at' => $lastMessage?->created_at?->toIso8601String() ?? $feedback->created_at?->toIso8601String(),
+                    'created_at' => $feedback->created_at?->toIso8601String(),
+                    'updated_at' => $feedback->updated_at?->toIso8601String(),
+                ];
+            });
 
         $counts = [
             'all' => UserFeedback::query()->visibleTo($request->user())->count(),
@@ -117,6 +140,83 @@ class FeedbackController extends Controller
             'units' => $units,
             'categories' => UserFeedback::categoryOptions(),
         ]);
+    }
+
+    public function reply(Request $request, UserFeedback $feedback): RedirectResponse
+    {
+        $this->authorizeSuperAdmin($request);
+
+        $validated = $request->validate([
+            'message' => ['nullable', 'string', 'max:3000', 'required_without:attachment'],
+            'attachment' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'close' => ['nullable', 'boolean'],
+        ], [
+            'message.required_without' => 'Tuliskan balasan atau lampirkan foto.',
+            'message.max' => 'Balasan maksimal 3000 karakter.',
+            'attachment.image' => 'Lampiran harus berupa gambar (JPG, PNG, atau WEBP).',
+            'attachment.max' => 'Ukuran foto lampiran maksimal 4 MB.',
+        ]);
+
+        $admin = $request->user();
+        $text = trim((string) ($validated['message'] ?? ''));
+        $shouldClose = $request->boolean('close');
+        $attachmentPath = $request->hasFile('attachment')
+            ? $request->file('attachment')->store('user-feedbacks', 'local')
+            : null;
+
+        $reply = UserFeedbackMessage::query()->create([
+            'feedback_id' => $feedback->id,
+            'user_id' => $admin->id,
+            'is_admin' => true,
+            'message' => $text,
+            'attachment_path' => $attachmentPath,
+        ]);
+
+        $updates = [
+            'admin_reply' => $text !== '' ? $text : ($feedback->admin_reply ?: '[Lampiran foto]'),
+            'replied_by' => $admin->id,
+            'replied_at' => now(),
+        ];
+
+        $closedNow = false;
+        if ($shouldClose && $feedback->status !== UserFeedback::STATUS_CLOSED) {
+            $updates['status'] = UserFeedback::STATUS_CLOSED;
+            $updates['closed_by'] = $admin->id;
+            $updates['closed_at'] = now();
+            $closedNow = true;
+        }
+
+        $feedback->update($updates);
+
+        $this->logger->log(
+            ActivityEvent::Updated,
+            $closedNow
+                ? "Membalas dan menutup feedback \"{$feedback->subject}\""
+                : "Membalas feedback \"{$feedback->subject}\"",
+            $feedback,
+            [
+                'reply_id' => $reply->id,
+                'closed' => $closedNow,
+            ],
+            unit: $feedback->unit_id,
+        );
+
+        $this->notifySubmitter(
+            $feedback,
+            $feedback->status,
+            replyChanged: true,
+            tag: "feedback-reply-{$reply->id}",
+            titleOverride: $closedNow ? 'Feedback Ditutup (Selesai)' : 'Balasan Baru dari Pengelola',
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $closedNow
+                ? 'Balasan dikirim & feedback ditutup.'
+                : 'Balasan berhasil dikirim.',
+        ]);
+
+        return back();
     }
 
     public function update(Request $request, UserFeedback $feedback): RedirectResponse
@@ -164,6 +264,16 @@ class FeedbackController extends Controller
 
         $feedback->update($updates);
 
+        if ($replyChanged) {
+            UserFeedbackMessage::query()->create([
+                'feedback_id' => $feedback->id,
+                'user_id' => $admin->id,
+                'is_admin' => true,
+                'message' => $newReply,
+                'attachment_path' => null,
+            ]);
+        }
+
         $this->logger->log(
             ActivityEvent::Updated,
             "Memperbarui feedback \"{$feedback->subject}\" (status: ".strtoupper($newStatus).')',
@@ -194,13 +304,18 @@ class FeedbackController extends Controller
 
         $subject = $feedback->subject;
         $unitId = $feedback->unit_id;
-        $path = $feedback->attachment_path;
         $id = $feedback->id;
+        $paths = array_filter([
+            $feedback->attachment_path,
+            ...$feedback->messages()->whereNotNull('attachment_path')->pluck('attachment_path')->all(),
+        ]);
 
         $feedback->delete();
 
-        if ($path !== null && $path !== '' && Storage::disk('local')->exists($path)) {
-            Storage::disk('local')->delete($path);
+        foreach ($paths as $path) {
+            if ($path !== '' && Storage::disk('local')->exists($path)) {
+                Storage::disk('local')->delete($path);
+            }
         }
 
         $this->logger->log(
@@ -224,17 +339,22 @@ class FeedbackController extends Controller
         abort_unless($request->user()?->isSuperAdmin(), 403);
     }
 
-    private function notifySubmitter(UserFeedback $feedback, string $newStatus, bool $replyChanged): void
-    {
+    private function notifySubmitter(
+        UserFeedback $feedback,
+        string $newStatus,
+        bool $replyChanged,
+        ?string $tag = null,
+        ?string $titleOverride = null,
+    ): void {
         try {
             $submitter = $feedback->user;
             if ($submitter === null || ! $submitter->is_active) {
                 return;
             }
 
-            $title = $newStatus === UserFeedback::STATUS_CLOSED
+            $title = $titleOverride ?? ($newStatus === UserFeedback::STATUS_CLOSED
                 ? 'Feedback Ditutup (Selesai)'
-                : ($replyChanged ? 'Tanggapan Baru atas Feedback Anda' : 'Status Feedback Dibuka Kembali');
+                : ($replyChanged ? 'Tanggapan Baru atas Feedback Anda' : 'Status Feedback Dibuka Kembali'));
 
             $body = $newStatus === UserFeedback::STATUS_CLOSED
                 ? "Feedback \"{$feedback->subject}\" telah ditandai selesai (Closed)."
@@ -248,7 +368,7 @@ class FeedbackController extends Controller
                 $title,
                 $body,
                 route('feedback.index', absolute: false),
-                "feedback-update-{$feedback->id}",
+                $tag ?? "feedback-update-{$feedback->id}",
             ));
         } catch (Throwable) {
             // Do not fail admin updates if notification/push delivery fails.

@@ -121,7 +121,11 @@ Every Laporan Project (Operasi/Har/K3/Logistik/Pdm document) and Laporan per div
 User (2026-12-11): BaseInstruksiKerjaController::monthDocs/monthPdfView = IK with tanggal in the month, or no tanggal and created_at in the month (same rule as the SLA "Dok. IK" realisasi in OperasiReportTables). Har/Logistik/PdM DocumentBuilder add it as the last 'input' part (key `instruksi-kerja`, portrait, only when there are IK); PdM adds it in build() only — embeddableParts (Laporan Pemeliharaan pengusahaan) keeps every IK as before, never both. Operasi: OperasiReportTables::lampiran adds `sec-lampiran-ik` (lampiran-section `portrait`), listed in the VI. Lampiran TOC and PDF_LAMPIRAN_IDS. K3 already attaches its period's Dokumen IK (K3ReportBuilder::dokumenIk).
 
 ## Faster report PDFs (2026-12-21): what must stay
-- `SectionStyles` gives each section only the CSS rules that can match it; `SectionPdfRenderer::VERSION` = 3, up to 8 workers. A rule whose selector depends on something outside its section will not print.
+- `SectionStyles` gives each section only the CSS rules that can match it, up to 8 workers. A rule whose selector depends on something outside its section will not print.
+- `SectionPdfRenderer::VERSION`: bump it only when the printed page changes. It throws away every kept section, so the next open of each report renders all of it (186 sections for a Laporan Operasi).
+- Fonts (2026-12-30): `PdfFonts` keeps one DejaVu copy cut down to the characters of a report (`storage/app/pdf-assets/fonts`); `PdfCanvas`/`PdfWriter` embed it instead of letting dompdf subset every section again. A symbol outside `PdfFonts::CHARACTERS` still prints (dompdf's own subset) but makes that section slow: a new symbol used on many sheets goes into the list, with `PdfFonts::VERSION` + 1.
+- Do not strip white space from table cells of all reports: it moved text in the Jadwal Shift. Only the Patrol Check checklist cells have none, in the blade.
+- After a dompdf update compare printed pages with the former version: `PdfWriter` relies on `Cpdf::selectFont()`/`o_font()`.
 - `App\Support\PrintLogo` flattens kop logos onto white (covers keep transparency): alpha PNGs are what made dompdf slow.
 - `MergedReportPdf` writes identical streams of several sources once.
 - The waiting page polls the signed `report-pdf.status` link and opens `report-pdf.show` (`ReportPdfFileController`). Never poll the report URL itself: it rebuilds the whole report (~1 s) each time.

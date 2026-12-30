@@ -228,8 +228,9 @@
         vertical-align: middle;
     }
     .report-table th {
-        background-color: #f1f5f9;
-        color: #0f172a;
+        background-color: #163a5f;
+        color: #ffffff;
+        border-color: #2c5282;
         font-weight: 700;
         font-size: 8.5px;
         text-align: center;
@@ -255,8 +256,9 @@
         vertical-align: middle;
     }
     .wide-table th {
-        background-color: #e2e8f0;
-        color: #0f172a;
+        background-color: #163a5f;
+        color: #ffffff;
+        border-color: #2c5282;
         font-weight: 700;
         font-size: 7.5px;
         text-align: center;

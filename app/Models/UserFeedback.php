@@ -7,6 +7,7 @@ use App\Models\Concerns\BelongsToUnit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -162,5 +163,13 @@ class UserFeedback extends Model
     public function closer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * @return HasMany<UserFeedbackMessage, $this>
+     */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(UserFeedbackMessage::class, 'feedback_id')->orderBy('id');
     }
 }

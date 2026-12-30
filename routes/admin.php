@@ -100,6 +100,7 @@ Route::middleware(['auth', 'verified'])
 
         Route::prefix('feedback')->name('feedback.')->group(function (): void {
             Route::get('/', [FeedbackController::class, 'index'])->name('index');
+            Route::post('{feedback}/balas', [FeedbackController::class, 'reply'])->name('reply');
             Route::patch('{feedback}', [FeedbackController::class, 'update'])->name('update');
             Route::delete('{feedback}', [FeedbackController::class, 'destroy'])->name('destroy');
         });

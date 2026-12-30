@@ -12,8 +12,11 @@ use App\Models\FuelTank;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Unit;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Mockery;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -422,5 +425,125 @@ class PenerimaanBbmTest extends TestCase
                 ->get(route('fuel-facility.input.penerimaan-bbm.rekap-pdf'))
                 ->assertForbidden();
         }
+    }
+
+    public function test_time_sort_and_date_range_filter_sync_with_rekap_and_pdf_export(): void
+    {
+        $koordinator = $this->userWithRole(RoleName::KoordinatorFuelFacility, $this->unit);
+
+        $d2 = FuelFacilityBbmReceipt::factory()->forUnit($this->unit)->mobil()->create([
+            'tanggal' => '2026-12-02',
+            'no_delivery_order' => 'DO-02',
+        ]);
+        $d10 = FuelFacilityBbmReceipt::factory()->forUnit($this->unit)->kapal()->create([
+            'tanggal' => '2026-12-10',
+            'no_delivery_order' => 'DO-10',
+        ]);
+        $d20 = FuelFacilityBbmReceipt::factory()->forUnit($this->unit)->mobil()->create([
+            'tanggal' => '2026-12-20',
+            'no_delivery_order' => 'DO-20',
+        ]);
+
+        // Default sort is asc (oldest → newest) across both Daftar Formulir and Rekap.
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.index', [
+                'unit_id' => $this->unit->id,
+                'month' => 12,
+                'year' => 2026,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.sort', 'asc')
+                ->where('receipts.0.id', $d2->id)
+                ->where('receipts.1.id', $d10->id)
+                ->where('receipts.2.id', $d20->id)
+                ->where('rekap.rows.0.id', $d2->id)
+                ->where('rekap.rows.1.id', $d10->id)
+                ->where('rekap.rows.2.id', $d20->id));
+
+        // Explicit sort=desc orders newest → oldest across both tabs.
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.index', [
+                'unit_id' => $this->unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'sort' => 'desc',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.sort', 'desc')
+                ->where('receipts.0.id', $d20->id)
+                ->where('receipts.1.id', $d10->id)
+                ->where('receipts.2.id', $d2->id)
+                ->where('rekap.rows.0.id', $d20->id)
+                ->where('rekap.rows.1.id', $d10->id)
+                ->where('rekap.rows.2.id', $d2->id));
+
+        // Date-range filter (even reversed) narrows receipts, rekap.rows, and summary.
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.index', [
+                'unit_id' => $this->unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'date_from' => '2026-12-15',
+                'date_to' => '2026-12-05',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', '2026-12-05')
+                ->where('filters.date_to', '2026-12-15')
+                ->where('summary.total', 1)
+                ->where('summary.kapal', 1)
+                ->where('summary.mobil', 0)
+                ->has('receipts', 1)
+                ->where('receipts.0.id', $d10->id)
+                ->has('rekap.rows', 1)
+                ->where('rekap.rows.0.id', $d10->id));
+
+        // Verify rekapPdf() passes the exact filtered & sorted rows (and filter note) to the Blade PDF view.
+        $captured = [];
+        $fakePdf = Mockery::mock(DomPdf::class);
+        $fakePdf->shouldReceive('setPaper')->twice()->andReturnSelf();
+        $fakePdf->shouldReceive('output')->twice()->andReturn('%PDF-FAKE');
+
+        Pdf::shouldReceive('loadView')
+            ->twice()
+            ->andReturnUsing(function (string $view, array $data) use (&$captured, $fakePdf) {
+                $captured[] = ['view' => $view, 'data' => $data];
+
+                return $fakePdf;
+            });
+
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.rekap-pdf', [
+                'unit_id' => $this->unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'date_from' => '2026-12-05',
+                'date_to' => '2026-12-25',
+                'sort' => 'desc',
+            ]))
+            ->assertOk()
+            ->assertHeader('content-disposition', 'inline; filename="rekap-penerimaan-bbm-2026-12-05_sd_2026-12-25.pdf"');
+
+        $this->assertSame('fuel-facility.rekap-penerimaan-bbm-pdf', $captured[0]['view']);
+        $this->assertSame([$d20->id, $d10->id], array_column($captured[0]['data']['rows'], 'id'));
+        $this->assertStringContainsString('Terbaru → Terlama', (string) $captured[0]['data']['filter_note']);
+
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.rekap-pdf', [
+                'unit_id' => $this->unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-25',
+                'mode' => 'mobil',
+                'sort' => 'asc',
+            ]))
+            ->assertOk();
+
+        $this->assertSame([$d2->id, $d20->id], array_column($captured[1]['data']['rows'], 'id'));
+        $this->assertStringContainsString('Via Mobil', (string) $captured[1]['data']['filter_note']);
+        $this->assertStringContainsString('Terlama → Terbaru', (string) $captured[1]['data']['filter_note']);
     }
 }

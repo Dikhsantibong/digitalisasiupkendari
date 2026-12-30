@@ -17,7 +17,7 @@
         .kpi .label { font-size: 7.5px; color: #475569; text-transform: uppercase; display: block; }
         .kpi .val { font-size: 10.5px; font-weight: bold; color: #0f172a; }
         .grid th, .grid td { border: 1px solid #334155; padding: 3px 5px; }
-        .grid th { background: #e2e8f0; font-weight: bold; font-size: 8px; text-align: center; }
+        .grid th { background: #163a5f; color: #ffffff; font-weight: bold; font-size: 8px; text-align: center; }
         .grid td { font-size: 8px; }
         .c { text-align: center; }
         .r { text-align: right; }

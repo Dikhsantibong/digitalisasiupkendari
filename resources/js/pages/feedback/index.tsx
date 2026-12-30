@@ -1,9 +1,19 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Image as ImageIcon, Plus, Upload, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    Image as ImageIcon,
+    MessageSquare,
+    Plus,
+    Trash2,
+    Upload,
+    X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import { EmptyState } from '@/components/empty-state';
+import { FeedbackChatView } from '@/components/feedback-chat';
+import type { FeedbackChatMessage } from '@/components/feedback-chat';
 import { FilterBar, FilterSelect } from '@/components/filter-bar';
 import { FormField } from '@/components/form-field';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
@@ -56,6 +66,7 @@ type FeedbackItem = {
     category_label: string;
     subject: string;
     message: string;
+    sender_name: string;
     attachment_url: string | null;
     status: 'open' | 'closed';
     admin_reply: string | null;
@@ -65,6 +76,10 @@ type FeedbackItem = {
     closed_at: string | null;
     role_label: string | null;
     unit_name: string | null;
+    messages: FeedbackChatMessage[];
+    reply_count: number;
+    last_reply_is_admin: boolean | null;
+    last_message_at: string | null;
     created_at: string | null;
     updated_at: string | null;
     can_delete: boolean;
@@ -111,8 +126,16 @@ export default function FeedbackIndex({
     );
 
     const [createOpen, setCreateOpen] = useState(false);
-    const [detailItem, setDetailItem] = useState<FeedbackItem | null>(null);
+    const [detailId, setDetailId] = useState<number | null>(null);
     const [mobileDeleteOpen, setMobileDeleteOpen] = useState(false);
+
+    const detailItem = useMemo(
+        () =>
+            detailId === null
+                ? null
+                : (items.find((item) => item.id === detailId) ?? null),
+        [items, detailId],
+    );
 
     const [category, setCategory] = useState<string>(
         categories[0]?.value ?? 'pertanyaan',
@@ -148,8 +171,11 @@ export default function FeedbackIndex({
             }
 
             if (needle !== '') {
+                const replyText = item.messages
+                    .map((msg) => msg.message)
+                    .join(' ');
                 const haystack =
-                    `${item.subject} ${item.message} ${item.admin_reply ?? ''}`.toLowerCase();
+                    `${item.subject} ${item.message} ${item.admin_reply ?? ''} ${replyText}`.toLowerCase();
 
                 if (!haystack.includes(needle)) {
                     return false;
@@ -236,7 +262,7 @@ export default function FeedbackIndex({
             preserveScroll: true,
             onSuccess: () => {
                 setMobileDeleteOpen(false);
-                setDetailItem(null);
+                setDetailId(null);
             },
             onFinish: () => setDeleting(false),
         });
@@ -371,82 +397,29 @@ export default function FeedbackIndex({
         </div>
     );
 
-    const renderDetailBody = (item: FeedbackItem) => (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-                <StatusBadge
-                    tone={item.status === 'open' ? 'warning' : 'success'}
-                >
-                    {item.status === 'open' ? 'Open' : 'Closed'}
-                </StatusBadge>
-                <StatusBadge tone={categoryTone(item.category)}>
-                    {item.category_label}
-                </StatusBadge>
-                <span className="text-xs text-muted-foreground">
-                    {formatDateTime(item.created_at)}
-                </span>
-            </div>
+    const replyStatusLabel = (item: FeedbackItem) => {
+        if (item.reply_count > 0) {
+            return `${item.reply_count} balasan`;
+        }
 
-            <div className="rounded-md border border-border bg-secondary/50 p-3">
-                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
-                    {item.message}
-                </p>
-            </div>
+        if (item.admin_reply) {
+            return 'Sudah dibalas';
+        }
 
-            {item.attachment_url && (
-                <div>
-                    <button
-                        type="button"
-                        data-photo={item.attachment_url}
-                        data-photo-title={item.subject}
-                        className="inline-flex items-center gap-2 rounded-md border border-border bg-card p-1.5 pr-3 text-xs font-medium text-foreground hover:bg-secondary"
-                    >
-                        <img
-                            src={item.attachment_url}
-                            alt={item.subject}
-                            className="size-10 rounded object-cover"
-                        />
-                        <span className="inline-flex items-center gap-1">
-                            <ImageIcon className="size-3.5 text-muted-foreground" />
-                            Lihat Lampiran
-                        </span>
-                    </button>
-                </div>
-            )}
+        return 'Menunggu balasan';
+    };
 
-            {item.admin_reply ? (
-                <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-primary">
-                        <span>
-                            Tanggapan Pengelola
-                            {item.replied_by_name
-                                ? ` · ${item.replied_by_name}`
-                                : ''}
-                        </span>
-                        {item.replied_at && (
-                            <span className="font-normal text-muted-foreground">
-                                {formatDateTime(item.replied_at)}
-                            </span>
-                        )}
-                    </div>
-                    <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
-                        {item.admin_reply}
-                    </p>
-                </div>
-            ) : (
-                <p className="text-xs text-muted-foreground">
-                    Menunggu tanggapan dari pengelola aplikasi.
-                </p>
-            )}
+    const replyStatusClass = (item: FeedbackItem) => {
+        if (item.status === 'open' && item.last_reply_is_admin === true) {
+            return 'font-medium text-primary';
+        }
 
-            {item.status === 'closed' && item.closed_at && (
-                <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                    Ditutup {formatDateTime(item.closed_at)}
-                    {item.closed_by_name ? ` oleh ${item.closed_by_name}` : ''}.
-                </p>
-            )}
-        </div>
-    );
+        if (item.reply_count > 0 || item.admin_reply) {
+            return 'text-emerald-700 dark:text-emerald-400';
+        }
+
+        return 'text-muted-foreground';
+    };
 
     return (
         <>
@@ -504,15 +477,16 @@ export default function FeedbackIndex({
                                 }
                                 meta={[
                                     ['Kategori', item.category_label],
-                                    ['Waktu', formatDateTime(item.created_at)],
                                     [
-                                        'Tanggapan',
-                                        item.admin_reply
-                                            ? 'Sudah dibalas'
-                                            : 'Menunggu',
+                                        'Pesan Terakhir',
+                                        formatDateTime(
+                                            item.last_message_at ??
+                                                item.created_at,
+                                        ),
                                     ],
+                                    ['Obrolan', replyStatusLabel(item)],
                                 ]}
-                                onClick={() => setDetailItem(item)}
+                                onClick={() => setDetailId(item.id)}
                             />
                         ))}
                     </MobileEntryList>
@@ -544,19 +518,56 @@ export default function FeedbackIndex({
                     )}
 
                     {detailItem && (
-                        <MobileFormScreen
-                            title={detailItem.subject}
-                            subtitle={detailItem.category_label}
-                            onBack={() => setDetailItem(null)}
-                            canWrite={detailItem.can_delete}
-                            onDelete={
-                                detailItem.can_delete
-                                    ? () => setMobileDeleteOpen(true)
-                                    : undefined
-                            }
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            className="screen-rise fixed inset-0 z-40 flex flex-col bg-background"
                         >
-                            {renderDetailBody(detailItem)}
-                        </MobileFormScreen>
+                            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-2 pt-[var(--impersonation-h,0px)]">
+                                <button
+                                    type="button"
+                                    onClick={() => setDetailId(null)}
+                                    className="flex size-10 shrink-0 items-center justify-center rounded-full text-foreground active:bg-muted"
+                                    aria-label="Kembali ke daftar"
+                                >
+                                    <ArrowLeft className="size-5" />
+                                </button>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[15px] leading-tight font-semibold text-foreground">
+                                        {detailItem.subject}
+                                    </p>
+                                    <p className="truncate text-[11px] text-muted-foreground">
+                                        {detailItem.category_label}
+                                        {detailItem.reply_count > 0
+                                            ? ` · ${detailItem.reply_count} balasan`
+                                            : ''}
+                                    </p>
+                                </div>
+                                {detailItem.can_delete && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setMobileDeleteOpen(true)
+                                        }
+                                        className="flex size-10 shrink-0 items-center justify-center rounded-full text-destructive active:bg-muted"
+                                        aria-label="Hapus feedback"
+                                    >
+                                        <Trash2 className="size-5" />
+                                    </button>
+                                )}
+                            </header>
+                            <FeedbackChatView
+                                key={detailItem.id}
+                                thread={detailItem}
+                                viewerRole="user"
+                                replyActionUrl={
+                                    feedbackRoutes.reply(detailItem.id).url
+                                }
+                                canReply={detailItem.status === 'open'}
+                                compact
+                                errors={errors}
+                            />
+                        </div>
                     )}
                 </>
             ) : (
@@ -693,7 +704,7 @@ export default function FeedbackIndex({
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        setDetailItem(item)
+                                                        setDetailId(item.id)
                                                     }
                                                     className="text-left"
                                                 >
@@ -721,21 +732,24 @@ export default function FeedbackIndex({
                                                         </button>
                                                     )}
                                                     <span
-                                                        className={
-                                                            item.admin_reply
-                                                                ? 'text-emerald-700 dark:text-emerald-400'
-                                                                : 'text-muted-foreground'
-                                                        }
+                                                        className={replyStatusClass(
+                                                            item,
+                                                        )}
                                                     >
-                                                        {item.admin_reply
-                                                            ? 'Sudah ditanggapi'
-                                                            : 'Menunggu tanggapan'}
+                                                        {replyStatusLabel(item)}
+                                                        {item.status ===
+                                                            'open' &&
+                                                        item.last_reply_is_admin ===
+                                                            true
+                                                            ? ' · Balasan baru'
+                                                            : ''}
                                                     </span>
                                                 </div>
                                             </TableCell>
                                             <TableCell className="align-top text-xs text-muted-foreground tabular-nums">
                                                 {formatDateTime(
-                                                    item.created_at,
+                                                    item.last_message_at ??
+                                                        item.created_at,
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-right align-top">
@@ -744,11 +758,13 @@ export default function FeedbackIndex({
                                                         type="button"
                                                         size="sm"
                                                         variant="secondary"
+                                                        className="gap-1.5"
                                                         onClick={() =>
-                                                            setDetailItem(item)
+                                                            setDetailId(item.id)
                                                         }
                                                     >
-                                                        Detail
+                                                        <MessageSquare className="size-3.5" />
+                                                        Chat
                                                     </Button>
                                                     {item.can_delete && (
                                                         <ConfirmDeleteDialog
@@ -810,31 +826,37 @@ export default function FeedbackIndex({
                 </Dialog>
             )}
 
-            {/* Desktop detail dialog */}
+            {/* Desktop chat dialog */}
             {!compact && (
                 <Dialog
                     open={detailItem !== null}
                     onOpenChange={(open) => {
                         if (!open) {
-                            setDetailItem(null);
+                            setDetailId(null);
                         }
                     }}
                 >
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                        <DialogTitle>{detailItem?.subject}</DialogTitle>
-                        <DialogDescription>
-                            Detail kiriman dan tanggapan pengelola aplikasi.
-                        </DialogDescription>
-                        {detailItem && renderDetailBody(detailItem)}
-                        <DialogFooter>
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setDetailItem(null)}
-                            >
-                                Tutup
-                            </Button>
-                        </DialogFooter>
+                    <DialogContent className="flex h-[82vh] max-h-[700px] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                        <div className="shrink-0 border-b border-border px-5 pt-4 pr-10 pb-3">
+                            <DialogTitle className="truncate">
+                                {detailItem?.subject}
+                            </DialogTitle>
+                            <DialogDescription className="mt-0.5">
+                                Percakapan dua arah dengan pengelola aplikasi.
+                            </DialogDescription>
+                        </div>
+                        {detailItem && (
+                            <FeedbackChatView
+                                key={detailItem.id}
+                                thread={detailItem}
+                                viewerRole="user"
+                                replyActionUrl={
+                                    feedbackRoutes.reply(detailItem.id).url
+                                }
+                                canReply={detailItem.status === 'open'}
+                                errors={errors}
+                            />
+                        )}
                     </DialogContent>
                 </Dialog>
             )}

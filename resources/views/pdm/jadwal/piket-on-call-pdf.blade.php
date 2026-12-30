@@ -76,16 +76,18 @@
             vertical-align: middle;
         }
         .data-table thead th {
-            background-color: #d1d5db;
+            background-color: #163a5f;
             font-weight: bold;
-            color: #000;
+            color: #ffffff;
         }
         .th-day-red {
-            color: #dc2626 !important;
+            background-color: #991b1b !important;
+            color: #ffffff !important;
             font-weight: bold;
         }
         .category-row td {
-            background-color: #f3f4f6;
+            background-color: #dbe7f3;
+            color: #0b2545;
             font-weight: bold;
             padding: 3px 4px;
         }

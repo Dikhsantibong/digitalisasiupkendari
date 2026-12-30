@@ -82,6 +82,14 @@ export function RekapPenerimaanBbmSheet({
                                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
                                     <div>
                                         <dt className="text-[11px] text-muted-foreground">
+                                            Tanggal
+                                        </dt>
+                                        <dd className="font-medium">
+                                            {row.tanggal || '—'}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-[11px] text-muted-foreground">
                                             {isKapal
                                                 ? 'Transportir Laut'
                                                 : 'Transportir'}

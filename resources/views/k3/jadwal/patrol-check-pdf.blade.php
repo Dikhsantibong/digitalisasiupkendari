@@ -16,8 +16,8 @@
         .title-box h2 { margin: 1.5px 0 0 0; font-size: 8.5px; font-weight: bold; line-height: 1.25; text-transform: uppercase; }
         .data-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 7px; }
         .data-table th, .data-table td { border: 1px solid #000; padding: 1.5px 1px; text-align: center; vertical-align: middle; }
-        .data-table thead th { background-color: #ffffff; font-weight: bold; color: #000; }
-        .th-day-red { color: #dc2626 !important; font-weight: bold; }
+        .data-table thead th { background-color: #163a5f; font-weight: bold; color: #ffffff; }
+        .th-day-red { background-color: #991b1b !important; color: #ffffff !important; font-weight: bold; }
         .td-red { background-color: #ff0000 !important; }
         .td-green { background-color: #22c55e !important; }
         .td-yellow { background-color: #fde047 !important; }
@@ -25,7 +25,7 @@
         .status-cell { font-weight: bold; background-color: #f3f4f6; }
         .stat-cell { font-weight: bold; }
         .ket-cell { text-align: left !important; padding-left: 3px !important; }
-        .sla-row td { font-weight: bold; background-color: #e5e7eb; }
+        .sla-row td { font-weight: bold; background-color: #dbe7f3; color: #0b2545; }
     </style>
 </head>
 <body>

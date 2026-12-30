@@ -388,20 +388,11 @@
                                     $isApp = (bool) ($applicable[$pKey] ?? false);
                                     $isChk = $isApp && (bool) ($checked[$pKey] ?? false);
                                 @endphp
-                                <td>
-                                    @if($isApp)
-                                        <span class="chk-box {{ $isChk ? 'chk-box-on' : '' }}">{!! $isChk ? '&#10003;' : '' !!}</span>
-                                    @else
-                                        <span class="chk-dash">&mdash;</span>
-                                    @endif
-                                </td>
+                                {{-- No white space inside the cells: dompdf lays out each run of it as text of its own (a fifth of the sheet's time). --}}
+                                <td>@if($isApp)<span class="chk-box {{ $isChk ? 'chk-box-on' : '' }}">{!! $isChk ? '&#10003;' : '' !!}</span>@else<span class="chk-dash">&mdash;</span>@endif</td>
                             @endforeach
-                            <td>
-                                <span class="chk-box {{ $status === 'N' ? 'chk-box-on' : '' }}">{!! $status === 'N' ? '&#10003;' : '' !!}</span>
-                            </td>
-                            <td>
-                                <span class="chk-box {{ $status === 'TN' ? 'chk-box-tn' : '' }}">{!! $status === 'TN' ? '&#10003;' : '' !!}</span>
-                            </td>
+                            <td><span class="chk-box {{ $status === 'N' ? 'chk-box-on' : '' }}">{!! $status === 'N' ? '&#10003;' : '' !!}</span></td>
+                            <td><span class="chk-box {{ $status === 'TN' ? 'chk-box-tn' : '' }}">{!! $status === 'TN' ? '&#10003;' : '' !!}</span></td>
                             <td class="chk-note-cell">
                                 @if($status === 'TN' && ($item['catatan'] ?? '') !== '')
                                     @if(!empty($item['tindak_lanjut']))

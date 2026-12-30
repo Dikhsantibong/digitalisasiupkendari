@@ -10,7 +10,7 @@
         .title { text-align: center; font-family: 'Courier New', monospace; font-weight: bold; font-size: 12.5px; line-height: 1.45; margin: 4px 0 6px; }
         .sub { font-weight: bold; font-size: 9px; margin: 8px 0 3px; }
         .sheet th, .sheet td { border: 0.6px solid #000; padding: 2px 3px; }
-        .sheet th { background: #eeeeee; font-size: 7.5px; text-align: center; }
+        .sheet th { background: #163a5f; color: #ffffff; font-size: 7.5px; text-align: center; }
         .sheet td { text-align: right; }
         .sheet td.l { text-align: left; }
         .sheet tr.sum td { font-weight: bold; border-top: 1.1px solid #000; }
