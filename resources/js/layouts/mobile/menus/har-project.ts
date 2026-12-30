@@ -1,7 +1,6 @@
 import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart, FileText, FlaskConical, PhoneCall, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
-    HAR_PENGUSAHAAN_INPUT_MENUS,
     harPdmMeasurementMenus,
     PEMELIHARAAN_MENUS,
 } from '@/layouts/mobile/menus/pemeliharaan';
@@ -61,10 +60,7 @@ export const HAR_PROJECT_MENUS: MobileMenu[] = [
     ...PEMELIHARAAN_MENUS.filter((menu) => menu.coveredBy === 'har.input.view').map(
         (menu): MobileMenu => ({ ...menu, key: `harp-${menu.key}`, permission: 'har.input.view', coveredBy: undefined }),
     ),
-    // HAR Pengusahaan inputs opened to Koordinator Pemeliharaan via per-page permissions.
-    ...HAR_PENGUSAHAAN_INPUT_MENUS.map(
-        (menu): MobileMenu => ({ ...menu, key: `harp-${menu.key}`, coveredBy: undefined }),
-    ),
+    // Koordinator Pemeliharaan's Akses Pengusahaan inputs (Rencana & Realisasi, Laporan Kegiatan, Input Logistik) stay desktop/laptop-only on AppSidebar.
     // Formulir & pengukuran PdM/MATLEV opened to Koordinator Pemeliharaan (user, 2026-12-30).
     ...harPdmMeasurementMenus('har.input.view', 'harp-pdm-ukur'),
     {

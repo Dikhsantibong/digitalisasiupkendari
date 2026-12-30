@@ -183,7 +183,7 @@ export function AppSidebar() {
     // Project Leader (laporan.hub): one "Laporan" menu with every report instead of one per module (user, 2026-11-18).
     const laporanHub = can('laporan.hub') && !isSuperAdmin;
     const { pinned, togglePinned, setPeek } = useSidebarPin();
-    const { open: peeking } = useSidebar();
+    const { open: peeking, isMobile } = useSidebar();
     const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     /** Unlocked: open while the cursor is on the sidebar, fold back shortly after it leaves. */
@@ -270,6 +270,33 @@ export function AppSidebar() {
         },
     ].filter((menu) => menu.items.length > 0);
 
+    const KOORDINATOR_PENGUSAHAAN_ROLE: Record<PengusahaanModuleKey, string> = {
+        operasi: 'koordinator_operasi',
+        har: 'koordinator_pemeliharaan',
+        k3: 'koordinator_k3',
+    };
+
+    const showsPengusahaan = (key: PengusahaanModuleKey): boolean => {
+        const module = PENGUSAHAAN_MODULES.find((item) => item.key === key)!;
+
+        if (!can(module.permission)) {
+            return false;
+        }
+
+        if (
+            isMobile &&
+            !isSuperAdmin &&
+            !can(`${key}.pengusahaan.view`) &&
+            userRoles.some(
+                (role) => role.name === KOORDINATOR_PENGUSAHAAN_ROLE[key],
+            )
+        ) {
+            return false;
+        }
+
+        return true;
+    };
+
     // Akses 2 (TL & Staf) menus of a module, listed inside the module's own
     // group before its Laporan (registry: lib/pengusahaan-menus.ts, shown to
     // holders of `*.pengusahaan.view`), named by the divisi only (user,
@@ -278,7 +305,7 @@ export function AppSidebar() {
     const pengusahaanItems = (key: PengusahaanModuleKey): NavGroup['items'] => {
         const module = PENGUSAHAAN_MODULES.find((item) => item.key === key)!;
 
-        if (!can(module.permission)) {
+        if (!showsPengusahaan(key)) {
             return [];
         }
 
@@ -307,11 +334,8 @@ export function AppSidebar() {
     };
 
     /** An Akses 1 (Laporan Project) menu title, suffixed "Project" when the Akses 2 menus of the divisi show too. */
-    const projectTitle = (title: string, key: PengusahaanModuleKey): string => {
-        const module = PENGUSAHAAN_MODULES.find((item) => item.key === key)!;
-
-        return can(module.permission) ? `${title} Project` : title;
-    };
+    const projectTitle = (title: string, key: PengusahaanModuleKey): string =>
+        showsPengusahaan(key) ? `${title} Project` : title;
 
     const groups: NavGroup[] = [
         {
