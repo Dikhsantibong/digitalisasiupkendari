@@ -2,7 +2,8 @@
     /**
      * Laporan Predictive dan Maturity Level Pembangkit — one `.pdm-section` per
      * page group in Daftar Isi order: I. Sampul, II. Daftar Isi, III. Lembar
-     * Pengesahan, IV. every jadwal, V. every input table. A section that also
+     * Pengesahan, IV. every jadwal, V. every input table, and optional
+     * VI. saved Formulir PdM sheets. A section that also
      * carries `.pdm-landscape` prints on landscape paper. Each table is the
      * jadwal/input PDF view itself (scoped styles, see PdmDocumentBuilder), so
      * it is always printed in full. The PDF export fills the Daftar Isi page
@@ -19,6 +20,9 @@
         'input' => ['num' => 'V.', 'title' => 'LAPORAN INPUT PdM PEMBANGKIT'],
     ];
     $firstOf = fn (string $group): ?array => collect($parts)->firstWhere('group', $group);
+    if ($firstOf('formulir') !== null) {
+        $groups['formulir'] = ['num' => 'VI.', 'title' => 'FORMULIR PdM PEMBANGKIT'];
+    }
 @endphp
 
 {{-- ===================== I. SAMPUL (portrait) ===================== --}}
@@ -134,7 +138,7 @@
     </div>
 </div>
 
-{{-- ===================== IV. JADWAL & V. INPUT (one section per table) ===================== --}}
+{{-- ===================== IV. JADWAL, V. INPUT & OPTIONAL VI. FORMULIR (one section per table) ===================== --}}
 @foreach($parts as $part)
     <div class="pdm-section {{ $part['orientation'] === 'landscape' ? 'pdm-landscape' : '' }}" id="part-{{ $part['key'] }}">
         <div class="{{ $part['scope'] }}">

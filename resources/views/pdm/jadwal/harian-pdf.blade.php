@@ -134,6 +134,22 @@
             color: #ffffff !important;
             font-weight: bold;
         }
+        .cell-check {
+            background-color: #bbf7d0 !important;
+            color: #14532d !important;
+            font-weight: bold;
+            font-size: 9.5px;
+            line-height: 1;
+            padding: 1px 0 !important;
+        }
+        .cell-check-red {
+            background-color: #86efac !important;
+            color: #052e16 !important;
+            font-weight: bold;
+            font-size: 9.5px;
+            line-height: 1;
+            padding: 1px 0 !important;
+        }
         .row-category {
             background-color: #dbe7f3;
             color: #0b2545;
@@ -260,8 +276,9 @@
                         @php
                             $isMarked = in_array($d['day'], $jadwalArr, true);
                             $isRed = $d['is_red'];
+                            $cellClass = $isMarked ? ($isRed ? 'cell-check-red' : 'cell-check') : ($isRed ? 'td-day-red' : '');
                         @endphp
-                        <td class="{{ $isRed ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold;' : '' }}">
+                        <td class="{{ $cellClass }}">
                             @if ($isMarked)
                                 ✓
                             @else

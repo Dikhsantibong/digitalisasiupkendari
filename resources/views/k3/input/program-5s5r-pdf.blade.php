@@ -20,6 +20,7 @@
         table.grid th, table.grid td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; }
         table.grid th { background: #163a5f; color: #ffffff; font-weight: bold; text-align: center; }
         .c { text-align: center; }
+        .cell-check { background: #bbf7d0; color: #14532d; font-weight: bold; font-size: 10px; line-height: 1; }
         .program { text-align: center; font-size: 8.5px; }
         .program em { font-size: 7.5px; }
         .slot-meta { text-align: center; font-weight: bold; line-height: 1.35; }
@@ -84,10 +85,10 @@
                         <td class="c">{{ $row['pic'] }}</td>
                         <td class="c">{{ $row['kondisi_awal'] }}</td>
                         @foreach(array_keys($tindakan) as $key)
-                            <td class="c">{{ $row[$key] ? '✓' : '' }}</td>
+                            <td class="c {{ $row[$key] ? 'cell-check' : '' }}">{{ $row[$key] ? '✓' : '' }}</td>
                         @endforeach
                         @foreach($progres as $range)
-                            <td class="c">{{ $row['progres'] === $range ? '✓' : '' }}</td>
+                            <td class="c {{ $row['progres'] === $range ? 'cell-check' : '' }}">{{ $row['progres'] === $range ? '✓' : '' }}</td>
                         @endforeach
                         <td class="c">{{ $row['kondisi_akhir'] }}</td>
                         <td>{{ $row['keterangan'] }}</td>

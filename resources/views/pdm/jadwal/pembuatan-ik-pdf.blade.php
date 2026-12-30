@@ -97,16 +97,23 @@
             font-size: 8px;
         }
         .month-cell-rencana {
-            color: #b45309;
+            background-color: #fef3c7 !important;
+            color: #92400e !important;
             font-weight: bold;
+            font-size: 8.5px;
         }
         .month-cell-realisasi {
-            color: #047857;
+            background-color: #bbf7d0 !important;
+            color: #14532d !important;
             font-weight: bold;
+            font-size: 10.5px;
+            line-height: 1;
         }
         .month-cell-both {
-            color: #0f766e;
+            background-color: #bbf7d0 !important;
+            color: #14532d !important;
             font-weight: bold;
+            font-size: 8.5px;
         }
         .recap-table {
             border-collapse: collapse;
@@ -194,8 +201,11 @@
                         @php
                             $inRencana = in_array($m, $row['rencana_bulan']);
                             $inRealisasi = in_array($m, $row['realisasi_bulan']);
+                            $monthClass = ($inRencana && $inRealisasi)
+                                ? 'month-cell-both'
+                                : ($inRencana ? 'month-cell-rencana' : ($inRealisasi ? 'month-cell-realisasi' : ''));
                         @endphp
-                        <td class="month-cell">
+                        <td class="month-cell {{ $monthClass }}">
                             @if($inRencana && $inRealisasi)
                                 <span class="month-cell-both">R &amp; &#10003;</span>
                             @elseif($inRencana)

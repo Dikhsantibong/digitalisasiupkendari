@@ -96,8 +96,17 @@
         }
         .check-mark {
             font-weight: bold;
-            font-size: 9.5px;
+            font-size: 10.5px;
+            line-height: 1;
             color: #000;
+        }
+        .check-ok {
+            background-color: #bbf7d0;
+            color: #14532d;
+        }
+        .check-no {
+            background-color: #fee2e2;
+            color: #991b1b;
         }
         .catatan-box {
             border: 1px solid #000;
@@ -182,11 +191,11 @@
                 <tr>
                     <td>{{ $r['no'] ?? '' }}</td>
                     <td class="activity-name">{{ $r['kegiatan'] ?? '' }}</td>
-                    <td class="check-mark">{{ $status === 'ON' ? '✓' : '' }}</td>
-                    <td class="check-mark">{{ $status === 'OF' ? '✓' : '' }}</td>
-                    <td class="check-mark">{{ $status === 'SIAP OPERASI' ? '✓' : '' }}</td>
-                    <td class="check-mark">{{ $status === 'ABNORMAL' ? '✓' : '' }}</td>
-                    <td class="check-mark">{{ $status === 'TIDAK SIAP OPERASI' ? '✓' : '' }}</td>
+                    <td class="check-mark {{ $status === 'ON' ? 'check-ok' : '' }}">{{ $status === 'ON' ? '✓' : '' }}</td>
+                    <td class="check-mark {{ $status === 'OF' ? 'check-ok' : '' }}">{{ $status === 'OF' ? '✓' : '' }}</td>
+                    <td class="check-mark {{ $status === 'SIAP OPERASI' ? 'check-ok' : '' }}">{{ $status === 'SIAP OPERASI' ? '✓' : '' }}</td>
+                    <td class="check-mark {{ $status === 'ABNORMAL' ? 'check-no' : '' }}">{{ $status === 'ABNORMAL' ? '✓' : '' }}</td>
+                    <td class="check-mark {{ $status === 'TIDAK SIAP OPERASI' ? 'check-no' : '' }}">{{ $status === 'TIDAK SIAP OPERASI' ? '✓' : '' }}</td>
                     <td>{{ $r['pic'] ?? '' }}</td>
                     <td>{{ $r['paraf'] ?? '' }}</td>
                 </tr>

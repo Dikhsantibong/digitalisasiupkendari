@@ -20,7 +20,7 @@
         .name-cell { text-align: left !important; padding-left: 3px !important; font-weight: bold; }
         .status-cell { background-color: #f3f4f6; font-weight: bold; }
         .plan { background-color: #e2e8f0; font-weight: bold; }
-        .done { background-color: #bbf7d0; font-weight: bold; }
+        .done { background-color: #bbf7d0; color: #14532d; font-weight: bold; font-size: 9.5px; line-height: 1; }
         .stat { font-weight: bold; }
         .legend { margin-top: 4px; font-size: 7px; }
     </style>

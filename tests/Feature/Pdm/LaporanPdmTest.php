@@ -3,9 +3,14 @@
 namespace Tests\Feature\Pdm;
 
 use App\Enums\RoleName;
+use App\Models\Employee;
+use App\Models\HarCombustionPressure;
 use App\Models\HarLubeQuality;
+use App\Models\HarVibration;
 use App\Models\Machine;
 use App\Models\PdmDocumentRecord;
+use App\Models\PdmJadwalHarian;
+use App\Models\PdmPermitToWork;
 use App\Models\PdmSampleMonitoring;
 use App\Models\Unit;
 use App\Services\Pdm\PdmDocumentBuilder;
@@ -241,5 +246,217 @@ class LaporanPdmTest extends TestCase
         $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
             ->get(route('pdm.laporan.index', ['unit_id' => $unit->id]))
             ->assertForbidden();
+    }
+
+    public function test_checked_cells_render_with_dominant_styles_in_laporan_pdm(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+
+        // August 2026: day 1 is Saturday (red), day 3 is Monday (regular).
+        PdmJadwalHarian::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'kategori' => 'I. Harian',
+            'is_category_header' => false,
+            'no_urut' => '1',
+            'kegiatan' => 'Pengukuran Vibrasi',
+            'target' => 21,
+            'rencana_count' => 21,
+            'jadwal' => [1, 3],
+            'sort_order' => 1,
+        ]);
+
+        PdmPermitToWork::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'no_urut' => 1,
+            'uraian' => 'PTW Terbuka',
+            'tanggal' => '2026-08-03',
+            'status' => 'open',
+        ]);
+        PdmPermitToWork::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'no_urut' => 2,
+            'uraian' => 'PTW Selesai',
+            'tanggal' => '2026-08-04',
+            'status' => 'close',
+        ]);
+
+        $this->actingAs($user)->post(route('pdm.input.forms.store', ['form' => 'patrol-check-pdm']), $period + [
+            'rows' => [
+                'checklist' => [
+                    ['area' => 'Mesin', 'item' => 'Cek sesuai', 'ya' => '1'],
+                    ['area' => 'Generator', 'item' => 'Cek temuan', 'tidak' => '1'],
+                ],
+            ],
+            'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('patrol.jpg')]],
+        ])->assertSessionHasNoErrors();
+
+        $data = app(PdmDocumentBuilder::class)->build($unit, 8, 2026);
+        $html = app(PdmDocumentBuilder::class)->bodyHtml($data);
+        $styles = app(PdmDocumentBuilder::class)->contentStyles($data);
+
+        $this->assertStringContainsString('class="cell-check"', $html);
+        $this->assertStringContainsString('class="cell-check-red"', $html);
+        $this->assertStringContainsString('class="c cell-check-ok"', $html);
+        $this->assertStringContainsString('class="c cell-check-no"', $html);
+        $this->assertStringContainsString('class="c cell-check-warn"', $html);
+        $this->assertStringContainsString('.cell-check', $styles);
+        $this->assertStringContainsString('#bbf7d0', $styles);
+        $this->assertStringContainsString('#86efac', $styles);
+    }
+
+    public function test_formulir_pdm_section_is_omitted_when_no_formulir_is_saved_in_the_month(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #1']);
+        $otherUnit = Unit::factory()->create(['is_active' => true]);
+        $otherMachine = Machine::factory()->forUnit($otherUnit)->create(['name' => 'MAK #9']);
+
+        // Record in another month must be excluded.
+        HarCombustionPressure::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'test_date' => '2026-07-15',
+            'measurements' => [],
+            'visual_inspection' => 'Bulan sebelumnya tidak boleh tampil',
+        ]);
+
+        // Record in another unit must be excluded.
+        HarVibration::query()->create([
+            'unit_id' => $otherUnit->id,
+            'machine_id' => $otherMachine->id,
+            'test_date' => '2026-08-12',
+            'measurements' => [],
+            'conclusion_text' => 'Unit lain tidak boleh tampil',
+        ]);
+
+        $data = app(PdmDocumentBuilder::class)->build($unit, 8, 2026);
+        $html = app(PdmDocumentBuilder::class)->bodyHtml($data);
+
+        $this->assertStringNotContainsString('FORMULIR PdM PEMBANGKIT', $html);
+        $this->assertStringNotContainsString('id="part-formulir-', $html);
+        $this->assertStringNotContainsString('Bulan sebelumnya tidak boleh tampil', $html);
+        $this->assertStringNotContainsString('Unit lain tidak boleh tampil', $html);
+    }
+
+    public function test_saved_formulir_pdm_sheets_appear_in_laporan_pdm_and_export_clean_pdf(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #2']);
+        $otherUnit = Unit::factory()->create(['is_active' => true]);
+        $otherMachine = Machine::factory()->forUnit($otherUnit)->create(['name' => 'MAK #8']);
+
+        $sigPath = UploadedFile::fake()->image('ttd-manager.png', 100, 50)->store('signatures', 'public');
+        $manager = Employee::factory()->forUnit($unit)->create([
+            'name' => 'Manager Uji',
+            'position' => 'Manager UL',
+            'is_active' => true,
+            'signature_path' => $sigPath,
+        ]);
+
+        $photoPath = UploadedFile::fake()->image('lube-sample.jpg', 120, 120)->store('har-lube-quality', 'public');
+
+        $combustion = HarCombustionPressure::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'test_date' => '2026-08-05',
+            'cylinders_count' => 8,
+            'measurements' => [
+                ['cylinder' => 1, 'combustion_pressure' => '112', 'exhaust_temp' => '390', 'rack_position' => '18'],
+            ],
+            'visual_inspection' => 'Pembakaran silinder 1 stabil',
+            'manager_ul_id' => $manager->id,
+        ]);
+
+        $vibration = HarVibration::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'test_date' => '2026-08-10',
+            'measurements' => [
+                ['pos' => 1, 'point' => 'A1', 'v_max' => '2,10', 'v_min' => '1,90', 'v_avg' => '2,00', 'h_max' => '2,40', 'h_min' => '2,20', 'h_avg' => '2,30', 'notes' => 'Normal'],
+            ],
+            'conclusion_text' => 'Vibrasi MAK #2 dalam batas normal',
+            'manager_ul_id' => $manager->id,
+        ]);
+
+        $lube = HarLubeQuality::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'test_date' => '2026-08-14',
+            'sample_point' => 'Sump Tank',
+            'parameters' => [
+                ['tanggal' => '14-Aug-26', 'tbn' => '24,10', 'water_content' => '850,00', 'keterangan' => 'Baik'],
+            ],
+            'analisa_text' => 'Hasil uji oli MAK #2 baik',
+            'cba_text' => 'CBA Layak Operasi',
+            'photo_path' => $photoPath,
+            'manager_ul_id' => $manager->id,
+        ]);
+
+        // Records from another month / unit must be excluded.
+        HarCombustionPressure::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'test_date' => '2026-09-01',
+            'measurements' => [],
+            'visual_inspection' => 'Pembakaran bulan lain',
+        ]);
+        HarLubeQuality::query()->create([
+            'unit_id' => $otherUnit->id,
+            'machine_id' => $otherMachine->id,
+            'test_date' => '2026-08-14',
+            'parameters' => [],
+            'analisa_text' => 'Pelumas unit lain',
+        ]);
+
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+
+        $this->actingAs($user)
+            ->get(route('pdm.laporan.document.edit', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', function (string $content) use ($combustion, $vibration, $lube, $photoPath, $sigPath): bool {
+                        return str_contains($content, 'VI.')
+                            && str_contains($content, 'FORMULIR PdM PEMBANGKIT')
+                            && str_contains($content, 'href="#part-formulir-combustion-pressure-'.$combustion->id.'"')
+                            && str_contains($content, 'href="#part-formulir-vibration-'.$vibration->id.'"')
+                            && str_contains($content, 'href="#part-formulir-lube-quality-'.$lube->id.'"')
+                            && str_contains($content, 'id="part-formulir-combustion-pressure-'.$combustion->id.'"')
+                            && str_contains($content, 'id="part-formulir-vibration-'.$vibration->id.'"')
+                            && str_contains($content, 'id="part-formulir-lube-quality-'.$lube->id.'"')
+                            && str_contains($content, 'Pembakaran silinder 1 stabil')
+                            && str_contains($content, 'Vibrasi MAK #2 dalam batas normal')
+                            && str_contains($content, '/images/har/vibration-diagram.png')
+                            && str_contains($content, 'Hasil uji oli MAK #2 baik')
+                            && str_contains($content, 'CBA Layak Operasi')
+                            && str_contains($content, '/storage/'.$photoPath)
+                            && str_contains($content, '/storage/'.$sigPath)
+                            && ! str_contains($content, 'Pembakaran bulan lain')
+                            && ! str_contains($content, 'Pelumas unit lain')
+                            && ! str_contains($content, 'data:image/png;base64');
+                    })
+                    ->where('content_styles', fn (string $styles): bool => str_contains($styles, '.pdm-v-har-formulir-combustion-pressure-pdf')
+                        && str_contains($styles, '.pdm-v-har-formulir-vibration-pdf')
+                        && str_contains($styles, '.pdm-v-har-formulir-lube-quality-pdf')
+                        && substr_count($styles, '@page {') === 1),
+                ),
+            );
+
+        $pdfResponse = $this->actingAs($user)
+            ->get(route('pdm.laporan.document.pdf', $period + ['download' => 1]));
+
+        $pdfResponse->assertOk()->assertHeader('content-type', 'application/pdf');
+        $reader = new Fpdi;
+        $pages = $reader->setSourceFile(StreamReader::createByString((string) $pdfResponse->getContent()));
+        $this->assertGreaterThan(13, $pages);
     }
 }

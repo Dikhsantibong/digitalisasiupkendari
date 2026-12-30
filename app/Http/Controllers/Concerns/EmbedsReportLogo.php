@@ -91,6 +91,16 @@ trait EmbedsReportLogo
             );
         }
 
+        // The sensor placement diagram of Formulir Pengukuran Tekanan Vibrasi.
+        $vibrationDiagramPath = public_path('images/har/vibration-diagram.png');
+        if (is_file($vibrationDiagramPath)) {
+            $html = SafeRegex::replace(
+                '#src=(["\'])(?!data:)[^"\']*images/har/vibration-diagram\.png\1#i',
+                'src="data:image/png;base64,'.base64_encode((string) file_get_contents($vibrationDiagramPath)).'"',
+                $html,
+            );
+        }
+
         // The cover artwork of the Laporan Operasi, Pemeliharaan & K3.
         $html = self::withCurrentCover($html);
         $coverPath = public_path(self::COVER_ARTWORK);

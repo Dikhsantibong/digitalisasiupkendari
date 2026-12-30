@@ -33,6 +33,7 @@
         table.grid td { height: 16px; }
         .c { text-align: center; }
         .b { font-weight: bold; }
+        .cell-check { background: #bbf7d0; color: #14532d; font-weight: bold; font-size: 10.5px; line-height: 1; }
         .eviden img { max-width: 64px; max-height: 48px; }
     </style>
 </head>
@@ -89,7 +90,8 @@
                     <td class="c">{{ $row['tanggal'] ? \App\Support\Indonesian::longDate(\Illuminate\Support\Carbon::parse($row['tanggal'])) : '' }}</td>
                     <td>{{ $row['masalah'] }}</td>
                     @foreach(array_keys($kondisiAwal) as $key)
-                        <td class="c b">{{ in_array($key, $row['kondisi_awal'], true) ? '✓' : '' }}</td>
+                        @php $isChecked = in_array($key, $row['kondisi_awal'], true); @endphp
+                        <td class="c b {{ $isChecked ? 'cell-check' : '' }}">{{ $isChecked ? '✓' : '' }}</td>
                     @endforeach
                     <td class="c">{{ $row['kondisi_akhir'] }}</td>
                     <td>{{ $row['catatan'] }}</td>

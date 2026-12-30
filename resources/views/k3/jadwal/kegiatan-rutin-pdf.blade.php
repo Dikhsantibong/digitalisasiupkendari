@@ -24,6 +24,8 @@
         .data-table thead th { background-color: #163a5f; font-weight: bold; color: #ffffff; }
         .th-day-red { background-color: #991b1b !important; color: #ffffff !important; font-weight: bold; }
         .td-red { background-color: #ff0000 !important; color: #ffffff !important; }
+        .cell-check { background-color: #bbf7d0 !important; color: #14532d !important; font-weight: bold; font-size: 9.5px; line-height: 1; padding: 1px 0 !important; }
+        .cell-check-red { background-color: #86efac !important; color: #052e16 !important; font-weight: bold; font-size: 9.5px; line-height: 1; padding: 1px 0 !important; }
         .group-row td { background-color: #dbe7f3 !important; color: #0b2545; font-weight: bold; text-align: left; padding-left: 5px; text-transform: uppercase; }
         .group-roman { text-align: center !important; }
         .activity-name { text-align: left !important; padding-left: 5px !important; font-weight: normal; }
@@ -86,11 +88,8 @@
                         <td>{{ $row['no_urut'] }}</td>
                         <td class="activity-name">{{ $row['kegiatan'] }}</td>
                         @foreach($days as $day)
-                            @if($day['is_red'])
-                                <td class="td-red" style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal']) ? '✓' : '' }}</td>
-                            @else
-                                <td style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal']) ? '✓' : '' }}</td>
-                            @endif
+                            @php $marked = in_array($day['day'], $row['jadwal']); @endphp
+                            <td class="{{ $marked ? ($day['is_red'] ? 'cell-check-red' : 'cell-check') : ($day['is_red'] ? 'td-red' : '') }}">{{ $marked ? '✓' : '' }}</td>
                         @endforeach
                         <td class="stat-cell">{{ $row['target'] }}</td>
                         <td class="stat-cell">{{ $row['realisasi_count'] }}</td>

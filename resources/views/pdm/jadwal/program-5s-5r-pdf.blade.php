@@ -95,6 +95,18 @@
         .td-day-red {
             background-color: #ff0000 !important;
         }
+        .cell-rencana {
+            background-color: #fef3c7 !important;
+            color: #92400e !important;
+            font-weight: bold;
+            font-size: 8.5px;
+        }
+        .cell-realisasi {
+            background-color: #bbf7d0 !important;
+            color: #14532d !important;
+            font-weight: bold;
+            font-size: 8.5px;
+        }
         .th-day-red {
             color: #ff0000 !important;
         }
@@ -223,7 +235,7 @@
                         @php
                             $isMarked = in_array($d['day'], $rencanaArr, true);
                         @endphp
-                        <td class="{{ $d['is_red'] ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold;' : '' }}">
+                        <td class="{{ $isMarked ? 'cell-rencana' : ($d['is_red'] ? 'td-day-red' : '') }}">
                             {{ $isMarked ? '1' : '' }}
                         </td>
                     @endforeach
@@ -255,7 +267,7 @@
                         @php
                             $isMarked = in_array($d['day'], $realisasiArr, true);
                         @endphp
-                        <td class="{{ $d['is_red'] ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold;' : '' }}">
+                        <td class="{{ $isMarked ? 'cell-realisasi' : ($d['is_red'] ? 'td-day-red' : '') }}">
                             {{ $isMarked ? '1' : '' }}
                         </td>
                     @endforeach

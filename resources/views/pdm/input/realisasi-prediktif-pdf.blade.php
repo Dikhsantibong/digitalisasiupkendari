@@ -19,6 +19,8 @@
         @page { size: A4 landscape; margin: 10mm 8mm 16mm 8mm; }
         table.grid td.day, table.grid th.day { width: 13px; padding: 1px 0; text-align: center; font-size: 6.5px; }
         .red { background: #ff0000 !important; }
+        .cell-r { background: #bfdbfe !important; color: #1e3a8a !important; font-weight: bold; font-size: 7.5px; }
+        .cell-rl { background: #bbf7d0 !important; color: #14532d !important; font-weight: bold; font-size: 7.5px; }
         .st-r { background: #00b0f0; font-weight: bold; text-align: center; font-size: 6.5px; }
         .st-rl { background: #92d050; font-weight: bold; text-align: center; font-size: 6.5px; }
         .doc { border-collapse: collapse; font-size: 7.5px; }
@@ -68,7 +70,8 @@
                     <td rowspan="2" class="c" style="font-weight: bold;">{{ $row['mesin'] }}</td>
                     <td class="st-r">RENCANA</td>
                     @foreach($days as $day)
-                        <td class="day {{ $day['is_red'] ? 'red' : '' }}">{{ in_array($day['day'], $row['rencana'], true) ? '1' : '' }}</td>
+                        @php $isPlanned = in_array($day['day'], $row['rencana'], true); @endphp
+                        <td class="day {{ $isPlanned ? 'cell-r' : ($day['is_red'] ? 'red' : '') }}">{{ $isPlanned ? '1' : '' }}</td>
                     @endforeach
                     <td rowspan="2" class="c">{{ $row['durasi'] !== null ? rtrim(rtrim(number_format($row['durasi'], 2, ',', '.'), '0'), ',') : '' }}</td>
                     <td rowspan="2" class="c">{{ $row['target'] }}</td>
@@ -78,7 +81,8 @@
                 <tr>
                     <td class="st-rl">REAL</td>
                     @foreach($days as $day)
-                        <td class="day {{ $day['is_red'] ? 'red' : '' }}">{{ in_array($day['day'], $row['realisasi'], true) ? '1' : '' }}</td>
+                        @php $isReal = in_array($day['day'], $row['realisasi'], true); @endphp
+                        <td class="day {{ $isReal ? 'cell-rl' : ($day['is_red'] ? 'red' : '') }}">{{ $isReal ? '1' : '' }}</td>
                     @endforeach
                 </tr>
             @endforeach

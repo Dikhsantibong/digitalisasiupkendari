@@ -18,7 +18,7 @@ use App\Support\PrintLogo;
 class ScopedHtmlFragment
 {
     /** Letterhead pictures the report PDF re-embeds from their public path. */
-    private const LOGOS = ['logo/sidebar-logo.png', 'logo/logo.png', 'logo/mkp.jpg', 'logo/k3.png', 'images/laporan/pita-kop.png'];
+    private const LOGOS = ['logo/sidebar-logo.png', 'logo/logo.png', 'logo/mkp.jpg', 'logo/k3.png', 'images/laporan/pita-kop.png', 'images/har/vibration-diagram.png'];
 
     /** @var array<string, string>|null md5(base64 payload) => public path */
     private ?array $logoPaths = null;

@@ -26,6 +26,29 @@
     $align = fn (array $c): string => match ($c['align'] ?? (in_array($c['type'] ?? 'text', ['number', 'date', 'time'], true) ? 'c' : 'l')) {
         'c' => 'c', 'r' => 'r', default => '',
     };
+    $cellClass = function (array $c, ?string $v) use ($align): string {
+        $base = $align($c);
+        if (($c['type'] ?? '') === 'check') {
+            if ($v === '1') {
+                return trim($base.' '.match ($c['key'] ?? '') {
+                    'tidak' => 'cell-check-no',
+                    'na' => 'cell-check-na',
+                    default => 'cell-check-ok',
+                });
+            }
+
+            return trim($base.' cell-check-off');
+        }
+        if (($c['key'] ?? '') === 'status' && in_array($v, ['OK', 'NOK', 'N/A'], true)) {
+            return trim($base.' '.match ($v) {
+                'OK' => 'cell-status-ok',
+                'NOK' => 'cell-status-no',
+                default => 'cell-status-na',
+            });
+        }
+
+        return $base;
+    };
     $format = function (array $c, ?string $v): string {
         if (($c['type'] ?? '') === 'check') {
             return $v === '1' ? '✓' : '☐';
@@ -94,7 +117,7 @@
             <tr>
                 <td class="c">{{ $numberOffset + $loop->iteration }}</td>
                 @foreach($columns as $c)
-                    <td class="{{ $align($c) }}">{{ $format($c, $row[$c['key']] ?? null) }}</td>
+                    <td class="{{ $cellClass($c, $row[$c['key']] ?? null) }}">{{ $format($c, $row[$c['key']] ?? null) }}</td>
                 @endforeach
             </tr>
         @empty

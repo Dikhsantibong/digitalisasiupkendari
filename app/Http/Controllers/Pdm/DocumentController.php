@@ -49,8 +49,10 @@ class DocumentController extends Controller
      * v6 = Jadwal 5S5R PdM in the PELAKSANA layout with red Minggu / Sabtu / libur (2026-12-11).
      * v7 = Laporan Pengukuran Kualitas Pelumas & Vibrasi = recap of the Formulir PdM (2026-12-11).
      * v8 = Checklist 5S5R PdM with Standar tick & identitas; Jadwal 5S5R one pelaksana row (2026-12-11).
+     * v9 = dominant emerald/semantic checkmark & status cell styling across PdM jadwal & input tables (2026-12-30).
+     * v10 = appends saved Formulir PdM sheets (Tekanan Pembakaran, Tekanan Vibrasi, Kualitas Pelumas) as Section VI when inputted in the month (2026-12-30).
      */
-    private const BODY_VERSION = 8;
+    private const BODY_VERSION = 10;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PdM & MATURITY LEVEL PEMBANGKIT';
 

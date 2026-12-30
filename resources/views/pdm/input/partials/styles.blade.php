@@ -32,4 +32,12 @@
     .fields td { border: 1px solid #000; padding: 2px 6px; font-size: 8px; }
     .fields .label { background: #ddebf7; font-weight: bold; width: 110px; }
     .note { margin-top: 6px; font-size: 8px; white-space: pre-line; }
+    .cell-check-ok { background: #bbf7d0; color: #14532d; font-weight: bold; font-size: 10.5px; line-height: 1; }
+    .cell-check-warn { background: #fef3c7; color: #92400e; font-weight: bold; font-size: 10.5px; line-height: 1; }
+    .cell-check-no { background: #fee2e2; color: #991b1b; font-weight: bold; font-size: 10.5px; line-height: 1; }
+    .cell-check-na { background: #e2e8f0; color: #334155; font-weight: bold; font-size: 10px; line-height: 1; }
+    .cell-check-off { color: #cbd5e1; font-size: 8.5px; line-height: 1; }
+    .cell-status-ok { background: #bbf7d0; color: #14532d; font-weight: bold; }
+    .cell-status-no { background: #fee2e2; color: #991b1b; font-weight: bold; }
+    .cell-status-na { background: #e2e8f0; color: #334155; font-weight: bold; }
 </style>

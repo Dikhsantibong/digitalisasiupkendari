@@ -40,13 +40,17 @@
         </thead>
         <tbody>
             @foreach($rows as $row)
-                @php $filled = $row['id'] !== null; @endphp
+                @php
+                    $filled = $row['id'] !== null;
+                    $isOpen = $filled && $row['status'] === 'open';
+                    $isClose = $filled && $row['status'] === 'close';
+                @endphp
                 <tr>
                     <td class="c">{{ $row['no_urut'] }}</td>
                     <td>{{ $row['uraian'] }}</td>
                     <td class="c">{{ $row['tanggal'] ? \Illuminate\Support\Carbon::parse($row['tanggal'])->format('d/m/Y') : '' }}</td>
-                    <td class="c">{{ $filled && $row['status'] === 'open' ? '✓' : '' }}</td>
-                    <td class="c">{{ $filled && $row['status'] === 'close' ? '✓' : '' }}</td>
+                    <td class="c {{ $isOpen ? 'cell-check-warn' : '' }}">{{ $isOpen ? '✓' : '' }}</td>
+                    <td class="c {{ $isClose ? 'cell-check-ok' : '' }}">{{ $isClose ? '✓' : '' }}</td>
                 </tr>
             @endforeach
             <tr class="total">

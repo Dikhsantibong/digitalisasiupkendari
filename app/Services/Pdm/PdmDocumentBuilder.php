@@ -15,6 +15,10 @@ use App\Http\Controllers\Pdm\PermitToWorkController;
 use App\Http\Controllers\Pdm\Program5s5rController;
 use App\Http\Controllers\Pdm\RealisasiPrediktifController;
 use App\Http\Controllers\Pdm\SampleMonitoringController;
+use App\Models\Employee;
+use App\Models\HarCombustionPressure;
+use App\Models\HarLubeQuality;
+use App\Models\HarVibration;
 use App\Models\Machine;
 use App\Models\PdmFormDocument;
 use App\Models\PdmJadwal5s5r;
@@ -28,12 +32,16 @@ use App\Models\PdmPermitToWork;
 use App\Models\PdmRealisasiPrediktif;
 use App\Models\PdmSampleMonitoring;
 use App\Models\Unit;
+use App\Services\Har\HarCombustionPressurePdfBuilder;
+use App\Services\Har\HarLubeQualityPdfBuilder;
+use App\Services\Har\HarVibrationPdfBuilder;
 use App\Services\K3\K3DocumentBuilder;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\Indonesian;
 use App\Support\PdmForms\PdmForms;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 
@@ -65,7 +73,11 @@ class PdmDocumentBuilder
      */
     public function build(Unit $unit, int $month, int $year): array
     {
-        $rendered = $this->renderSources([...$this->sources($unit, $month, $year), ...$this->instruksiKerjaSources($unit, $month, $year)]);
+        $rendered = $this->renderSources([
+            ...$this->sources($unit, $month, $year),
+            ...$this->instruksiKerjaSources($unit, $month, $year),
+            ...$this->formulirSources($unit, $month, $year),
+        ]);
 
         return [
             'document' => [
@@ -154,6 +166,133 @@ class PdmDocumentBuilder
             'saved' => true,
             'view' => fn (): array => $view,
         ]];
+    }
+
+    /**
+     * Saved Formulir PdM sheets (Tekanan Pembakaran, Tekanan Vibrasi,
+     * Kualitas Pelumas) inputted for the unit in the month. Appended as
+     * Section VI only when saved records exist, keeping empty reports and
+     * existing Section IV/V tables unchanged.
+     *
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     */
+    private function formulirSources(Unit $unit, int $month, int $year): array
+    {
+        $unit->loadMissing('serviceUnit');
+        $from = Carbon::create($year, $month, 1)->toDateString();
+        $to = Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+
+        $signatureCache = [];
+        $signatureUrl = static function (mixed $employeeId) use (&$signatureCache): ?string {
+            $id = is_numeric($employeeId) ? (int) $employeeId : 0;
+            if ($id <= 0) {
+                return null;
+            }
+            if (! array_key_exists($id, $signatureCache)) {
+                $path = (string) (Employee::query()->whereKey($id)->value('signature_path') ?? '');
+                $signatureCache[$id] = (
+                    $path !== ''
+                    && ! str_starts_with($path, 'data:')
+                    && Storage::disk('public')->exists($path)
+                ) ? '/storage/'.ltrim($path, '/') : null;
+            }
+
+            return $signatureCache[$id];
+        };
+
+        $specs = [
+            [
+                'slug' => 'combustion-pressure',
+                'title' => 'Formulir Pengukuran Tekanan Pembakaran',
+                'model' => HarCombustionPressure::class,
+                'builder' => HarCombustionPressurePdfBuilder::class,
+                'view' => 'har.formulir.combustion-pressure-pdf',
+            ],
+            [
+                'slug' => 'vibration',
+                'title' => 'Formulir Pengukuran Tekanan Vibrasi',
+                'model' => HarVibration::class,
+                'builder' => HarVibrationPdfBuilder::class,
+                'view' => 'har.formulir.vibration-pdf',
+            ],
+            [
+                'slug' => 'lube-quality',
+                'title' => 'Formulir Pengukuran Kualitas Pelumas',
+                'model' => HarLubeQuality::class,
+                'builder' => HarLubeQualityPdfBuilder::class,
+                'view' => 'har.formulir.lube-quality-pdf',
+            ],
+        ];
+
+        $sources = [];
+        foreach ($specs as $spec) {
+            $records = $spec['model']::query()
+                ->with('machine')
+                ->where('unit_id', $unit->id)
+                ->whereDate('test_date', '>=', $from)
+                ->whereDate('test_date', '<=', $to)
+                ->orderBy('machine_id')
+                ->orderBy('test_date')
+                ->orderBy('id')
+                ->get();
+
+            if ($records->isEmpty()) {
+                continue;
+            }
+
+            $builder = app($spec['builder']);
+            foreach ($records as $record) {
+                $machineLabel = $record->machine?->name ?: ($record->getAttribute('machine_name') ?: ('Mesin #'.($record->getAttribute('machine_number') ?: '-')));
+                $dateLabel = $record->test_date ? Carbon::parse($record->test_date)->format('d/m/Y') : '';
+                $title = $spec['title'].' — '.$machineLabel.($dateLabel !== '' ? " ({$dateLabel})" : '');
+                $storedPhoto = $spec['slug'] === 'lube-quality' ? (string) ($record->getAttribute('photo_path') ?? '') : '';
+
+                $sources[] = [
+                    'group' => 'formulir',
+                    'key' => "formulir-{$spec['slug']}-{$record->getKey()}",
+                    'title' => $title,
+                    'orientation' => 'portrait',
+                    'saved' => true,
+                    'view' => static function () use ($builder, $spec, $unit, $record, $storedPhoto, $signatureUrl): array {
+                        $input = $record->toArray();
+                        $input['format'] = 'form';
+                        $input['content_html'] = null;
+                        if ($spec['slug'] === 'lube-quality') {
+                            // Never fall back to the dummy sample PNG or inline base64 into content_html.
+                            $input['photo_path'] = 'none';
+                        }
+
+                        $viewData = $builder->buildData($unit, $record->machine, $input);
+                        $viewData['logo_pln'] = '/logo/sidebar-logo.png';
+                        if (array_key_exists('logo_k3', $viewData)) {
+                            $viewData['logo_k3'] = '/logo/k3.png';
+                        }
+                        if (array_key_exists('diagram_image', $viewData)) {
+                            $viewData['diagram_image'] = is_file(public_path('images/har/vibration-diagram.png'))
+                                ? '/images/har/vibration-diagram.png'
+                                : null;
+                        }
+                        if (
+                            $spec['slug'] === 'lube-quality'
+                            && $storedPhoto !== ''
+                            && $storedPhoto !== 'none'
+                            && $storedPhoto !== 'sample'
+                            && ! str_starts_with($storedPhoto, 'data:')
+                            && Storage::disk('public')->exists($storedPhoto)
+                        ) {
+                            $viewData['photo_base64'] = '/storage/'.ltrim($storedPhoto, '/');
+                        }
+                        $viewData['manager_ul_signature'] = $signatureUrl($viewData['manager_ul_id'] ?? null);
+                        $viewData['tl_har_signature'] = $signatureUrl($viewData['tl_har_id'] ?? null);
+                        $viewData['staff_har_signature'] = $signatureUrl($viewData['staff_har_id'] ?? null);
+
+                        return [$spec['view'], ['data' => $viewData]];
+                    },
+                ];
+            }
+        }
+
+        return $sources;
     }
 
     /**
