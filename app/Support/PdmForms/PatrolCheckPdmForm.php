@@ -87,6 +87,11 @@ class PatrolCheckPdmForm extends PdmForm
         return 'portrait';
     }
 
+    public function perDay(): bool
+    {
+        return true;
+    }
+
     public function fields(): array
     {
         $identitas = 'A. Identitas Patrol';
@@ -106,7 +111,6 @@ class PatrolCheckPdmForm extends PdmForm
     {
         return [
             'unit' => $unit->name,
-            'tanggal' => Carbon::create($year, $month, 1)->format('Y-m-d'),
             'waktu' => '10.00 WITA',
             // Names of the Office K3 and Office PDM of the unit (Data Pegawai), not the jabatan.
             'tim_patrol' => (string) app(ReportSignatories::class)->holder($unit, EmployeePosition::OfficeK3)?->name,
@@ -158,6 +162,32 @@ class PatrolCheckPdmForm extends PdmForm
                 (string) (count($list) - $filled),
                 ($ya + $tidak) > 0 ? round($ya / ($ya + $tidak) * 100).'%' : '-',
             ]],
+        ];
+    }
+
+    public function dayRecapMeta(array $header, array $rows): array
+    {
+        $list = array_values(array_filter(
+            $rows['checklist'] ?? [],
+            fn (array $row): bool => trim((string) ($row['item'] ?? '')) !== '',
+        ));
+        $count = fn (string $key): int => count(array_filter($list, fn (array $row): bool => ($row[$key] ?? null) === '1'));
+        $ya = $count('ya');
+        $tidak = $count('tidak');
+        $na = $count('na');
+        $filled = $ya + $tidak + $na;
+        $total = count($list);
+        $temuan = count(array_filter($list, fn (array $row): bool => trim((string) ($row['temuan'] ?? '')) !== ''));
+        $pct = ($ya + $tidak) > 0 ? (int) round($ya / ($ya + $tidak) * 100) : null;
+        $actor = trim((string) ($header['pelaksana'] ?? '')) ?: trim((string) ($header['tim_patrol'] ?? ''));
+
+        return [
+            'actor' => $actor,
+            'metric_label' => "{$filled} / {$total}".($pct !== null ? " ({$pct}%)" : ''),
+            'detail_summary' => "Ya: {$ya} · Tidak: {$tidak} · N/A: {$na}".($temuan > 0 ? " · {$temuan} temuan" : ''),
+            'total_items' => $total,
+            'standar_met' => $ya,
+            'kinerja_pct' => $pct,
         ];
     }
 

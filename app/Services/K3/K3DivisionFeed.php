@@ -246,30 +246,39 @@ class K3DivisionFeed
     private function pdmChecklist(Unit $unit, int $month, int $year, ?string $url): array
     {
         $form = PdmForms::find('checklist-5s5r');
-        $document = $form === null ? null : $this->pdmDocuments->load($form, $unit, $month, $year);
-        $saved = (bool) ($document['saved'] ?? false);
+        $docs = $form === null ? [] : $this->pdmDocuments->saved($form, $unit, $month, $year);
+        $saved = $docs !== [];
 
         $rows = [];
         $temuan = [];
         foreach (array_keys(self::PROGRAMS) as $program) {
-            $list = $saved ? ($document['rows'][$program] ?? []) : [];
-            // Checklist items vs items meeting the Standar (user, 2026-12-11).
-            ['items' => $rencana, 'met' => $realisasi] = Checklist5s5rForm::tally($list);
-            $rows[] = $this->programRow($program, $rencana, $realisasi, null);
+            $rencana = 0;
+            $realisasi = 0;
 
-            foreach ($list as $row) {
-                $text = trim((string) ($row['temuan'] ?? ''));
-                if ($text !== '') {
-                    $followUp = trim((string) ($row['tindak_lanjut'] ?? ''));
-                    $temuan[] = trim((string) ($row['item'] ?? '')).': '.$text.($followUp !== '' ? " (tindak lanjut: {$followUp})" : '');
+            foreach ($docs as $document) {
+                $list = $document['rows'][$program] ?? [];
+                // Checklist items vs items meeting the Standar (user, 2026-12-11).
+                ['items' => $docRencana, 'met' => $docRealisasi] = Checklist5s5rForm::tally($list);
+                $rencana += $docRencana;
+                $realisasi += $docRealisasi;
+
+                foreach ($list as $row) {
+                    $text = trim((string) ($row['temuan'] ?? ''));
+                    if ($text !== '') {
+                        $followUp = trim((string) ($row['tindak_lanjut'] ?? ''));
+                        $temuan[] = trim((string) ($row['item'] ?? '')).': '.$text.($followUp !== '' ? " (tindak lanjut: {$followUp})" : '');
+                    }
                 }
             }
+
+            $rows[] = $this->programRow($program, $rencana, $realisasi, null);
         }
 
-        $eviden = $saved
-            ? collect($document['images'] ?? [])->flatten(1)->count()
-                + collect($document['rows'] ?? [])->flatten(1)->filter(fn ($row): bool => is_array($row) && trim((string) ($row['eviden'] ?? '')) !== '')->count()
-            : 0;
+        $eviden = 0;
+        foreach ($docs as $document) {
+            $eviden += collect($document['images'] ?? [])->flatten(1)->count()
+                + collect($document['rows'] ?? [])->flatten(1)->filter(fn ($row): bool => is_array($row) && trim((string) ($row['eviden'] ?? '')) !== '')->count();
+        }
 
         return $this->program('pdm', 'PdM', 'Laporan Inspeksi Checklist 5S5R PdM', $saved, $rows, $temuan, $eviden, $url);
     }

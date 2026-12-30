@@ -39,6 +39,7 @@ use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\Indonesian;
+use App\Support\PdmForms\PdmForm;
 use App\Support\PdmForms\PdmForms;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -381,6 +382,41 @@ class PdmDocumentBuilder
                     'saved' => $recaps->exists($source, $unit, $month, $year),
                     'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, null),
                 ];
+
+                continue;
+            }
+
+            if ($form->perDay()) {
+                $documents = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', $form->key())
+                    ->where('year', $year)->where('month', $month)->get(['subject', 'header', 'updated_at'])
+                    ->sortBy(fn (PdmFormDocument $doc): int => $form->dayOf($doc))
+                    ->values();
+
+                if ($documents->isEmpty()) {
+                    $formSources[$form->key()][] = [
+                        'group' => 'input',
+                        'key' => $form->key(),
+                        'title' => $form->title(),
+                        'orientation' => $form->orientation(),
+                        'saved' => false,
+                        'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, null, embedImages: false, subject: PdmForm::dateSubject($year, $month, 1)),
+                    ];
+                } else {
+                    foreach ($documents as $idx => $doc) {
+                        $day = $form->dayOf($doc);
+                        $dateLabel = Indonesian::longDate(Carbon::create($year, $month, $day));
+                        $docSubject = $doc->subject !== '' ? $doc->subject : PdmForm::dateSubject($year, $month, $day);
+
+                        $formSources[$form->key()][] = [
+                            'group' => 'input',
+                            'key' => $idx === 0 ? $form->key() : $form->key().'-'.$day,
+                            'title' => $documents->count() > 1 ? "{$form->title()} — {$dateLabel}" : $form->title(),
+                            'orientation' => $form->orientation(),
+                            'saved' => true,
+                            'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, null, embedImages: false, subject: $docSubject),
+                        ];
+                    }
+                }
 
                 continue;
             }

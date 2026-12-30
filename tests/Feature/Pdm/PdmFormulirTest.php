@@ -429,7 +429,7 @@ class PdmFormulirTest extends TestCase
             'signature_path' => $sigPath,
         ]);
 
-        $pl = $this->userWithRole(RoleName::ProjectLeader, $this->unit);
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $this->unit);
         Employee::factory()->forUnit($this->unit)->create([
             'user_id' => $pl->id,
             'name' => 'Project Leader Uji',
@@ -447,8 +447,14 @@ class PdmFormulirTest extends TestCase
             'signature_path' => $sigPath,
         ]);
 
-        $manager = $this->userWithRole(RoleName::ManagerUl, $this->unit);
-        Employee::factory()->forUnit($this->unit)->create([
+        $ul = $this->unit->serviceUnit ?? ServiceUnit::factory()->create();
+        if ($this->unit->service_unit_id === null) {
+            $this->unit->forceFill(['service_unit_id' => $ul->id])->save();
+        }
+        $manager = $this->userWithRole(RoleName::ManagerUl, $ul);
+        Employee::factory()->create([
+            'unit_id' => null,
+            'service_unit_id' => $ul->id,
             'user_id' => $manager->id,
             'name' => 'Manager UL Uji',
             'position' => EmployeePosition::ManagerUl->value,
@@ -539,11 +545,12 @@ class PdmFormulirTest extends TestCase
         $pdmWf = $workflows->approve($tl, $pdmWf);
         $workflows->ratify($manager, $pdmWf);
 
+        $freshSigService = app(FormulirSignatureService::class);
         foreach ([
             ['axial-conrod', $axial],
             ['vibration', $vibration],
         ] as [$slug, $record]) {
-            $sigAfter = $sigService->forTechnicalFormulir($slug, $record, $this->unit, 9, 2026, module: null, inlineQr: true);
+            $sigAfter = $freshSigService->forTechnicalFormulir($slug, $record, $this->unit, 9, 2026, module: null, inlineQr: true);
             $this->assertStringStartsWith('data:image/png;base64,', (string) $sigAfter['marks']['tl']['qr']);
             $this->assertStringStartsWith('data:image/png;base64,', (string) $sigAfter['marks']['manager']['qr']);
             $this->assertStringStartsWith('data:image/png;base64,', (string) $sigAfter['marks']['creator']['qr']);

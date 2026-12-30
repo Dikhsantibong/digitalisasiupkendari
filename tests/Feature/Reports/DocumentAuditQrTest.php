@@ -33,9 +33,9 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * Corner audit QR barcode stamped onto every exported/generated PDF report
- * (Laporan Project, Laporan Pengusahaan, Laporan UL, Logsheet Operator, Mutasi, etc.)
- * and publicly verifiable with contributor, timestamp, and activity metadata.
+ * Corner activity-log audit QR barcode stamped onto Logsheet Operator PDFs only
+ * (user, 2026-12-31). Laporan Project, Laporan Pengusahaan, Laporan UL, Mutasi,
+ * and other reports no longer carry the bottom-right audit barcode.
  */
 class DocumentAuditQrTest extends TestCase
 {
@@ -80,7 +80,7 @@ class DocumentAuditQrTest extends TestCase
         return $user->fresh();
     }
 
-    public function test_laporan_project_pdf_is_stamped_and_verified_publicly_with_contributor_and_activity_metadata(): void
+    public function test_laporan_project_pdf_has_no_corner_audit_qr(): void
     {
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'is_active' => true]);
         $contributor = $this->makeUser(RoleName::KoordinatorPdm, $unit, 'Budi PdM', 'budi.pdm@upkendari.co.id');
@@ -97,40 +97,14 @@ class DocumentAuditQrTest extends TestCase
         $response = $this->actingAs($contributor)
             ->get(route('pdm.laporan.document.pdf', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeaderMissing('X-Document-Audit-Code');
 
-        $code = (string) $response->headers->get('X-Document-Audit-Code');
-        $this->assertMatchesRegularExpression('/^DOC-[A-Z0-9]+$/', $code);
-        $this->assertStringContainsString('/Subtype /Image', (string) $response->getContent());
-
-        $snapshot = DocumentAuditSnapshot::query()->where('code', $code)->sole();
-        $this->assertSame('Laporan Project', $snapshot->category);
-        $this->assertSame($unit->id, $snapshot->unit_id);
-
-        $verifyUrl = app(DocumentAuditQrService::class)->verifyUrl($snapshot);
-        $this->assertStringContainsString($verifyUrl, (string) $response->getContent());
-
-        // Public verification works without authentication.
-        auth()->logout();
-        $this->get($verifyUrl)
-            ->assertOk()
-            ->assertSee('TERVERIFIKASI', false)
-            ->assertSee($code)
-            ->assertSee('Laporan Project')
-            ->assertSee('PLTD Poasia')
-            ->assertSee('Budi PdM')
-            ->assertSee('budi.pdm@upkendari.co.id')
-            ->assertSee('WITA')
-            ->assertSee('Menyimpan Realisasi Prediktif PdM PLTD Poasia 8/2026');
-
-        // Tampered token shows invalid banner without exposing snapshot details.
-        $this->get(route('document.audit.verify', ['code' => $code, 'token' => '0000000000000000']))
-            ->assertOk()
-            ->assertSee('DOKUMEN TIDAK VALID', false)
-            ->assertDontSee('Menyimpan Realisasi Prediktif PdM PLTD Poasia 8/2026');
+        $this->assertStringNotContainsString('verifikasi-dokumen/', (string) $response->getContent());
+        $this->assertSame(0, DocumentAuditSnapshot::query()->count());
     }
 
-    public function test_a_background_pdf_opened_by_its_quick_link_carries_the_barcode_of_its_report(): void
+    public function test_a_background_pdf_opened_by_its_quick_link_has_no_corner_audit_qr_for_reports(): void
     {
         config(['reports.pdf_background' => true, 'cache.stores.file' => ['driver' => 'array']]);
         Storage::fake('local');
@@ -144,65 +118,43 @@ class DocumentAuditQrTest extends TestCase
         $this->assertSame(1, preg_match('/var readyUrl = (".+");/', $page, $match));
         $link = (string) json_decode($match[1]);
 
-        $response = $this->actingAs($user)->get($link)->assertOk()->assertHeader('content-type', 'application/pdf');
-        $snapshot = DocumentAuditSnapshot::query()->where('code', (string) $response->headers->get('X-Document-Audit-Code'))->sole();
-        $this->assertSame('Laporan Project', $snapshot->category);
-        $this->assertSame($unit->id, $snapshot->unit_id);
-        $this->assertStringContainsString(app(DocumentAuditQrService::class)->verifyUrl($snapshot), (string) $response->getContent());
+        $response = $this->actingAs($user)
+            ->get($link)
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeaderMissing('X-Document-Audit-Code');
+
+        $this->assertStringNotContainsString('verifikasi-dokumen/', (string) $response->getContent());
+        $this->assertSame(0, DocumentAuditSnapshot::query()->count());
     }
 
-    public function test_laporan_pengusahaan_and_laporan_ul_pdfs_carry_audit_qr_and_metadata(): void
+    public function test_laporan_pengusahaan_and_laporan_ul_pdfs_have_no_corner_audit_qr(): void
     {
         $ul = ServiceUnit::factory()->create(['name' => 'UL PLTD Poasia']);
         $unit = Unit::factory()->forServiceUnit($ul)->create(['name' => 'PLTD Poasia', 'is_active' => true]);
         $staf = $this->makeUser(RoleName::StafOperasi, $unit, 'Staf Operasi Uji', 'staf.ops@upkendari.co.id');
         $adminUl = $this->makeUser(RoleName::AdminUl, $ul, 'Admin UL Uji', 'admin.ul@upkendari.co.id');
 
-        ActivityLog::query()->create([
-            'user_id' => $staf->id,
-            'event' => ActivityEvent::Updated,
-            'description' => 'Menyimpan Stand Flow Meter BBM PLTD Poasia 8/2026',
-            'unit_id' => $unit->id,
-            'service_unit_id' => $ul->id,
-        ]);
-
         // Laporan Pengusahaan Operasi
         $pengusahaanRes = $this->actingAs($staf)
             ->get(route('operasi.laporan.pengusahaan.pdf', ['service_unit_id' => $ul->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk();
-        $pengusahaanSnap = DocumentAuditSnapshot::query()
-            ->where('code', (string) $pengusahaanRes->headers->get('X-Document-Audit-Code'))
-            ->sole();
-        $this->assertSame('Laporan Pengusahaan', $pengusahaanSnap->category);
-
-        auth()->logout();
-        $this->get(app(DocumentAuditQrService::class)->verifyUrl($pengusahaanSnap))
             ->assertOk()
-            ->assertSee('Laporan Pengusahaan')
-            ->assertSee('Staf Operasi Uji')
-            ->assertSee('staf.ops@upkendari.co.id')
-            ->assertSee('Menyimpan Stand Flow Meter BBM PLTD Poasia 8/2026');
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeaderMissing('X-Document-Audit-Code');
+        $this->assertStringNotContainsString('verifikasi-dokumen/', (string) $pengusahaanRes->getContent());
 
         // Laporan UL
         $ulRes = $this->actingAs($adminUl)
             ->get(route('laporan-ul.pdf', ['kind' => 'pengusahaan', 'ul_id' => $ul->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk();
-        $ulSnap = DocumentAuditSnapshot::query()
-            ->where('code', (string) $ulRes->headers->get('X-Document-Audit-Code'))
-            ->sole();
-        $this->assertSame('Laporan UL', $ulSnap->category);
-
-        auth()->logout();
-        $this->get(app(DocumentAuditQrService::class)->verifyUrl($ulSnap))
             ->assertOk()
-            ->assertSee('Laporan UL')
-            ->assertSee('UL PLTD Poasia')
-            ->assertSee('PLTD Poasia')
-            ->assertSee('Admin UL Uji')
-            ->assertSee('admin.ul@upkendari.co.id');
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeaderMissing('X-Document-Audit-Code');
+        $this->assertStringNotContainsString('verifikasi-dokumen/', (string) $ulRes->getContent());
+
+        $this->assertSame(0, DocumentAuditSnapshot::query()->count());
     }
 
-    public function test_logsheet_operator_and_mutasi_pdfs_carry_audit_qr_and_deduplicate_identical_snapshots(): void
+    public function test_only_logsheet_operator_pdf_carries_audit_qr_and_mutasi_does_not(): void
     {
         $this->seed(LogsheetParameterSeeder::class);
 
@@ -239,9 +191,12 @@ class DocumentAuditQrTest extends TestCase
         $first = $this->actingAs($operator)->get(route('operator.logsheet.pdf', $query))->assertOk();
         $code1 = (string) $first->headers->get('X-Document-Audit-Code');
         $this->assertMatchesRegularExpression('/^DOC-[A-Z0-9]+$/', $code1);
+        $this->assertStringContainsString('/Subtype /Image', (string) $first->getContent());
 
         $snapshot = DocumentAuditSnapshot::query()->where('code', $code1)->sole();
         $this->assertSame('Logsheet Operator', $snapshot->category);
+        $verifyUrl = app(DocumentAuditQrService::class)->verifyUrl($snapshot);
+        $this->assertStringContainsString($verifyUrl, (string) $first->getContent());
 
         // Collector deduplicates byte-identical exports for the same user & context.
         $collector = app(DocumentAuditCollector::class);
@@ -252,16 +207,25 @@ class DocumentAuditQrTest extends TestCase
         $snapB = $collector->record($fakeRequest, $fakeResponse, '%PDF-1.4-static', 1);
         $this->assertSame($snapA->code, $snapB->code);
 
+        // Public verification works without authentication.
         auth()->logout();
-        $this->get(app(DocumentAuditQrService::class)->verifyUrl($snapshot))
+        $this->get($verifyUrl)
             ->assertOk()
+            ->assertSee('TERVERIFIKASI', false)
             ->assertSee('Logsheet Operator')
             ->assertSee('MAK #1')
             ->assertSee('Noviandi Op')
             ->assertSee('noviandi.op@upkendari.co.id')
+            ->assertSee('WITA')
             ->assertSee('Menyimpan logsheet MAK #1 2026-08-10 jam 01:00');
 
-        // Lembar Mutasi PDF also gets stamped.
+        // Tampered token shows invalid banner without exposing snapshot details.
+        $this->get(route('document.audit.verify', ['code' => $code1, 'token' => '0000000000000000']))
+            ->assertOk()
+            ->assertSee('DOKUMEN TIDAK VALID', false)
+            ->assertDontSee('Menyimpan logsheet MAK #1 2026-08-10 jam 01:00');
+
+        // Lembar Mutasi PDF no longer gets stamped.
         $mutasi = OperatorMutasi::factory()->create([
             'unit_id' => $unit->id,
             'tanggal' => '2026-08-10',
@@ -269,11 +233,12 @@ class DocumentAuditQrTest extends TestCase
             'penyerah_nama' => 'Noviandi Op',
             'input_by' => $operator->id,
         ]);
-        $mutasiRes = $this->actingAs($operator)->get(route('operator.mutasi.pdf', $mutasi))->assertOk();
-        $mutasiSnap = DocumentAuditSnapshot::query()
-            ->where('code', (string) $mutasiRes->headers->get('X-Document-Audit-Code'))
-            ->sole();
-        $this->assertSame('Lembar Mutasi Operator', $mutasiSnap->category);
+        $mutasiRes = $this->actingAs($operator)
+            ->get(route('operator.mutasi.pdf', $mutasi))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeaderMissing('X-Document-Audit-Code');
+        $this->assertStringNotContainsString('verifikasi-dokumen/', (string) $mutasiRes->getContent());
     }
 
     public function test_raw_report_attachment_download_is_not_modified(): void

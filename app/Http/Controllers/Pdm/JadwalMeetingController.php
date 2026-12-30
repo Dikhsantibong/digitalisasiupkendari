@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pdm;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Enums\ReportModule;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Holiday;
@@ -13,6 +14,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Pdm\PdmJadwalSigners;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -425,7 +427,7 @@ class JadwalMeetingController extends Controller
         $signatureMengetahui = null;
         $signatureDisetujui = null;
         $signatureDibuat = null;
-        $workflowMarks = app(\App\Services\Reports\FormulirSignatureService::class)->workflowMarks(\App\Enums\ReportModule::Pdm, $unit, (int) $month, (int) $year);
+        $workflowMarks = app(FormulirSignatureService::class)->workflowMarks(ReportModule::Pdm, $unit, (int) $month, (int) $year);
 
         ['logoLeft' => $logoLeft, 'logoRight' => $logoRight] = JadwalPdf::logos();
 

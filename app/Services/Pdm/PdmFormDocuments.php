@@ -8,9 +8,11 @@ use App\Models\PdmFormDocument;
 use App\Models\PdmFormItem;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
+use App\Support\Indonesian;
 use App\Support\PdfPhoto;
 use App\Support\PdmForms\PdmForm;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -27,33 +29,225 @@ class PdmFormDocuments
      */
     public function load(PdmForm $form, Unit $unit, int $month, int $year, string $subject = '', ?Machine $machine = null, bool $embedImages = false): array
     {
+        $document = $this->findDocument($form, $unit, $month, $year, $subject);
+
+        return $this->payload($form, $unit, $month, $year, $document, $machine, $embedImages, $subject);
+    }
+
+    /**
+     * Find a saved document by subject, falling back to a legacy subject='' row
+     * on per-day forms whose inferred day matches the requested date subject.
+     */
+    public function findDocument(PdmForm $form, Unit $unit, int $month, int $year, string $subject = ''): ?PdmFormDocument
+    {
         $document = UlReportScope::first(
             PdmFormDocument::query()->with('items')
                 ->where('unit_id', $unit->id)->where('form', $form->key())
                 ->where('year', $year)->where('month', $month)->where('subject', $subject),
         );
 
-        return $this->payload($form, $unit, $month, $year, $document, $machine, $embedImages, $subject);
+        if ($document === null && $form->perDay() && preg_match('/^\d{4}-\d{2}-(\d{2})$/', $subject, $matches)) {
+            $legacy = UlReportScope::first(
+                PdmFormDocument::query()->with('items')
+                    ->where('unit_id', $unit->id)->where('form', $form->key())
+                    ->where('year', $year)->where('month', $month)->where('subject', ''),
+            );
+
+            if ($legacy !== null && $form->dayOf($legacy) === (int) $matches[1]) {
+                return $legacy;
+            }
+        }
+
+        return $document;
     }
 
     /**
      * Every saved document of a form for the period (per machine for
-     * per-machine forms), as loaded payloads with the machine name.
+     * per-machine forms, per day for per-day forms), as loaded payloads.
      *
      * @return list<array<string, mixed>>
      */
     public function saved(PdmForm $form, Unit $unit, int $month, int $year, bool $embedImages = false): array
     {
-        return PdmFormDocument::query()->with('items')
+        $documents = PdmFormDocument::query()->with('items')
             ->where('unit_id', $unit->id)->where('form', $form->key())
             ->where('year', $year)->where('month', $month)
-            ->orderBy('subject')->get()
+            ->orderBy('subject')->get();
+
+        if ($form->perDay()) {
+            $documents = $documents->sortBy(fn (PdmFormDocument $doc): int => $form->dayOf($doc))->values();
+        }
+
+        return $documents
             ->map(function (PdmFormDocument $document) use ($form, $unit, $month, $year, $embedImages): array {
-                $machine = $document->subject !== '' ? Machine::query()->find((int) $document->subject) : null;
+                $machine = $form->perMachine() && $document->subject !== '' ? Machine::query()->find((int) $document->subject) : null;
 
                 return $this->payload($form, $unit, $month, $year, $document, $machine, $embedImages, $document->subject)
                     + ['machine_name' => $machine?->name];
             })->all();
+    }
+
+    /**
+     * Calendar options and chronological summaries of every saved inspection day
+     * in the month for per-day forms (e.g. Checklist 5S5R, Patrol Check PdM).
+     *
+     * @return array{days: list<array<string, mixed>>, saved_days: list<array<string, mixed>>}
+     */
+    public function daySummaries(PdmForm $form, Unit $unit, int $month, int $year): array
+    {
+        $docs = PdmFormDocument::query()->with('items')
+            ->where('unit_id', $unit->id)->where('form', $form->key())
+            ->where('year', $year)->where('month', $month)
+            ->get();
+
+        /** @var array<int, PdmFormDocument> $byDay */
+        $byDay = [];
+        foreach ($docs as $doc) {
+            $day = $form->dayOf($doc);
+            if (! isset($byDay[$day]) || ($byDay[$day]->subject === '' && $doc->subject !== '')) {
+                $byDay[$day] = $doc;
+            }
+        }
+        ksort($byDay);
+
+        $weekdays = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+        $shortMonths = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $days = [];
+        for ($d = 1; $d <= $daysInMonth; $d++) {
+            $date = Carbon::create($year, $month, $d);
+            $days[] = [
+                'day' => $d,
+                'date' => PdmForm::dateSubject($year, $month, $d),
+                'date_label' => Indonesian::longDate($date),
+                'short_label' => $d.' '.($shortMonths[$month] ?? ''),
+                'weekday' => $weekdays[(int) $date->dayOfWeek],
+                'minggu' => (int) ceil($d / 7),
+                'saved' => isset($byDay[$d]),
+            ];
+        }
+
+        $prefix = "pdm/{$form->key()}/{$unit->id}/";
+        $disk = Storage::disk('public');
+        $imageColsBySection = [];
+        foreach ($form->sections() as $section) {
+            $imageColsBySection[$section['key']] = array_column(
+                array_filter($section['columns'], fn (array $c): bool => ($c['type'] ?? 'text') === 'image'),
+                'key',
+            );
+        }
+
+        $savedDays = [];
+        foreach ($byDay as $d => $doc) {
+            $date = Carbon::create($year, $month, $d);
+            $rowsBySection = [];
+            $rowEvidenCount = 0;
+
+            foreach ($form->sections() as $section) {
+                $key = $section['key'];
+                $sectionRows = $doc->items->where('section', $key)->values()
+                    ->map(fn (PdmFormItem $item): array => $this->row($section, $form->upgradeRow((array) $item->data)))->all();
+                $rowsBySection[$key] = $sectionRows;
+
+                foreach ($sectionRows as $rowData) {
+                    foreach ($imageColsBySection[$key] ?? [] as $colKey) {
+                        $path = $rowData[$colKey] ?? null;
+                        if (is_string($path) && str_starts_with($path, $prefix) && $disk->exists($path)) {
+                            $rowEvidenCount++;
+                        }
+                    }
+                }
+            }
+
+            $headerEvidenCount = 0;
+            foreach ($form->fields() as $field) {
+                if (($field['type'] ?? '') !== 'images') {
+                    continue;
+                }
+                foreach ((array) ($doc->header[$field['key']] ?? []) as $path) {
+                    if (is_string($path) && $disk->exists($path)) {
+                        $headerEvidenCount++;
+                    }
+                }
+            }
+
+            $meta = $form->dayRecapMeta((array) ($doc->header ?? []), $rowsBySection);
+
+            $savedDays[] = [
+                'day' => $d,
+                'date' => PdmForm::dateSubject($year, $month, $d),
+                'date_label' => Indonesian::longDate($date),
+                'weekday' => $weekdays[(int) $date->dayOfWeek],
+                'minggu' => (int) ceil($d / 7),
+                'subject' => $doc->subject,
+                'actor' => $meta['actor'],
+                'pic_pdm' => (string) ($doc->header['pic_pdm'] ?? $meta['actor']),
+                'waktu' => (string) ($doc->header['waktu'] ?? $doc->header['shift_waktu'] ?? ''),
+                'metric_label' => $meta['metric_label'],
+                'detail_summary' => $meta['detail_summary'],
+                'per_s_summary' => $meta['detail_summary'],
+                'total_items' => $meta['total_items'],
+                'standar_met' => $meta['standar_met'],
+                'kinerja_pct' => $meta['kinerja_pct'],
+                'eviden_count' => $headerEvidenCount + $rowEvidenCount,
+            ];
+        }
+
+        return ['days' => $days, 'saved_days' => $savedDays];
+    }
+
+    /**
+     * Delete one saved document (e.g. one day of Checklist 5S5R PdM) and remove
+     * all of its stored images from the public disk.
+     */
+    public function delete(PdmForm $form, Unit $unit, int $month, int $year, string $subject): bool
+    {
+        $document = $this->findDocument($form, $unit, $month, $year, $subject);
+        if ($document === null) {
+            return false;
+        }
+
+        $prefix = "pdm/{$form->key()}/{$unit->id}/";
+        $paths = [];
+        foreach ($form->fields() as $field) {
+            if (($field['type'] ?? '') === 'images') {
+                foreach ((array) ($document->header[$field['key']] ?? []) as $path) {
+                    if (is_string($path) && str_starts_with($path, $prefix)) {
+                        $paths[] = $path;
+                    }
+                }
+            }
+        }
+
+        $imageColsBySection = [];
+        foreach ($form->sections() as $section) {
+            $imageColsBySection[$section['key']] = array_column(
+                array_filter($section['columns'], fn (array $c): bool => ($c['type'] ?? 'text') === 'image'),
+                'key',
+            );
+        }
+
+        foreach ($document->items as $item) {
+            $itemData = (array) $item->data;
+            foreach ($imageColsBySection[$item->section] ?? [] as $colKey) {
+                $path = $itemData[$colKey] ?? null;
+                if (is_string($path) && str_starts_with($path, $prefix)) {
+                    $paths[] = $path;
+                }
+            }
+        }
+
+        DB::transaction(function () use ($document): void {
+            $document->items()->delete();
+            $document->delete();
+        });
+
+        $paths = array_values(array_unique($paths));
+        if ($paths !== []) {
+            Storage::disk('public')->delete($paths);
+        }
+
+        return true;
     }
 
     /**
@@ -90,9 +284,38 @@ class PdmFormDocuments
                 &$keptRowPaths,
                 &$storedRowPaths,
             ): PdmFormDocument {
-                $document = PdmFormDocument::query()->firstOrNew([
-                    'unit_id' => $unit->id, 'form' => $form->key(), 'year' => $year, 'month' => $month, 'subject' => $subject,
-                ]);
+                $document = PdmFormDocument::query()
+                    ->where('unit_id', $unit->id)
+                    ->where('form', $form->key())
+                    ->where('year', $year)
+                    ->where('month', $month)
+                    ->where('subject', $subject)
+                    ->first();
+
+                if ($document === null && $form->perDay() && preg_match('/^\d{4}-\d{2}-(\d{2})$/', $subject, $matches)) {
+                    $legacy = PdmFormDocument::query()
+                        ->where('unit_id', $unit->id)
+                        ->where('form', $form->key())
+                        ->where('year', $year)
+                        ->where('month', $month)
+                        ->where('subject', '')
+                        ->first();
+
+                    if ($legacy !== null && $form->dayOf($legacy) === (int) $matches[1]) {
+                        $document = $legacy;
+                        $document->subject = $subject;
+                    }
+                }
+
+                if ($document === null) {
+                    $document = new PdmFormDocument([
+                        'unit_id' => $unit->id,
+                        'form' => $form->key(),
+                        'year' => $year,
+                        'month' => $month,
+                        'subject' => $subject,
+                    ]);
+                }
 
                 $clean = [];
                 foreach ($form->fields() as $field) {
@@ -104,6 +327,10 @@ class PdmFormDocuments
                     } else {
                         $clean[$field['key']] = $this->string($header[$field['key']] ?? null);
                     }
+                }
+
+                if ($form->perDay() && preg_match('/^\d{4}-\d{2}-\d{2}$/', $subject)) {
+                    $clean[$form->dateField()] = $subject;
                 }
 
                 $imageColsBySection = [];
@@ -205,6 +432,11 @@ class PdmFormDocuments
             $form->defaults($unit, $month, $year, $machine),
             array_filter((array) ($document?->header ?? []), fn ($value): bool => $value !== null),
         );
+
+        $dateField = $form->dateField();
+        if ($form->perDay() && preg_match('/^\d{4}-\d{2}-\d{2}$/', $subject) && trim((string) ($header[$dateField] ?? '')) === '') {
+            $header[$dateField] = $subject;
+        }
 
         $prefix = "pdm/{$form->key()}/{$unit->id}/";
         $disk = Storage::disk('public');

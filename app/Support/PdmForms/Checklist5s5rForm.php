@@ -3,6 +3,7 @@
 namespace App\Support\PdmForms;
 
 use App\Models\Machine;
+use App\Models\PdmFormDocument;
 use App\Models\Unit;
 use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Pdm\PdmPersonnel;
@@ -72,6 +73,44 @@ class Checklist5s5rForm extends PdmForm
     public function headerColor(): string
     {
         return 'navy';
+    }
+
+    public function perDay(): bool
+    {
+        return true;
+    }
+
+    public static function dayFromDocument(PdmFormDocument $doc): int
+    {
+        return (new self)->dayOf($doc);
+    }
+
+    public function dayRecapMeta(array $header, array $rows): array
+    {
+        $totalItems = 0;
+        $standarMet = 0;
+        $perSParts = [];
+
+        foreach (self::ITEMS as $key => $spec) {
+            ['items' => $items, 'met' => $met] = self::tally($rows[$key] ?? []);
+            $totalItems += $items;
+            $standarMet += $met;
+            if ($items > 0) {
+                $label = ucfirst(strtolower(strtok(substr($spec['title'], 3), ' ') ?: $key));
+                $perSParts[] = "{$label}: {$met}/{$items}";
+            }
+        }
+
+        $pct = $totalItems > 0 ? (int) round($standarMet / $totalItems * 100) : null;
+
+        return [
+            'actor' => (string) ($header['pic_pdm'] ?? ''),
+            'metric_label' => "{$standarMet} / {$totalItems}".($pct !== null ? " ({$pct}%)" : ''),
+            'detail_summary' => implode(' · ', $perSParts),
+            'total_items' => $totalItems,
+            'standar_met' => $standarMet,
+            'kinerja_pct' => $pct,
+        ];
     }
 
     public function fields(): array

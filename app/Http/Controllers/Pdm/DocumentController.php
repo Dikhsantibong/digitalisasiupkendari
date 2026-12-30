@@ -53,8 +53,9 @@ class DocumentController extends Controller
      * v10 = appends saved Formulir PdM sheets (Tekanan Pembakaran, Tekanan Vibrasi, Kualitas Pelumas) as Section VI when inputted in the month (2026-12-30).
      * v11 = renders per-row Eviden photos in Checklist 5S5R PdM and uses /media/public URLs for embedded PdM form photos (2026-12-30).
      * v12 = DomPDF-safe PdM tables: zero tbody rowspan in Vibrasi/Pelumas recaps, jadwal & realisasi, percentage colgroup + table-layout: fixed, and balanced pembuatan-ik colspan="15" (2026-12-31).
+     * v14 = multi-day Checklist 5S5R, Patrol Check PdM, and Checklist Patrol Check PdM sheets (per-day storage via subject = 'YYYY-MM-DD') (2026-12-31).
      */
-    private const BODY_VERSION = 13;
+    private const BODY_VERSION = 14;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PdM & MATURITY LEVEL PEMBANGKIT';
 

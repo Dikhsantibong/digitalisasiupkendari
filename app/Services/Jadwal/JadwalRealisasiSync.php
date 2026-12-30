@@ -699,6 +699,7 @@ class JadwalRealisasiSync
             ->with('items')->get();
 
         return $this->daysFromDates([
+            ...$documents->pluck('subject')->all(),
             ...$documents->pluck("header.{$field}")->all(),
             ...$documents->flatMap->items->pluck("data.{$field}")->all(),
         ], $year, $month);
@@ -747,10 +748,18 @@ class JadwalRealisasiSync
             ->where('form', 'checklist-5s5r')
             ->where('year', $year)
             ->where('month', $month)
-            ->get(['header', 'updated_at']);
+            ->get(['subject', 'header', 'updated_at']);
 
+        $prefix = sprintf('%04d-%02d-', $year, $month);
         $daySet = [];
         foreach ($docs as $doc) {
+            $subject = trim((string) $doc->subject);
+            if (str_starts_with($subject, $prefix) && preg_match('/^\d{4}-\d{2}-(\d{2})$/', $subject, $matches)) {
+                $daySet[(int) $matches[1]] = true;
+
+                continue;
+            }
+
             $headerDate = trim((string) ($doc->header['tanggal'] ?? ''));
             if ($headerDate !== '') {
                 try {

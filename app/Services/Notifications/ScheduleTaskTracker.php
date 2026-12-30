@@ -1030,8 +1030,12 @@ class ScheduleTaskTracker
             ->where('form', 'checklist-5s5r')
             ->where('year', $year)
             ->where('month', $month)
-            ->get(['header', 'updated_at'])
+            ->get(['subject', 'header', 'updated_at'])
             ->contains(function (PdmFormDocument $doc) use ($dateString): bool {
+                if (trim((string) $doc->subject) === $dateString) {
+                    return true;
+                }
+
                 $headerDate = trim((string) ($doc->header['tanggal'] ?? ''));
                 if ($headerDate === $dateString) {
                     return true;
@@ -1319,13 +1323,22 @@ class ScheduleTaskTracker
     ): bool {
         return PdmFormDocument::query()
             ->where('unit_id', $unitId)
-            ->whereIn('form', ['patrol-check-pdm', 'checklist-patrol-check-pdm'])
+            ->whereIn('form', ['patrol-check-pdm', 'checklist-patrol-check', 'checklist-patrol-check-pdm'])
             ->where('year', $year)
             ->where('month', $month)
-            ->get(['header', 'updated_at'])
+            ->get(['subject', 'header', 'updated_at'])
             ->contains(function (PdmFormDocument $doc) use ($dateString): bool {
+                if (trim((string) $doc->subject) === $dateString) {
+                    return true;
+                }
+
                 $headerDate = trim((string) ($doc->header['tanggal'] ?? ''));
                 if ($headerDate === $dateString) {
+                    return true;
+                }
+
+                $patrolDate = trim((string) ($doc->header['tanggal_patroli'] ?? ''));
+                if ($patrolDate === $dateString) {
                     return true;
                 }
 

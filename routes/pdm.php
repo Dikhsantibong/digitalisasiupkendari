@@ -75,6 +75,7 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/realisasi-prediktif/pdf', [RealisasiPrediktifController::class, 'pdf'])->name('input.realisasi-prediktif.pdf');
         Route::get('input/forms/{form}', [FormInputController::class, 'index'])->name('input.forms.index');
         Route::post('input/forms/{form}', [FormInputController::class, 'store'])->name('input.forms.store');
+        Route::delete('input/forms/{form}', [FormInputController::class, 'destroy'])->name('input.forms.destroy');
         Route::get('input/forms/{form}/pdf', [FormInputController::class, 'pdf'])->name('input.forms.pdf');
 
         // Formulir PdM (user, 2026-12-03 — fase 1): the technical formulir per mesin & tanggal uji, moved from Akses 2 — Pengusahaan HAR.

@@ -1,4 +1,4 @@
-import { Head, router, setLayoutProps } from '@inertiajs/react';
+import { Head, router, setLayoutProps, usePage } from '@inertiajs/react';
 import {
     Check,
     Download,
@@ -7,6 +7,7 @@ import {
     ImagePlus,
     Plus,
     Save,
+    Sparkles,
     Trash2,
     X,
 } from 'lucide-react';
@@ -17,26 +18,39 @@ import {
     CompactField,
     MobileCompactRows,
 } from '@/components/mobile/compact-rows';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileEntryList,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
+import { DaySelect } from '@/components/operasi/day-select';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
+import { PdmChecklist5s5rMobile } from '@/components/pdm/checklist-5s5r-mobile';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
 import { PdmMobileFold } from '@/components/pdm/mobile-input';
 import { PdmPatrolCheckMobile } from '@/components/pdm/patrol-check-pdm-mobile';
+import { StatusBadge } from '@/components/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useInputDraft } from '@/hooks/use-input-draft';
-import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    useCompactLayout,
+    useSimplifiedMobileInput,
+} from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
-import { confirmLeaveDraft } from '@/lib/confirm-dialog';
+import { confirmDelete, confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFile, prepareImageFiles } from '@/lib/image-upload';
 import { rowSummary } from '@/lib/mobile-row-summary';
@@ -115,11 +129,40 @@ const shiftRecordAfterRemove = <T,>(
     return next;
 };
 
+export type PdmDayItem = {
+    day: number;
+    date: string;
+    date_label: string;
+    short_label: string;
+    weekday: string;
+    minggu: number;
+    saved: boolean;
+};
+
+export type PdmSavedDaySummary = {
+    day: number;
+    date: string;
+    date_label: string;
+    weekday: string;
+    minggu: number;
+    subject: string;
+    actor?: string;
+    pic_pdm: string;
+    waktu: string;
+    metric_label?: string;
+    detail_summary?: string;
+    total_items: number;
+    standar_met: number;
+    kinerja_pct: number | null;
+    per_s_summary: string;
+    eviden_count: number;
+};
+
 export type PdmFormInputPageProps = {
     form: PdmFormDefinition;
     kop_lines: string[];
     unit: IdName;
-    filters: PdmInputFilters & { machine_id: number | null };
+    filters: PdmInputFilters & { machine_id: number | null; day?: number | null };
     options: { units: IdName[]; years: number[]; machines: IdName[] };
     document: {
         id: number | null;
@@ -131,6 +174,9 @@ export type PdmFormInputPageProps = {
         row_images?: RowImageMap | [];
     };
     can_write: boolean;
+    days?: PdmDayItem[];
+    saved_days?: PdmSavedDaySummary[];
+    has_saved?: boolean;
 };
 
 const HEAD_COLORS: Record<string, string> = {
@@ -156,7 +202,13 @@ const blankRow = (section: PdmFormSection): RowData =>
  * fields & photos, Simpan, PDF and Excel. Signatures come later with the
  * verification flow.
  */
-export function PdmFormInputPage({
+export function PdmFormInputPage(props: PdmFormInputPageProps) {
+    const instanceKey = `${props.form.key}:${props.filters.unit_id}:${props.filters.year}-${props.filters.month}:${props.filters.machine_id ?? ''}:${props.filters.day ?? ''}`;
+
+    return <PdmFormInputPageInner key={instanceKey} {...props} />;
+}
+
+function PdmFormInputPageInner({
     form,
     kop_lines,
     unit,
@@ -164,6 +216,8 @@ export function PdmFormInputPage({
     options,
     document,
     can_write,
+    days = [],
+    saved_days = [],
 }: PdmFormInputPageProps) {
     const savedHeader = useMemo(
         () =>
@@ -193,6 +247,13 @@ export function PdmFormInputPage({
     const [exporting, setExporting] = useState(false);
     const { can } = usePermissions();
     const compact = useCompactLayout();
+    const simplified = useSimplifiedMobileInput();
+    const pageUrl = usePage().url;
+    const [formOpen, setFormOpen] = useState(() => {
+        const qs = new URLSearchParams(pageUrl.split('?')[1] ?? '');
+
+        return qs.has('day') || qs.get('open') === '1';
+    });
     const hasPdmInput = can('pdm.input.view');
     const backHref = hasPdmInput
         ? pdmInput.index().url
@@ -217,6 +278,44 @@ export function PdmFormInputPage({
     const machineName = options.machines.find(
         (m) => m.id === filters.machine_id,
     )?.name;
+    const isPerDay = Boolean(form.per_day);
+    const dateField = form.date_field ?? 'tanggal';
+    const activeDay = isPerDay
+        ? (days.find((d) => d.day === filters.day) ?? days[0] ?? null)
+        : null;
+    const recapConfig = (() => {
+        if (form.key === 'patrol-check-pdm') {
+            return {
+                heading: 'Rekap Pelaksanaan Patrol Check PdM Bulan Ini',
+                emptyLabel: 'patrol check PdM',
+                actorLabel: 'Pelaksana',
+                metricLabel: 'Hasil Patrol',
+                detailLabel: 'Ringkasan',
+                quickFillLabel: 'Isi Semua Ya (Normal)',
+            };
+        }
+
+        if (form.key === 'checklist-patrol-check') {
+            return {
+                heading:
+                    'Rekap Pelaksanaan Checklist Patrol Check PdM Bulan Ini',
+                emptyLabel: 'checklist patrol check PdM',
+                actorLabel: 'Petugas Patroli',
+                metricLabel: 'Realisasi',
+                detailLabel: 'Ringkasan',
+                quickFillLabel: 'Isi Semua OK',
+            };
+        }
+
+        return {
+            heading: 'Rekap Pelaksanaan 5S5R PdM Bulan Ini',
+            emptyLabel: 'inspeksi 5S5R PdM',
+            actorLabel: 'PIC PDM',
+            metricLabel: 'Standar Terpenuhi',
+            detailLabel: 'Ringkasan Per S',
+            quickFillLabel: 'Isi Semua Standar',
+        };
+    })();
     const query = {
         unit_id: filters.unit_id,
         month: filters.month,
@@ -224,8 +323,108 @@ export function PdmFormInputPage({
         ...(form.per_machine && filters.machine_id
             ? { machine_id: filters.machine_id }
             : {}),
+        ...(isPerDay && filters.day ? { day: filters.day } : {}),
     };
     const touch = () => setDirty(true);
+
+    const liveSummary = useMemo<PdmFormSummary>(() => {
+        if (form.key === 'checklist-5s5r') {
+            const summaryRows = form.sections.map((section) => {
+                const list = (rows[section.key] ?? []).filter(
+                    (row) => String(row.item ?? '').trim() !== '',
+                );
+                const met = list.filter((row) => row.standar === '1').length;
+                const rawLabel = section.title
+                    .replace(/^\d+\.\s*/, '')
+                    .split(/\s+/)[0]
+                    ?.toUpperCase();
+
+                return [
+                    rawLabel || section.key.toUpperCase(),
+                    String(list.length),
+                    String(met),
+                    list.length > 0
+                        ? `${Math.round((met / list.length) * 100)}%`
+                        : '-',
+                ];
+            });
+
+            return {
+                title: 'AKUMULATIF',
+                columns: ['Akumulatif', 'Item', 'Sesuai Standar', 'A. Kinerja'],
+                rows: summaryRows,
+            };
+        }
+
+        if (form.key === 'patrol-check-pdm') {
+            const list = rows.checklist ?? [];
+            const ya = list.filter((row) => row.ya === '1').length;
+            const tidak = list.filter((row) => row.tidak === '1').length;
+            const na = list.filter((row) => row.na === '1').length;
+            const filled = ya + tidak + na;
+
+            return {
+                title: 'Rekap Hasil Patrol',
+                columns: [
+                    'Total Item',
+                    'Ya',
+                    'Tidak',
+                    'N/A',
+                    'Belum Diisi',
+                    '% Sesuai',
+                ],
+                rows: [
+                    [
+                        String(list.length),
+                        String(ya),
+                        String(tidak),
+                        String(na),
+                        String(Math.max(0, list.length - filled)),
+                        ya + tidak > 0
+                            ? `${Math.round((ya / (ya + tidak)) * 100)}%`
+                            : '-',
+                    ],
+                ],
+            };
+        }
+
+        if (form.key === 'checklist-patrol-check') {
+            const statuses = form.sections.flatMap((section) =>
+                (rows[section.key] ?? []).map((row) => row.status ?? null),
+            );
+            const total = statuses.length;
+            const ok = statuses.filter((s) => s === 'OK').length;
+            const nok = statuses.filter((s) => s === 'NOK').length;
+            const na = statuses.filter((s) => s === 'N/A').length;
+            const checked = ok + nok + na;
+
+            return {
+                title: 'Ringkasan Hasil Patroli',
+                columns: [
+                    'Total Item',
+                    'Sesuai (OK)',
+                    'Temuan (NOK)',
+                    'N/A',
+                    'Belum Diisi',
+                    'Realisasi',
+                ],
+                rows: [
+                    [
+                        String(total),
+                        String(ok),
+                        String(nok),
+                        String(na),
+                        String(Math.max(0, total - checked)),
+                        total > 0
+                            ? `${Math.round((checked / total) * 100)}%`
+                            : '-',
+                    ],
+                ],
+            };
+        }
+
+        return document.summary;
+    }, [document.summary, form.key, form.sections, rows]);
 
     // Unsaved input, eviden photos included, stays a draft on this device (user, 2026-12-16).
     const savedDraft = useMemo(
@@ -240,7 +439,7 @@ export function PdmFormInputPage({
         [savedHeader, document.rows, document.images, savedRowImages],
     );
     const draft = useInputDraft({
-        key: `pdm-form:${form.key}:${filters.unit_id}:${filters.year}-${filters.month}:${filters.machine_id ?? ''}`,
+        key: `pdm-form:${form.key}:${filters.unit_id}:${filters.year}-${filters.month}:${filters.machine_id ?? ''}:${isPerDay ? (filters.day ?? '') : ''}`,
         value: {
             header,
             rows,
@@ -263,16 +462,41 @@ export function PdmFormInputPage({
         dirty,
     });
 
-    const visit = async (patch: Partial<PdmFormInputPageProps['filters']>) => {
+    const visit = async (
+        patch: Partial<PdmFormInputPageProps['filters']>,
+        opts?: { open?: boolean },
+    ) => {
         if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
-        router.get(
-            forms.index(form.key).url,
-            { ...query, ...patch },
-            { preserveScroll: true },
-        );
+        const nextParams: Record<string, number | string> = {
+            ...query,
+            ...Object.fromEntries(
+                Object.entries(patch).filter(
+                    (entry): entry is [string, number] =>
+                        entry[1] !== null && entry[1] !== undefined,
+                ),
+            ),
+        };
+
+        if (
+            isPerDay &&
+            (patch.unit_id !== undefined ||
+                patch.month !== undefined ||
+                patch.year !== undefined) &&
+            patch.day === undefined
+        ) {
+            delete nextParams.day;
+        }
+
+        if (opts?.open) {
+            nextParams.open = 1;
+        }
+
+        router.get(forms.index(form.key).url, nextParams, {
+            preserveScroll: true,
+        });
     };
 
     const setField = (key: string, value: string) => {
@@ -484,6 +708,104 @@ export function PdmFormInputPage({
             Object.values(sec).some((cols) => Object.keys(cols).length > 0),
         );
 
+    const fillQuickStandar = () => {
+        setRows((current) => {
+            const next: Record<string, RowData[]> = {};
+
+            for (const section of form.sections) {
+                next[section.key] = (current[section.key] ?? []).map((row) => {
+                    if (String(row.item ?? '').trim() === '') {
+                        return row;
+                    }
+
+                    if (form.key === 'checklist-5s5r') {
+                        return { ...row, standar: '1' };
+                    }
+
+                    if (form.key === 'patrol-check-pdm') {
+                        if (
+                            row.ya === '1' ||
+                            row.tidak === '1' ||
+                            row.na === '1'
+                        ) {
+                            return row;
+                        }
+
+                        return { ...row, ya: '1', tidak: null, na: null };
+                    }
+
+                    if (form.key === 'checklist-patrol-check') {
+                        if (String(row.status ?? '').trim() !== '') {
+                            return row;
+                        }
+
+                        return { ...row, status: 'OK' };
+                    }
+
+                    return row;
+                });
+            }
+
+            return next;
+        });
+        touch();
+    };
+
+    const deleteDay = async (item: PdmSavedDaySummary, closeAfter = false) => {
+        const confirmed = await confirmDelete(
+            `Hapus data ${form.title}?`,
+            `Data beserta foto eviden pada ${item.weekday}, ${item.date_label} akan dihapus permanen.`,
+            'Hapus Data',
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        router.delete(forms.destroy(form.key).url, {
+            data: {
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+                day: item.day,
+            },
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const nextDoc = (
+                    page.props as unknown as Partial<PdmFormInputPageProps>
+                ).document;
+
+                if (item.day === filters.day) {
+                    if (nextDoc) {
+                        setHeader(
+                            Object.fromEntries(
+                                Object.entries(nextDoc.header)
+                                    .filter(([, v]) => !Array.isArray(v))
+                                    .map(([k, v]) => [
+                                        k,
+                                        (v as string | null) ?? null,
+                                    ]),
+                            ) as Record<string, string | null>,
+                        );
+                        setRows(nextDoc.rows);
+                        setKeptImages(nextDoc.images);
+                        setKeptRowImages(normalizeRowImages(nextDoc.row_images));
+                    }
+
+                    setDirty(false);
+                    setUploads({});
+                    setRowUploads({});
+                    draft.clear();
+
+                    if (closeAfter) {
+                        setFormOpen(false);
+                    }
+                }
+            },
+            onError: (errors) => showValidationErrors(errors),
+        });
+    };
+
     const save = (onSaved?: () => void) => {
         const imageFields = form.fields.filter((f) => f.type === 'images');
         const payload = {
@@ -512,6 +834,16 @@ export function PdmFormInputPage({
                 ).document;
 
                 if (nextDoc) {
+                    setHeader(
+                        Object.fromEntries(
+                            Object.entries(nextDoc.header)
+                                .filter(([, v]) => !Array.isArray(v))
+                                .map(([k, v]) => [
+                                    k,
+                                    (v as string | null) ?? null,
+                                ]),
+                        ) as Record<string, string | null>,
+                    );
                     setRows(nextDoc.rows);
                     setKeptImages(nextDoc.images);
                     setKeptRowImages(normalizeRowImages(nextDoc.row_images));
@@ -537,15 +869,17 @@ export function PdmFormInputPage({
                 [kop_lines[0] ?? '', kop_lines[1] ?? '', kop_lines[2] ?? ''],
                 [
                     kop_lines[3],
-                    periodLabel.toUpperCase(),
+                    activeDay
+                        ? activeDay.date_label.toUpperCase()
+                        : periodLabel.toUpperCase(),
                     machineName ? `MESIN ${machineName}` : null,
                 ]
                     .filter(Boolean)
                     .join(' — '),
                 header,
                 rows,
-                document.summary,
-                `${form.title.replace(/\s+/g, '_')}_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}${machineName ? `_${machineName.replace(/\s+/g, '_')}` : ''}.xlsx`,
+                liveSummary,
+                `${form.title.replace(/\s+/g, '_')}_${unit.name.replace(/\s+/g, '_')}_${activeDay ? activeDay.date : `${filters.month}_${filters.year}`}${machineName ? `_${machineName.replace(/\s+/g, '_')}` : ''}.xlsx`,
                 (sectionKey, index, colKey) =>
                     Boolean(
                         rowUploads[sectionKey]?.[index]?.[colKey] ||
@@ -697,8 +1031,29 @@ export function PdmFormInputPage({
                             : 'text'
                 }
                 value={value}
-                onChange={(e) => setField(field.key, e.target.value)}
-                disabled={!can_write}
+                onChange={(e) => {
+                    const nextVal = e.target.value;
+
+                    if (isPerDay && field.key === dateField) {
+                        const match = nextVal.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+                        if (match) {
+                            void visit(
+                                {
+                                    year: Number(match[1]),
+                                    month: Number(match[2]),
+                                    day: Number(match[3]),
+                                },
+                                { open: compact && formOpen },
+                            );
+                        }
+
+                        return;
+                    }
+
+                    setField(field.key, nextVal);
+                }}
+                disabled={!can_write && !(isPerDay && field.key === dateField)}
             />
         );
     };
@@ -1191,6 +1546,140 @@ export function PdmFormInputPage({
         );
     };
 
+    const dayOptions = days.map((d) => ({
+        day: d.day,
+        label: `${d.weekday}, ${d.day}`,
+        filled: d.saved,
+    }));
+
+    const recapSection = isPerDay && (
+        <div className="rounded-md border border-border bg-card p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 className="text-sm font-bold text-foreground">
+                        {recapConfig.heading}
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                        Klik salah satu baris untuk membuka atau mengubah detail
+                        pada tanggal tersebut.
+                    </p>
+                </div>
+                <Badge variant="secondary">
+                    {saved_days.length} Hari Terlaksana
+                </Badge>
+            </div>
+
+            {saved_days.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">
+                    Belum ada {recapConfig.emptyLabel} yang disimpan pada
+                    periode {periodLabel}.
+                </p>
+            ) : (
+                <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-xs">
+                        <thead className="bg-muted/50 text-left text-[11px] font-semibold text-muted-foreground uppercase">
+                            <tr>
+                                <th className="border-b border-border px-3 py-2">
+                                    Tanggal
+                                </th>
+                                <th className="border-b border-border px-3 py-2">
+                                    {recapConfig.actorLabel}
+                                </th>
+                                <th className="border-b border-border px-3 py-2 text-center">
+                                    {recapConfig.metricLabel}
+                                </th>
+                                <th className="border-b border-border px-3 py-2">
+                                    {recapConfig.detailLabel}
+                                </th>
+                                <th className="border-b border-border px-3 py-2 text-center">
+                                    Eviden
+                                </th>
+                                <th className="border-b border-border px-3 py-2 text-right">
+                                    Aksi
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {saved_days.map((item) => {
+                                const isCurrent = item.day === filters.day;
+                                const actor = item.actor || item.pic_pdm || '—';
+                                const metric =
+                                    item.metric_label ||
+                                    `${item.standar_met} / ${item.total_items}${item.kinerja_pct !== null ? ` (${item.kinerja_pct}%)` : ''}`;
+                                const detail =
+                                    item.detail_summary ||
+                                    item.per_s_summary ||
+                                    '—';
+
+                                return (
+                                    <tr
+                                        key={item.date}
+                                        className={`border-b border-border transition hover:bg-muted/30 ${
+                                            isCurrent
+                                                ? 'bg-primary/5 font-medium'
+                                                : ''
+                                        }`}
+                                    >
+                                        <td className="px-3 py-2 whitespace-nowrap">
+                                            {item.weekday}, {item.date_label}
+                                        </td>
+                                        <td className="px-3 py-2">{actor}</td>
+                                        <td className="px-3 py-2 text-center whitespace-nowrap">
+                                            <Badge variant="secondary">
+                                                {metric}
+                                            </Badge>
+                                        </td>
+                                        <td className="px-3 py-2 text-muted-foreground">
+                                            {detail}
+                                        </td>
+                                        <td className="px-3 py-2 text-center whitespace-nowrap">
+                                            {item.eviden_count} foto
+                                        </td>
+                                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant={
+                                                    isCurrent
+                                                        ? 'default'
+                                                        : 'outline'
+                                                }
+                                                className="h-7 text-xs"
+                                                onClick={() =>
+                                                    void visit({
+                                                        day: item.day,
+                                                    })
+                                                }
+                                            >
+                                                {isCurrent
+                                                    ? 'Sedang Dibuka'
+                                                    : 'Buka'}
+                                            </Button>
+                                            {can_write && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="ml-1 h-7 text-xs text-destructive hover:text-destructive"
+                                                    onClick={() =>
+                                                        void deleteDay(item)
+                                                    }
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                    Hapus
+                                                </Button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </div>
+    );
+
     // Phones: one collapsed line per row; tick-only rows (checklists) tick inline,
     // other rows render their inputs only when opened.
     if (compact) {
@@ -1234,6 +1723,364 @@ export function PdmFormInputPage({
                 {fieldBlock('header')}
             </PdmMobileFold>
         );
+
+        const liveSummaryCard = liveSummary && (
+            <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-[12.5px]">
+                <p className="font-semibold">{liveSummary.title}</p>
+                {liveSummary.rows.map((row, i) => (
+                    <p key={i} className="text-muted-foreground">
+                        {row
+                            .map(
+                                (cell, j) =>
+                                    `${liveSummary.columns[j]}: ${cell}`,
+                            )
+                            .join(' · ')}
+                    </p>
+                ))}
+            </div>
+        );
+
+        // Per-day forms (Checklist 5S5R, Patrol Check PdM, Checklist Patrol Check PdM)
+        // use the same MobileEntryList -> MobileFormScreen flow as Program 5S 5R.
+        if (isPerDay) {
+            const currentSavedDay =
+                saved_days.find((item) => item.day === filters.day) ?? null;
+            const handleAddDay = () => {
+                const now = new Date();
+                const isSameMonth =
+                    now.getFullYear() === filters.year &&
+                    now.getMonth() + 1 === filters.month;
+                const targetDay = isSameMonth
+                    ? Math.min(now.getDate(), days.length || now.getDate())
+                    : 1;
+
+                if (targetDay === filters.day) {
+                    setFormOpen(true);
+                } else {
+                    void visit({ day: targetDay }, { open: true });
+                }
+            };
+
+            return (
+                <>
+                    <Head title={form.title} />
+                    <InputDraftNotice draft={draft} className="mx-3 mt-3" />
+                    {!formOpen ? (
+                        <MobileEntryList
+                            heading={`${form.title} · ${periodLabel}`}
+                            count={saved_days.length}
+                            empty={`Belum ada ${recapConfig.emptyLabel} ${periodLabel}. Tekan Tambah untuk mengisi.`}
+                            canWrite={can_write}
+                            onAdd={handleAddDay}
+                            above={
+                                !simplified ? (
+                                    <PdmInputToolbar
+                                        filters={filters}
+                                        options={options}
+                                        onChange={visit}
+                                        dirty={dirty}
+                                    />
+                                ) : undefined
+                            }
+                        >
+                            {saved_days.map((item) => {
+                                const actor =
+                                    item.actor || item.pic_pdm || '—';
+                                const metric =
+                                    item.metric_label ||
+                                    `${item.standar_met}/${item.total_items}`;
+                                const detail =
+                                    item.detail_summary ||
+                                    item.per_s_summary ||
+                                    '—';
+
+                                return (
+                                    <MobileEntryCard
+                                        key={item.date}
+                                        title={`${item.weekday}, ${item.date_label}`}
+                                        subtitle={`${actor} · Minggu ke-${item.minggu}`}
+                                        badge={
+                                            <EntryBadge
+                                                tone={
+                                                    item.kinerja_pct !== null &&
+                                                    item.kinerja_pct >= 80
+                                                        ? 'done'
+                                                        : 'open'
+                                                }
+                                            >
+                                                {metric}
+                                            </EntryBadge>
+                                        }
+                                        meta={[
+                                            ['Ringkasan', detail],
+                                            [
+                                                'Eviden',
+                                                `${item.eviden_count} foto`,
+                                            ],
+                                        ]}
+                                        onClick={() => {
+                                            if (item.day === filters.day) {
+                                                setFormOpen(true);
+                                            } else {
+                                                void visit(
+                                                    { day: item.day },
+                                                    { open: true },
+                                                );
+                                            }
+                                        }}
+                                    />
+                                );
+                            })}
+                        </MobileEntryList>
+                    ) : (
+                        <MobileFormScreen
+                            title={
+                                activeDay
+                                    ? `${activeDay.weekday}, ${activeDay.date_label}`
+                                    : form.title
+                            }
+                            subtitle={form.title}
+                            onBack={async () => {
+                                if (dirty && !(await confirmLeaveDraft())) {
+                                    return;
+                                }
+
+                                setFormOpen(false);
+                            }}
+                            canWrite={can_write}
+                            onSave={() => save(() => setFormOpen(false))}
+                            saving={saving}
+                            saveDisabled={!dirty}
+                        >
+                            {activeDay && (
+                                <div className="flex flex-wrap items-end justify-between gap-2 rounded-xl border border-border bg-card p-3">
+                                    <DaySelect
+                                        days={dayOptions}
+                                        value={activeDay.day}
+                                        onChange={(day) =>
+                                            void visit({ day }, { open: true })
+                                        }
+                                    />
+                                    <div className="flex items-center gap-1.5">
+                                        {document.saved ? (
+                                            <StatusBadge tone="success">
+                                                Tersimpan
+                                            </StatusBadge>
+                                        ) : (
+                                            <StatusBadge tone="neutral">
+                                                Belum diisi
+                                            </StatusBadge>
+                                        )}
+                                        {can_write &&
+                                            document.saved &&
+                                            currentSavedDay && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-8 text-destructive hover:text-destructive"
+                                                    aria-label="Hapus tanggal ini"
+                                                    onClick={() =>
+                                                        void deleteDay(
+                                                            currentSavedDay,
+                                                            true,
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </Button>
+                                            )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {form.key === 'patrol-check-pdm' &&
+                            rows.checklist ? (
+                                <>
+                                    <PdmPatrolCheckMobile
+                                        rows={rows.checklist}
+                                        canWrite={can_write}
+                                        onChange={(index, patch) => {
+                                            setRows((current) => ({
+                                                ...current,
+                                                checklist:
+                                                    current.checklist.map(
+                                                        (row, i) =>
+                                                            i === index
+                                                                ? {
+                                                                      ...row,
+                                                                      ...patch,
+                                                                  }
+                                                                : row,
+                                                    ),
+                                            }));
+                                            touch();
+                                        }}
+                                        header={headerFold}
+                                        footer={
+                                            <>
+                                                {liveSummaryCard}
+                                                {fieldBlock('footer')}
+                                            </>
+                                        }
+                                    />
+                                </>
+                            ) : form.key === 'checklist-5s5r' ? (
+                                <PdmChecklist5s5rMobile
+                                    sections={form.sections}
+                                    rows={rows}
+                                    canWrite={can_write}
+                                    keptRowImages={keptRowImages}
+                                    rowUploads={rowUploads}
+                                    header={headerFold}
+                                    summary={liveSummaryCard}
+                                    footer={fieldBlock('footer')}
+                                    onFillAllStandar={fillQuickStandar}
+                                    onToggleStandar={(sectionKey, index) => {
+                                        const section = form.sections.find(
+                                            (s) => s.key === sectionKey,
+                                        );
+                                        const column = section?.columns.find(
+                                            (c) => c.key === 'standar',
+                                        );
+
+                                        if (section && column) {
+                                            toggleCheck(section, index, column);
+                                        }
+                                    }}
+                                    onCellChange={setCell}
+                                    onAddRow={addRow}
+                                    onRemoveRow={removeRow}
+                                    onRowPhoto={setRowPhoto}
+                                    onRemoveSavedRowPhoto={
+                                        removeSavedRowPhoto
+                                    }
+                                />
+                            ) : (
+                                <>
+                                    {headerFold}
+                                    {can_write && (
+                                        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+                                            <p className="text-[12.5px] font-semibold text-foreground">
+                                                Checklist Area PdM
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={fillQuickStandar}
+                                                className="h-8 gap-1 text-xs"
+                                            >
+                                                <Sparkles className="size-3.5 text-primary" />
+                                                {recapConfig.quickFillLabel}
+                                            </Button>
+                                        </div>
+                                    )}
+                                    <MobileCompactRows
+                                        canWrite={can_write}
+                                        focus={focus}
+                                        onSave={(done) => save(done)}
+                                        saving={saving}
+                                        dirty={dirty}
+                                        formSubtitle={form.title}
+                                        rows={flat.map(
+                                            ({ section, row, i }, index) => {
+                                                const summaryLine = rowSummary(
+                                                    section.columns,
+                                                    row,
+                                                );
+                                                const quick = tickOnly(section);
+
+                                                return {
+                                                    key: index,
+                                                    index,
+                                                    section: section.key,
+                                                    title: summaryLine.title,
+                                                    subtitle: quick
+                                                        ? undefined
+                                                        : summaryLine.subtitle,
+                                                    searchText:
+                                                        summaryLine.searchText,
+                                                    empty: summaryLine.empty,
+                                                    quick: quick
+                                                        ? ticks(section, row, i)
+                                                        : undefined,
+                                                    quickOnly: quick,
+                                                };
+                                            },
+                                        )}
+                                        sections={form.sections.map(
+                                            (section) => ({
+                                                key: section.key,
+                                                title: section.title,
+                                                action: can_write &&
+                                                    !section.fixed && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-7 gap-1 text-xs"
+                                                            onClick={() =>
+                                                                addRow(section)
+                                                            }
+                                                        >
+                                                            <Plus className="size-3.5" />
+                                                            Tambah
+                                                        </Button>
+                                                    ),
+                                            }),
+                                        )}
+                                        renderEditor={(index) => {
+                                            const { section, row, i } =
+                                                flat[index];
+
+                                            return (
+                                                <>
+                                                    {editable(section).map(
+                                                        (column) => (
+                                                            <CompactField
+                                                                key={column.key}
+                                                                label={`${column.group ? `${column.group} · ` : ''}${column.label}${column.unit ? ` (${column.unit})` : ''}`}
+                                                            >
+                                                                <div
+                                                                    className={
+                                                                        column.type ===
+                                                                            'check' ||
+                                                                        column.type ===
+                                                                            'image'
+                                                                            ? ''
+                                                                            : 'rounded-md border border-input bg-background'
+                                                                    }
+                                                                >
+                                                                    {cellEditor(
+                                                                        section,
+                                                                        column,
+                                                                        row,
+                                                                        i,
+                                                                    )}
+                                                                </div>
+                                                            </CompactField>
+                                                        ),
+                                                    )}
+                                                </>
+                                            );
+                                        }}
+                                        onRemove={(index) => {
+                                            const { section, i } = flat[index];
+
+                                            if (!section.fixed) {
+                                                removeRow(section.key, i);
+                                            }
+                                        }}
+                                    />
+                                    {liveSummaryCard}
+                                    {fieldBlock('footer')}
+                                </>
+                            )}
+                        </MobileFormScreen>
+                    )}
+                </>
+            );
+        }
 
         return (
             <>
@@ -1412,12 +2259,12 @@ export function PdmFormInputPage({
                                 }}
                             />
 
-                            {document.summary && (
+                            {liveSummary && (
                                 <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-[12.5px]">
                                     <p className="font-semibold">
-                                        {document.summary.title}
+                                        {liveSummary.title}
                                     </p>
-                                    {document.summary.rows.map((row, i) => (
+                                    {liveSummary.rows.map((row, i) => (
                                         <p
                                             key={i}
                                             className="text-muted-foreground"
@@ -1425,7 +2272,7 @@ export function PdmFormInputPage({
                                             {row
                                                 .map(
                                                     (cell, j) =>
-                                                        `${document.summary?.columns[j]}: ${cell}`,
+                                                        `${liveSummary.columns[j]}: ${cell}`,
                                                 )
                                                 .join(' · ')}
                                         </p>
@@ -1434,6 +2281,7 @@ export function PdmFormInputPage({
                             )}
 
                             {fieldBlock('footer')}
+                            {recapSection}
                         </>
                     )}
                 </div>
@@ -1486,7 +2334,15 @@ export function PdmFormInputPage({
                                 variant="outline"
                                 onClick={() =>
                                     window.open(
-                                        forms.pdf(form.key, { query }).url,
+                                        forms.pdf(form.key, {
+                                            query: isPerDay
+                                                ? {
+                                                      unit_id: filters.unit_id,
+                                                      month: filters.month,
+                                                      year: filters.year,
+                                                  }
+                                                : query,
+                                        }).url,
                                         '_blank',
                                     )
                                 }
@@ -1510,50 +2366,154 @@ export function PdmFormInputPage({
                 />
 
                 <InputDraftNotice draft={draft} />
-                <div className="flex flex-wrap items-end gap-3">
-                    <PdmInputToolbar
-                        filters={filters}
-                        options={options}
-                        onChange={visit}
-                        dirty={dirty}
-                    />
-                    {form.per_machine && (
-                        <div className="rounded-md border border-border bg-card p-3">
-                            {options.machines.length > 0 ? (
-                                <OperasiSelect
-                                    label="Mesin"
-                                    value={String(filters.machine_id ?? '')}
-                                    onChange={(value) =>
-                                        visit({ machine_id: Number(value) })
-                                    }
-                                    options={options.machines.map((m) => ({
-                                        value: String(m.id),
-                                        label: m.name,
-                                    }))}
-                                />
+                {isPerDay && activeDay ? (
+                    <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-border bg-card p-3">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <OperasiSelect
+                                label="Unit"
+                                value={String(filters.unit_id)}
+                                onChange={(value) =>
+                                    void visit({ unit_id: Number(value) })
+                                }
+                                options={options.units.map((u) => ({
+                                    value: String(u.id),
+                                    label: u.name,
+                                }))}
+                            />
+                            <OperasiSelect
+                                label="Bulan"
+                                value={String(filters.month)}
+                                onChange={(value) =>
+                                    void visit({ month: Number(value) })
+                                }
+                                options={OPERASI_MONTHS.map((label, index) => ({
+                                    value: String(index + 1),
+                                    label,
+                                }))}
+                            />
+                            <OperasiSelect
+                                label="Tahun"
+                                value={String(filters.year)}
+                                onChange={(value) =>
+                                    void visit({ year: Number(value) })
+                                }
+                                options={options.years.map((y) => ({
+                                    value: String(y),
+                                    label: String(y),
+                                }))}
+                            />
+                            <DaySelect
+                                days={dayOptions}
+                                value={activeDay.day}
+                                onChange={(day) => void visit({ day })}
+                            />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                            {dirty ? (
+                                <div className="flex items-center gap-2">
+                                    <StatusBadge tone="warning">
+                                        Ada perubahan belum disimpan
+                                    </StatusBadge>
+                                    {can_write && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => save()}
+                                            disabled={saving}
+                                            className="h-7 gap-1 px-2.5 text-xs"
+                                        >
+                                            <Save className="size-3.5" />
+                                            {saving ? 'Menyimpan…' : 'Simpan'}
+                                        </Button>
+                                    )}
+                                </div>
+                            ) : saved_days.length > 0 ? (
+                                <StatusBadge tone="success">
+                                    {saved_days.length} hari terisi
+                                </StatusBadge>
                             ) : (
-                                <p className="text-[13px] text-amber-600">
-                                    Unit ini belum punya data mesin — tambahkan
-                                    di Master Mesin.
-                                </p>
+                                <StatusBadge tone="neutral">
+                                    Belum ada data
+                                </StatusBadge>
                             )}
                         </div>
-                    )}
-                </div>
+                    </div>
+                ) : (
+                    <div className="flex flex-wrap items-end gap-3">
+                        <PdmInputToolbar
+                            filters={filters}
+                            options={options}
+                            onChange={visit}
+                            dirty={dirty}
+                        />
+                        {form.per_machine && (
+                            <div className="rounded-md border border-border bg-card p-3">
+                                {options.machines.length > 0 ? (
+                                    <OperasiSelect
+                                        label="Mesin"
+                                        value={String(filters.machine_id ?? '')}
+                                        onChange={(value) =>
+                                            visit({ machine_id: Number(value) })
+                                        }
+                                        options={options.machines.map((m) => ({
+                                            value: String(m.id),
+                                            label: m.name,
+                                        }))}
+                                    />
+                                ) : (
+                                    <p className="text-[13px] text-amber-600">
+                                        Unit ini belum punya data mesin —
+                                        tambahkan di Master Mesin.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {!document.saved && (
                     <p className="text-[13px] text-muted-foreground">
-                        Belum ada data tersimpan untuk periode ini
+                        Belum ada data tersimpan untuk{' '}
+                        {activeDay
+                            ? `tanggal ${activeDay.weekday}, ${activeDay.date_label}`
+                            : 'periode ini'}
                         {machineName ? ` (${machineName})` : ''}. Baris kosong
                         tidak ikut disimpan. PDF mencetak data tersimpan; Excel
                         mencetak isian di layar.
                     </p>
                 )}
 
-                <PdmDocumentHeader
-                    lines={kop_lines}
-                    period={`${periodLabel}${machineName ? ` · Mesin ${machineName}` : ''}`}
-                />
+                <div className="flex flex-col gap-2">
+                    <PdmDocumentHeader
+                        lines={kop_lines}
+                        period={`${periodLabel}${machineName ? ` · Mesin ${machineName}` : ''}`}
+                    />
+                    {isPerDay && activeDay && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-3 py-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-muted-foreground">
+                                    Periode: Bulan {periodLabel}
+                                </span>
+                                <Badge variant="default" className="text-xs">
+                                    {activeDay.weekday}, {activeDay.date_label}{' '}
+                                    — Minggu ke-{activeDay.minggu}
+                                </Badge>
+                            </div>
+                            {can_write && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={fillQuickStandar}
+                                    className="h-7 gap-1.5 text-xs"
+                                >
+                                    <Sparkles className="size-3.5 text-primary" />
+                                    {recapConfig.quickFillLabel}
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                </div>
 
                 {fieldBlock('header')}
 
@@ -1563,10 +2523,10 @@ export function PdmFormInputPage({
                     </Fragment>
                 ))}
 
-                {document.summary && (
+                {liveSummary && (
                     <div className="flex flex-col gap-1.5">
                         <div className="text-sm font-semibold">
-                            {document.summary.title}
+                            {liveSummary.title}
                         </div>
                         <div className="overflow-x-auto bg-card md:w-2/3">
                             <table className="excel-sheet w-full border-collapse text-xs">
@@ -1574,20 +2534,18 @@ export function PdmFormInputPage({
                                     className={`${HEAD_COLORS[form.header_color] ?? HEAD_COLORS.orange} text-center text-[11px] font-semibold`}
                                 >
                                     <tr>
-                                        {document.summary.columns.map(
-                                            (label) => (
-                                                <th
-                                                    key={label}
-                                                    className="border border-slate-400 p-1"
-                                                >
-                                                    {label}
-                                                </th>
-                                            ),
-                                        )}
+                                        {liveSummary.columns.map((label) => (
+                                            <th
+                                                key={label}
+                                                className="border border-slate-400 p-1"
+                                            >
+                                                {label}
+                                            </th>
+                                        ))}
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {document.summary.rows.map((row, i) => (
+                                    {liveSummary.rows.map((row, i) => (
                                         <tr key={i}>
                                             {row.map((cell, j) => (
                                                 <td
@@ -1603,13 +2561,15 @@ export function PdmFormInputPage({
                             </table>
                         </div>
                         <p className="text-[12px] text-muted-foreground">
-                            Akumulatif dihitung dari data tersimpan (perbarui
-                            dengan Simpan).
+                            {isPerDay
+                                ? 'Rekap dihitung otomatis dari isian pada tanggal ini (simpan untuk menyimpan perubahan).'
+                                : 'Akumulatif dihitung dari data tersimpan (perbarui dengan Simpan).'}
                         </p>
                     </div>
                 )}
 
                 {fieldBlock('footer')}
+                {recapSection}
             </div>
         </>
     );

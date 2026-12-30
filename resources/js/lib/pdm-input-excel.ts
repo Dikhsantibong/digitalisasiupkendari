@@ -313,6 +313,10 @@ export type PdmFormDefinition = {
     description: string;
     orientation: 'portrait' | 'landscape';
     per_machine: boolean;
+    /** One document per day (e.g. checklist-5s5r, patrol-check-pdm, checklist-patrol-check). */
+    per_day?: boolean;
+    /** Header field key holding the inspection date for per-day forms. */
+    date_field?: string;
     /** Rows are numbered 1..n across all sections. */
     continuous_numbering?: boolean;
     header_color: 'orange' | 'navy' | 'cyan';

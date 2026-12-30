@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Har;
 use App\Enums\ActivityEvent;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
+use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
 use App\Models\HarDailyMeeting;
@@ -12,7 +13,9 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Har\DailyMeetingAttendance;
+use App\Services\Reports\FormulirSignatureService;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdfPhoto;
@@ -280,9 +283,9 @@ class DailyMeetingController extends Controller
         $firstMeeting = $meetings->first();
         $month = $firstMeeting?->month ?? (int) Carbon::now()->month;
         $year = $firstMeeting?->year ?? (int) Carbon::now()->year;
-        $wfMarks = app(\App\Services\Reports\FormulirSignatureService::class)->workflowMarks(\App\Enums\ReportModule::Har, $unit, (int) $month, (int) $year, $inlineQr);
-        $sigService = app(\App\Services\Reports\FormulirSignatureService::class);
-        $qrService = app(\App\Services\Reports\SignatureQrService::class);
+        $wfMarks = app(FormulirSignatureService::class)->workflowMarks(ReportModule::Har, $unit, (int) $month, (int) $year, $inlineQr);
+        $sigService = app(FormulirSignatureService::class);
+        $qrService = app(SignatureQrService::class);
 
         return ['har.formulir.daily-meeting-pdf', [
             'unit' => $unit,

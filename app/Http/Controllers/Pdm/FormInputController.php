@@ -8,10 +8,10 @@ use App\Http\Controllers\Concerns\HandlesPdmInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
-use App\Models\PdmFormDocument;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Operator\PresenceRecorder;
 use App\Services\Pdm\PdmFormDocuments;
 use App\Services\Pdm\PdmFormulirRecap;
 use App\Support\Indonesian;
@@ -24,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -57,16 +58,37 @@ class FormInputController extends Controller
 
         [$machines, $machine] = $this->machine($definition, $unit, $request);
 
+        $perDayProps = [];
+        $subject = $this->subject($machine);
+        $day = null;
+        if ($definition->perDay()) {
+            $calendar = $this->documents->daySummaries($definition, $unit, $month, $year);
+            $day = $this->resolveDayForIndex($request, $calendar['saved_days'], $month, $year);
+            $subject = PdmForm::dateSubject($year, $month, $day);
+            $perDayProps = [
+                'days' => $calendar['days'],
+                'saved_days' => $calendar['saved_days'],
+                'has_saved' => $calendar['saved_days'] !== [],
+            ];
+        }
+
         return Inertia::render("pdm/input/{$definition->key()}/index", [
             'form' => $definition->toArray(),
             'kop_lines' => $definition->kopLines($unit->name),
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'machine_id' => $machine?->id],
+            'filters' => [
+                'unit_id' => $unit->id,
+                'month' => $month,
+                'year' => $year,
+                'machine_id' => $machine?->id,
+                ...($definition->perDay() ? ['day' => $day] : []),
+            ],
             'options' => $this->pdmFilterOptions($units) + [
                 'machines' => $machines->map(fn (Machine $m): array => ['id' => $m->id, 'name' => $m->name])->values()->all(),
             ],
-            'document' => $this->documents->load($definition, $unit, $month, $year, $this->subject($machine), $machine),
+            'document' => $this->documents->load($definition, $unit, $month, $year, $subject, $machine),
             'can_write' => $this->canWriteForm($request->user(), $definition),
+            ...$perDayProps,
         ]);
     }
 
@@ -81,6 +103,7 @@ class FormInputController extends Controller
         $rules = [
             'header' => ['nullable', 'array'],
             'rows' => ['nullable', 'array'],
+            ...($definition->perDay() ? ['day' => ['nullable', 'integer', 'between:1,31']] : []),
         ];
         foreach ($definition->fields() as $field) {
             $rules["header.{$field['key']}"] = ($field['type'] ?? 'text') === 'images'
@@ -133,10 +156,13 @@ class FormInputController extends Controller
             }
         }
 
+        $day = $definition->perDay() ? $this->resolveDayForStore($request, $definition, $month, $year) : null;
+        $subject = $definition->perDay()
+            ? PdmForm::dateSubject($year, $month, (int) $day)
+            : $this->subject($machine);
+
         // The foto of the form is required (user, 2026-12-28).
-        $saved = PdmFormDocument::query()->where([
-            'unit_id' => $unit->id, 'form' => $definition->key(), 'year' => $year, 'month' => $month, 'subject' => $this->subject($machine),
-        ])->first();
+        $saved = $this->documents->findDocument($definition, $unit, $month, $year, $subject);
         $prefix = "pdm/{$definition->key()}/{$unit->id}/";
         $imageColsBySection = [];
         foreach ($definition->sections() as $section) {
@@ -191,21 +217,64 @@ class FormInputController extends Controller
         $evidence->validate();
 
         $this->documents->save(
-            $definition, $unit, $month, $year, $this->subject($machine),
+            $definition, $unit, $month, $year, $subject,
             (array) ($validated['header'] ?? []), (array) ($validated['rows'] ?? []), $uploads, $request->user()->id,
             $rowUploads,
         );
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan {$definition->title()} {$unit->name} {$month}/{$year}".($machine ? " ({$machine->name})" : ''),
+            "Menyimpan {$definition->title()} {$unit->name} {$month}/{$year}"
+                .($definition->perDay() ? " ({$subject})" : ($machine ? " ({$machine->name})" : '')),
             $unit,
             unit: $unit->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$definition->title()} berhasil disimpan."]);
 
+        if ($definition->perDay()) {
+            return to_route('pdm.input.forms.index', [
+                'form' => $definition->key(),
+                'unit_id' => $unit->id,
+                'month' => $month,
+                'year' => $year,
+                'day' => $day,
+            ]);
+        }
+
         return back();
+    }
+
+    public function destroy(Request $request, string $form): RedirectResponse
+    {
+        $definition = $this->definition($form);
+        abort_unless($definition->perDay(), 404);
+        [$unit, $month, $year] = $this->pdmFormWriteTarget($request, $definition);
+
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $validated = $request->validate([
+            'day' => ['required', 'integer', "between:1,{$daysInMonth}"],
+        ]);
+        $day = (int) $validated['day'];
+        $subject = PdmForm::dateSubject($year, $month, $day);
+
+        if ($this->documents->delete($definition, $unit, $month, $year, $subject)) {
+            $this->activityLogger->log(
+                ActivityEvent::Deleted,
+                "Menghapus {$definition->title()} {$unit->name} {$month}/{$year} ({$subject})",
+                $unit,
+                unit: $unit->id,
+            );
+            Inertia::flash('toast', ['type' => 'success', 'message' => "Data {$definition->title()} tanggal {$subject} berhasil dihapus."]);
+        }
+
+        return to_route('pdm.input.forms.index', [
+            'form' => $definition->key(),
+            'unit_id' => $unit->id,
+            'month' => $month,
+            'year' => $year,
+            'day' => $day,
+        ]);
     }
 
     public function pdf(Request $request, string $form): HttpResponse
@@ -216,31 +285,41 @@ class FormInputController extends Controller
             ? [null, $this->recapMachine($unit, $request)]
             : $this->machine($definition, $unit, $request);
 
-        $filename = sprintf('%s_%s_%02d_%d.pdf', str_replace(' ', '_', $definition->title()), str_replace(' ', '_', $unit->name), $month, $year);
+        $subject = null;
+        $daySuffix = '';
+        if ($definition->perDay() && $request->filled('day')) {
+            $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+            $day = max(1, min($daysInMonth, $request->integer('day')));
+            $subject = PdmForm::dateSubject($year, $month, $day);
+            $daySuffix = sprintf('_%02d', $day);
+        }
 
-        return response($this->renderPdf($definition, $unit, $month, $year, $machine), 200, [
+        $filename = sprintf('%s_%s%s_%02d_%d.pdf', str_replace(' ', '_', $definition->title()), str_replace(' ', '_', $unit->name), $daySuffix, $month, $year);
+
+        return response($this->renderPdf($definition, $unit, $month, $year, $machine, $subject), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
         ]);
     }
 
     /**
-     * The form's PDF bytes for one document.
+     * The form's PDF bytes for one document (or all saved days of a per-day form).
      */
-    private function renderPdf(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine): string
+    private function renderPdf(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine, ?string $subject = null): string
     {
-        [$view, $data] = $this->pdfView($definition, $unit, $month, $year, $machine);
+        [$view, $data] = $this->pdfView($definition, $unit, $month, $year, $machine, true, $subject);
 
         return $this->renderReportPdf($view, $data, $definition->orientation());
     }
 
     /**
      * The form's PDF view and its data for one document (per machine for
-     * per-machine forms) — shared by the PDF and the editable Laporan PdM.
+     * per-machine forms; single day or full month for per-day forms) — shared
+     * by the PDF and the editable Laporan PdM.
      *
      * @return array{0: string, 1: array<string, mixed>}
      */
-    public function pdfView(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine, bool $embedImages = true): array
+    public function pdfView(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine, bool $embedImages = true, ?string $subject = null): array
     {
         if (($source = $definition->recapOf()) !== null) {
             return ['pdm.input.rekap-pdf', [
@@ -249,6 +328,27 @@ class FormInputController extends Controller
                 'machine' => $machine,
                 'periodLabel' => Indonesian::monthName($month).' '.$year,
                 'recap' => app(PdmFormulirRecap::class)->build($source, $unit, $month, $year, $machine?->id),
+                ...JadwalPdf::logos(),
+            ]];
+        }
+
+        if ($definition->perDay()) {
+            if ($subject !== null) {
+                $docs = [$this->documents->load($definition, $unit, $month, $year, $subject, null, embedImages: $embedImages)];
+            } else {
+                $docs = $this->documents->saved($definition, $unit, $month, $year, embedImages: $embedImages);
+                if ($docs === []) {
+                    $docs = [$this->documents->load($definition, $unit, $month, $year, PdmForm::dateSubject($year, $month, 1), null, embedImages: $embedImages)];
+                }
+            }
+
+            return ["pdm.input.{$definition->key()}-pdf", [
+                'form' => $definition,
+                'unit' => $unit,
+                'machine' => null,
+                'periodLabel' => Indonesian::monthName($month).' '.$year,
+                'document' => $docs[0],
+                'documents' => $docs,
                 ...JadwalPdf::logos(),
             ]];
         }
@@ -325,6 +425,62 @@ class FormInputController extends Controller
     private function subject(?Machine $machine): string
     {
         return $machine ? (string) $machine->id : '';
+    }
+
+    /**
+     * Resolve the active day for per-day forms on GET index:
+     * explicit ?day= > today (if saved) > latest saved day > today (in current month) > 1.
+     *
+     * @param  list<array<string, mixed>>  $savedDays
+     */
+    private function resolveDayForIndex(Request $request, array $savedDays, int $month, int $year): int
+    {
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        if ($request->filled('day')) {
+            return max(1, min($daysInMonth, $request->integer('day')));
+        }
+
+        $today = Carbon::today(PresenceRecorder::TIMEZONE);
+        $isCurrentMonth = (int) $today->year === $year && (int) $today->month === $month;
+        $savedDayNums = array_map('intval', array_column($savedDays, 'day'));
+
+        if ($savedDayNums !== []) {
+            if ($isCurrentMonth && in_array((int) $today->day, $savedDayNums, true)) {
+                return (int) $today->day;
+            }
+
+            return max($savedDayNums);
+        }
+
+        return $isCurrentMonth ? (int) $today->day : 1;
+    }
+
+    /**
+     * Resolve the target day for per-day forms on POST store:
+     * explicit `day` > valid `header.{dateField}` in same month/year > today (in current month) > 1.
+     */
+    private function resolveDayForStore(Request $request, PdmForm $definition, int $month, int $year): int
+    {
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        if ($request->filled('day')) {
+            return max(1, min($daysInMonth, $request->integer('day')));
+        }
+
+        $rawDate = trim((string) data_get($request->input('header'), $definition->dateField(), ''));
+        if ($rawDate !== '') {
+            try {
+                $parsed = Carbon::parse($rawDate);
+                if ((int) $parsed->year === $year && (int) $parsed->month === $month) {
+                    return (int) $parsed->day;
+                }
+            } catch (\Throwable) {
+                // Fall back to today / 1 below.
+            }
+        }
+
+        $today = Carbon::today(PresenceRecorder::TIMEZONE);
+
+        return ((int) $today->year === $year && (int) $today->month === $month) ? (int) $today->day : 1;
     }
 
     /**

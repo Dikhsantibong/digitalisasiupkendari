@@ -3,8 +3,11 @@
 namespace App\Support\PdmForms;
 
 use App\Models\Machine;
+use App\Models\PdmFormDocument;
 use App\Models\Unit;
+use App\Services\Operator\PresenceRecorder;
 use App\Services\Pdm\PdmFormulirRecap;
+use Illuminate\Support\Carbon;
 
 /**
  * Definition of a generic PdM input form: its letterhead, header/footer
@@ -69,6 +72,73 @@ abstract class PdmForm
     public function perMachine(): bool
     {
         return false;
+    }
+
+    /** One document per day (checklist-5s5r, patrol-check-pdm, checklist-patrol-check) using subject = 'YYYY-MM-DD'. */
+    public function perDay(): bool
+    {
+        return false;
+    }
+
+    /** Header field key holding the inspection date for per-day forms. */
+    public function dateField(): string
+    {
+        return 'tanggal';
+    }
+
+    public static function dateSubject(int $year, int $month, int $day): string
+    {
+        return sprintf('%04d-%02d-%02d', $year, $month, $day);
+    }
+
+    /**
+     * Infer the day of month for a saved per-day document (supports legacy subject='').
+     */
+    public function dayOf(PdmFormDocument $doc): int
+    {
+        if (preg_match('/^\d{4}-\d{2}-(\d{2})$/', (string) $doc->subject, $matches) && (int) $matches[1] >= 1) {
+            return (int) $matches[1];
+        }
+
+        $headerDate = trim((string) ($doc->header[$this->dateField()] ?? ''));
+        if ($headerDate !== '') {
+            try {
+                $parsed = Carbon::parse($headerDate);
+                if ((int) $parsed->year === (int) $doc->year && (int) $parsed->month === (int) $doc->month) {
+                    return (int) $parsed->day;
+                }
+            } catch (\Throwable) {
+                // Fall back to updated_at below.
+            }
+        }
+
+        if ($doc->updated_at !== null) {
+            $local = $doc->updated_at->copy()->timezone(PresenceRecorder::TIMEZONE);
+            if ((int) $local->year === (int) $doc->year && (int) $local->month === (int) $doc->month) {
+                return (int) $local->day;
+            }
+        }
+
+        return 1;
+    }
+
+    /**
+     * Summary metadata displayed in the monthly per-day recap table and mobile cards.
+     *
+     * @param  array<string, mixed>  $header
+     * @param  array<string, list<array<string, string|null>>>  $rows
+     * @return array{actor: string, metric_label: string, detail_summary: string, total_items: int, standar_met: int, kinerja_pct: int|null}
+     */
+    public function dayRecapMeta(array $header, array $rows): array
+    {
+        return [
+            'actor' => '',
+            'metric_label' => 'Tersimpan',
+            'detail_summary' => '',
+            'total_items' => 0,
+            'standar_met' => 0,
+            'kinerja_pct' => null,
+        ];
     }
 
     /**
@@ -149,6 +219,8 @@ abstract class PdmForm
             'description' => $this->description(),
             'orientation' => $this->orientation(),
             'per_machine' => $this->perMachine(),
+            'per_day' => $this->perDay(),
+            'date_field' => $this->dateField(),
             'continuous_numbering' => $this->continuousNumbering(),
             'header_color' => $this->headerColor(),
             'fields' => $this->fields(),

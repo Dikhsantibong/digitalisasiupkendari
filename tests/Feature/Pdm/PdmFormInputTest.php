@@ -11,6 +11,8 @@ use App\Models\PdmFormDocument;
 use App\Models\PdmFormItem;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Services\K3\K3DivisionFeed;
+use App\Services\Pdm\PdmDocumentBuilder;
 use App\Support\PdmForms\Checklist5s5rForm;
 use App\Support\PdmForms\ChecklistPatrolCheckPdmForm;
 use App\Support\PdmForms\PatrolCheckPdmForm;
@@ -655,5 +657,297 @@ class PdmFormInputTest extends TestCase
                     ->assertForbidden();
             }
         }
+    }
+
+    public function test_5s5r_checklist_stores_independent_documents_per_day_and_syncs_downstream(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Langara']);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        // Save Dec 10 with 1 met / 2 items and a footer photo.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'day' => 10,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-12-10', 'waktu' => '08:15', 'pic_pdm' => 'Andi'],
+                'rows' => [
+                    'ringkas' => [
+                        ['item' => 'Item A', 'standar' => '1', 'temuan' => 'Temuan sepuluh'],
+                        ['item' => 'Item B', 'standar' => null],
+                    ],
+                ],
+                'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('dec10.jpg', 200, 150)]],
+            ])
+            ->assertRedirect(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 10]))
+            ->assertSessionHasNoErrors();
+
+        // Save Dec 22 with different PIC, rows, and a per-row photo.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'day' => 22,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-12-22', 'waktu' => '10:30', 'pic_pdm' => 'Budi'],
+                'rows' => [
+                    'ringkas' => [
+                        ['item' => 'Item X', 'standar' => '1', 'temuan' => 'Temuan dua dua'],
+                    ],
+                ],
+                'row_uploads' => [
+                    'ringkas' => [
+                        0 => ['eviden' => UploadedFile::fake()->image('dec22.jpg', 200, 150)],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 22]))
+            ->assertSessionHasNoErrors();
+
+        $doc10 = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'checklist-5s5r')->where('subject', '2026-12-10')->firstOrFail();
+        $doc22 = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'checklist-5s5r')->where('subject', '2026-12-22')->firstOrFail();
+        $path10 = $doc10->header['eviden_foto'][0] ?? null;
+        $path22 = PdmFormItem::query()->where('pdm_form_document_id', $doc22->id)->firstOrFail()->data['eviden'] ?? null;
+        $this->assertIsString($path10);
+        $this->assertIsString($path22);
+        Storage::disk('public')->assertExists($path10);
+        Storage::disk('public')->assertExists($path22);
+
+        // Switching ?day=10, ?day=22, and unsaved ?day=25 returns each date's own data.
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 10]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('form.per_day', true)
+                ->where('filters.day', 10)
+                ->where('document.saved', true)
+                ->where('document.header.pic_pdm', 'Andi')
+                ->where('document.header.tanggal', '2026-12-10')
+                ->where('document.rows.ringkas.0.item', 'Item A')
+                ->where('days.9.saved', true)
+                ->where('days.21.saved', true)
+                ->where('days.24.saved', false)
+                ->has('saved_days', 2)
+                ->where('saved_days.0.day', 10)
+                ->where('saved_days.0.standar_met', 1)
+                ->where('saved_days.0.total_items', 2)
+                ->where('saved_days.0.eviden_count', 1)
+                ->where('saved_days.1.day', 22)
+                ->where('saved_days.1.standar_met', 1)
+                ->where('saved_days.1.total_items', 1)
+                ->where('saved_days.1.eviden_count', 1));
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 22]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.day', 22)
+                ->where('document.saved', true)
+                ->where('document.header.pic_pdm', 'Budi')
+                ->where('document.rows.ringkas.0.item', 'Item X'));
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 25]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.day', 25)
+                ->where('document.saved', false)
+                ->where('document.header.tanggal', '2026-12-25')
+                ->where('document.rows.ringkas.0.item', 'Peralatan ukur hanya yang digunakan tersedia'));
+
+        // Both dates sync to Jadwal 5S5R PdM, Laporan PdM, and K3DivisionFeed.
+        $this->actingAs($user)
+            ->get(route('pdm.jadwal.program-5s-5r.index', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->where('rows.0.realisasi_input', [10, 22]));
+
+        $reportData = app(PdmDocumentBuilder::class)->build($unit, 12, 2026);
+        $reportHtml = app(PdmDocumentBuilder::class)->bodyHtml($reportData);
+        $this->assertStringContainsString('id="part-checklist-5s5r"', $reportHtml);
+        $this->assertStringContainsString('id="part-checklist-5s5r-22"', $reportHtml);
+
+        $feed = app(K3DivisionFeed::class)->programs($unit, 12, 2026);
+        $pdmProgram = collect($feed)->firstWhere('key', 'pdm');
+        $this->assertNotNull($pdmProgram);
+        $this->assertSame(3, $pdmProgram['rows'][0]['rencana']);
+        $this->assertSame(2, $pdmProgram['rows'][0]['realisasi']);
+        $this->assertSame(2, $pdmProgram['evidence_count']);
+
+        // Monthly PDF contains both dates with page break; single-day PDF contains only that day.
+        [$allView, $allData] = app(FormInputController::class)->pdfView(new Checklist5s5rForm, $unit, 12, 2026, null);
+        $allHtml = view($allView, $allData)->render();
+        $this->assertStringContainsString('page-break-before: always;', $allHtml);
+        $this->assertStringContainsString('Temuan sepuluh', $allHtml);
+        $this->assertStringContainsString('Temuan dua dua', $allHtml);
+
+        [$oneView, $oneData] = app(FormInputController::class)->pdfView(new Checklist5s5rForm, $unit, 12, 2026, null, true, '2026-12-10');
+        $oneHtml = view($oneView, $oneData)->render();
+        $this->assertStringNotContainsString('page-break-before: always;', $oneHtml);
+        $this->assertStringContainsString('Temuan sepuluh', $oneHtml);
+        $this->assertStringNotContainsString('Temuan dua dua', $oneHtml);
+
+        // Deleting Dec 10 removes only Dec 10 and cleans up its file, preserving Dec 22.
+        $this->actingAs($user)
+            ->delete(route('pdm.input.forms.destroy', ['form' => 'checklist-5s5r']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'day' => 10,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('pdm_form_documents', ['id' => $doc10->id]);
+        $this->assertDatabaseHas('pdm_form_documents', ['id' => $doc22->id]);
+        Storage::disk('public')->assertMissing($path10);
+        Storage::disk('public')->assertExists($path22);
+    }
+
+    public function test_patrol_check_pdm_and_checklist_patrol_check_store_independent_documents_per_day(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Langara']);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        // Save Patrol Check PdM on Dec 10 and Dec 28.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'patrol-check-pdm']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'day' => 10,
+                'header' => ['unit' => $unit->name, 'tanggal' => '2026-12-10', 'waktu' => '09.00 WITA', 'pelaksana' => 'Andi Patrol'],
+                'rows' => [
+                    'checklist' => [
+                        ['area' => 'Mesin Diesel', 'item' => 'Noise', 'ya' => '1'],
+                        ['area' => 'Mesin Diesel', 'item' => 'Vibrasi', 'tidak' => '1', 'temuan' => 'Vibrasi sepuluh'],
+                    ],
+                ],
+                'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('patrol10.jpg', 200, 150)]],
+            ])
+            ->assertRedirect(route('pdm.input.forms.index', ['form' => 'patrol-check-pdm', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 10]))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'patrol-check-pdm']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'day' => 28,
+                'header' => ['unit' => $unit->name, 'tanggal' => '2026-12-28', 'waktu' => '10.00 WITA', 'pelaksana' => 'Budi Patrol'],
+                'rows' => [
+                    'checklist' => [
+                        ['area' => 'Generator', 'item' => 'Bearing', 'ya' => '1'],
+                        ['area' => 'Generator', 'item' => 'Suara', 'na' => '1'],
+                    ],
+                ],
+                'uploads' => ['eviden_foto' => [UploadedFile::fake()->image('patrol28.jpg', 200, 150)]],
+            ])
+            ->assertRedirect(route('pdm.input.forms.index', ['form' => 'patrol-check-pdm', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 28]))
+            ->assertSessionHasNoErrors();
+
+        $doc10 = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'patrol-check-pdm')->where('subject', '2026-12-10')->firstOrFail();
+        $doc28 = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'patrol-check-pdm')->where('subject', '2026-12-28')->firstOrFail();
+        $path10 = $doc10->header['eviden_foto'][0] ?? null;
+        $path28 = $doc28->header['eviden_foto'][0] ?? null;
+        $this->assertIsString($path10);
+        $this->assertIsString($path28);
+        Storage::disk('public')->assertExists($path10);
+        Storage::disk('public')->assertExists($path28);
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'patrol-check-pdm', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 10]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('form.per_day', true)
+                ->where('form.date_field', 'tanggal')
+                ->where('filters.day', 10)
+                ->where('document.header.pelaksana', 'Andi Patrol')
+                ->where('document.rows.checklist.1.temuan', 'Vibrasi sepuluh')
+                ->where('days.9.saved', true)
+                ->where('days.27.saved', true)
+                ->where('days.24.saved', false)
+                ->has('saved_days', 2)
+                ->where('saved_days.0.actor', 'Andi Patrol')
+                ->where('saved_days.0.metric_label', '2 / 2 (50%)')
+                ->where('saved_days.0.detail_summary', 'Ya: 1 · Tidak: 1 · N/A: 0 · 1 temuan')
+                ->where('saved_days.0.eviden_count', 1)
+                ->where('saved_days.1.actor', 'Budi Patrol')
+                ->where('saved_days.1.metric_label', '2 / 2 (100%)'));
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'patrol-check-pdm', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 25]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.day', 25)
+                ->where('document.saved', false)
+                ->where('document.header.tanggal', '2026-12-25'));
+
+        // Both dates appear in Laporan PdM and multi-day PDF.
+        $reportHtml = app(PdmDocumentBuilder::class)->bodyHtml(app(PdmDocumentBuilder::class)->build($unit, 12, 2026));
+        $this->assertStringContainsString('id="part-patrol-check-pdm"', $reportHtml);
+        $this->assertStringContainsString('id="part-patrol-check-pdm-28"', $reportHtml);
+
+        [$allView, $allData] = app(FormInputController::class)->pdfView(new PatrolCheckPdmForm, $unit, 12, 2026, null);
+        $allHtml = view($allView, $allData)->render();
+        $this->assertStringContainsString('page-break-before: always;', $allHtml);
+        $this->assertStringContainsString('Vibrasi sepuluh', $allHtml);
+        $this->assertStringContainsString('Budi Patrol', $allHtml);
+
+        // Delete Dec 10 and confirm Dec 28 stays intact.
+        $this->actingAs($user)
+            ->delete(route('pdm.input.forms.destroy', ['form' => 'patrol-check-pdm']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'day' => 10,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('pdm_form_documents', ['id' => $doc10->id]);
+        $this->assertDatabaseHas('pdm_form_documents', ['id' => $doc28->id]);
+        Storage::disk('public')->assertMissing($path10);
+        Storage::disk('public')->assertExists($path28);
+
+        // Save Checklist Patrol Check PdM on Dec 12 and Dec 20 using `tanggal_patroli`.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-patrol-check']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal_patroli' => '2026-12-12', 'petugas_patroli' => 'Citra'],
+                'rows' => ['turbin' => [['item' => 'Bearing TC', 'status' => 'OK']]],
+                'uploads' => ['eviden' => [UploadedFile::fake()->image('chk12.jpg', 200, 150)]],
+            ])
+            ->assertRedirect(route('pdm.input.forms.index', ['form' => 'checklist-patrol-check', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 12]))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-patrol-check']), [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal_patroli' => '2026-12-20', 'petugas_patroli' => 'Dina'],
+                'rows' => ['turbin' => [['item' => 'Shaft TC', 'status' => 'NOK', 'keterangan' => 'Temuan dua puluh']]],
+                'uploads' => ['eviden' => [UploadedFile::fake()->image('chk20.jpg', 200, 150)]],
+            ])
+            ->assertRedirect(route('pdm.input.forms.index', ['form' => 'checklist-patrol-check', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 20]))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-patrol-check', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'day' => 12]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('form.per_day', true)
+                ->where('form.date_field', 'tanggal_patroli')
+                ->where('document.header.petugas_patroli', 'Citra')
+                ->has('saved_days', 2)
+                ->where('saved_days.0.actor', 'Citra')
+                ->where('saved_days.1.actor', 'Dina'));
+
+        [$chkView, $chkData] = app(FormInputController::class)->pdfView(new ChecklistPatrolCheckPdmForm, $unit, 12, 2026, null);
+        $chkHtml = view($chkView, $chkData)->render();
+        $this->assertStringContainsString('page-break-before: always;', $chkHtml);
+        $this->assertStringContainsString('Citra', $chkHtml);
+        $this->assertStringContainsString('Temuan dua puluh', $chkHtml);
     }
 }

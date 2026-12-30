@@ -404,7 +404,7 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
             'signature_path' => $sigPath,
         ]);
 
-        $pl = $this->userWithRole(RoleName::ProjectLeader, $this->induk);
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $this->induk);
         Employee::factory()->forUnit($this->induk)->create([
             'user_id' => $pl->id,
             'name' => 'Project Leader Uji',
@@ -422,8 +422,10 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
             'signature_path' => $sigPath,
         ]);
 
-        $manager = $this->userWithRole(RoleName::ManagerUl, $this->induk);
-        Employee::factory()->forUnit($this->induk)->create([
+        $manager = $this->userWithRole(RoleName::ManagerUl, $this->ul);
+        Employee::factory()->create([
+            'unit_id' => null,
+            'service_unit_id' => $this->ul->id,
             'user_id' => $manager->id,
             'name' => 'Manager UL Uji',
             'position' => EmployeePosition::ManagerUl->value,

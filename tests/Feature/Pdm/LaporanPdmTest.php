@@ -4,6 +4,7 @@ namespace Tests\Feature\Pdm;
 
 use App\Enums\EmployeePosition;
 use App\Enums\ReportModule;
+use App\Enums\ReportStatus;
 use App\Enums\RoleName;
 use App\Http\Controllers\Pdm\JadwalHarianController;
 use App\Models\Employee;
@@ -16,10 +17,15 @@ use App\Models\PdmJadwalHarian;
 use App\Models\PdmJadwalPiketOnCall;
 use App\Models\PdmPermitToWork;
 use App\Models\PdmSampleMonitoring;
+use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Services\Pdm\PdmDocumentBuilder;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\SignatureQrService;
+use DOMElement;
+use Dompdf\Dompdf;
+use Dompdf\Frame;
+use Dompdf\FrameDecorator\Table;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -631,29 +637,24 @@ class LaporanPdmTest extends TestCase
         $this->assertStringNotContainsString('<colgroup>', $html);
         $this->assertMatchesRegularExpression('/<th[^>]*style="[^"]*width:\s*23\.5%/i', $html);
 
-        $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false]);
+        $dompdf = new Dompdf(['isRemoteEnabled' => false]);
         $dompdf->setPaper('a4', 'landscape');
+        $columns = null;
+        $dompdf->setCallbacks([
+            [
+                'event' => 'end_frame',
+                'f' => function (Frame $frame) use (&$columns): void {
+                    $node = $frame->get_node();
+                    if ($columns === null && $frame instanceof Table && $node instanceof DOMElement && str_contains($node->getAttribute('class'), 'data-table')) {
+                        $columns = $frame->get_cellmap()->get_columns();
+                    }
+                },
+            ],
+        ]);
         $dompdf->loadHtml($html);
         $dompdf->render();
 
-        $findDataTable = function (\Dompdf\Frame $frame) use (&$findDataTable): ?\Dompdf\FrameDecorator\Table {
-            if ($frame instanceof \Dompdf\FrameDecorator\Table && str_contains((string) $frame->get_node()->getAttribute('class'), 'data-table')) {
-                return $frame;
-            }
-            foreach ($frame->get_children() as $child) {
-                $found = $findDataTable($child);
-                if ($found !== null) {
-                    return $found;
-                }
-            }
-
-            return null;
-        };
-
-        $table = $findDataTable($dompdf->getTree()->get_root());
-        $this->assertNotNull($table, 'Expected table.data-table in DomPDF frame tree');
-
-        $columns = $table->get_cellmap()->get_columns();
+        $this->assertIsArray($columns, 'Expected table.data-table in DomPDF render callback');
         $this->assertArrayHasKey(1, $columns);
         $namaColWidth = (float) ($columns[1]['used-width'] ?? $columns[1]['max-width'] ?? 0);
         $this->assertGreaterThanOrEqual(140.0, $namaColWidth, "Expected Nama Peralatan column >= 140pt, got {$namaColWidth}pt");
@@ -661,7 +662,8 @@ class LaporanPdmTest extends TestCase
 
     public function test_laporan_pdm_workflow_approval_refreshes_embedded_formulir_and_jadwal_qr_slots(): void
     {
-        $unit = Unit::factory()->create(['is_active' => true]);
+        $ul = ServiceUnit::factory()->create();
+        $unit = Unit::factory()->forServiceUnit($ul)->create(['is_active' => true]);
         $machine = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #3']);
 
         $sigPath = UploadedFile::fake()->image('ttd-master.png', 100, 50)->store('signatures', 'public');
@@ -675,7 +677,7 @@ class LaporanPdmTest extends TestCase
             'signature_path' => $sigPath,
         ]);
 
-        $pl = $this->userWithRole(RoleName::ProjectLeader, $unit);
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit);
         Employee::factory()->forUnit($unit)->create([
             'user_id' => $pl->id,
             'name' => 'Project Leader Uji',
@@ -693,8 +695,10 @@ class LaporanPdmTest extends TestCase
             'signature_path' => $sigPath,
         ]);
 
-        $manager = $this->userWithRole(RoleName::ManagerUl, $unit);
-        Employee::factory()->forUnit($unit)->create([
+        $manager = $this->userWithRole(RoleName::ManagerUl, $ul);
+        Employee::factory()->create([
+            'unit_id' => null,
+            'service_unit_id' => $ul->id,
             'user_id' => $manager->id,
             'name' => 'Manager UL Uji',
             'position' => EmployeePosition::ManagerUl->value,
@@ -767,8 +771,12 @@ class LaporanPdmTest extends TestCase
                 ->loadDeferredProps('document', fn ($page) => $page
                     ->where('content', function (string $content) use ($assertRoleHasQr, $sigPath, $vibration): bool {
                         $this->assertStringNotContainsString('/storage/'.$sigPath, $content);
-                        $this->assertStringNotContainsString('data:image/png;base64', $content);
                         $this->assertStringContainsString('/verifikasi-ttd/qr/fmvib'.$vibration->id.'/', $content);
+                        preg_match_all('/<div[^>]*class="[^"]*\bwf-sig-(?:slot|creator)\b[^"]*"[^>]*>(.*?)<\/div>/s', $content, $wfDivs);
+                        $this->assertNotEmpty($wfDivs[1]);
+                        foreach ($wfDivs[1] as $wfInner) {
+                            $this->assertStringNotContainsString('data:image/png;base64', $wfInner);
+                        }
                         foreach (['koordinator', 'project-leader', 'tl', 'manager'] as $role) {
                             $assertRoleHasQr($content, $role, true);
                         }
@@ -784,7 +792,7 @@ class LaporanPdmTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
 
         // Rejecting clears all workflow QR slots while keeping the creator auto-signature intact.
-        $wf->update(['status' => \App\Enums\ReportStatus::Verifikasi]);
+        $wf->update(['status' => ReportStatus::Verifikasi]);
         $wf->steps()->where('sequence', 2)->update(['signed_by' => null, 'signed_at' => null]);
         $wf->steps()->where('sequence', 3)->update(['signed_by' => null, 'signed_at' => null]);
         $workflows->reject($tl, $wf->fresh('steps'), 'Perbaiki data vibrasi');

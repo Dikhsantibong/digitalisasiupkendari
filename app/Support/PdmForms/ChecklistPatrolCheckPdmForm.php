@@ -91,6 +91,16 @@ class ChecklistPatrolCheckPdmForm extends PdmForm
         return true;
     }
 
+    public function perDay(): bool
+    {
+        return true;
+    }
+
+    public function dateField(): string
+    {
+        return 'tanggal_patroli';
+    }
+
     public function fields(): array
     {
         return [
@@ -152,6 +162,30 @@ class ChecklistPatrolCheckPdmForm extends PdmForm
                 (string) ($total - $checked),
                 $total > 0 ? round($checked / $total * 100).'%' : '-',
             ]],
+        ];
+    }
+
+    public function dayRecapMeta(array $header, array $rows): array
+    {
+        $statuses = array_map(
+            fn (array $row): ?string => $row['status'] ?? null,
+            array_merge(...array_values($rows ?: [[]])),
+        );
+        $total = count($statuses);
+        $count = fn (string $status): int => count(array_filter($statuses, fn (?string $value): bool => $value === $status));
+        $ok = $count('OK');
+        $nok = $count('NOK');
+        $na = $count('N/A');
+        $checked = $ok + $nok + $na;
+        $pct = $total > 0 ? (int) round($checked / $total * 100) : null;
+
+        return [
+            'actor' => (string) ($header['petugas_patroli'] ?? ''),
+            'metric_label' => "{$checked} / {$total}".($pct !== null ? " ({$pct}%)" : ''),
+            'detail_summary' => "OK: {$ok} · NOK: {$nok} · N/A: {$na}",
+            'total_items' => $total,
+            'standar_met' => $ok,
+            'kinerja_pct' => $pct,
         ];
     }
 }
