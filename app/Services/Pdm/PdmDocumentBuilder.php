@@ -399,7 +399,7 @@ class PdmDocumentBuilder
                     'title' => $form->title().($form->perMachine() && $machine ? ' — '.$machine->name : ''),
                     'orientation' => $form->orientation(),
                     'saved' => $documents->isNotEmpty(),
-                    'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, $machine),
+                    'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, $machine, embedImages: false),
                 ];
             }
         }

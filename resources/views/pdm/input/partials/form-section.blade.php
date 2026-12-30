@@ -74,20 +74,54 @@
         }
     }
     $headRows = 1 + ($hasGroups ? 1 : 0) + ($hasUnits ? 1 : 0);
+    // Compute normalized percentage widths so DomPDF always fits every column inside the page.
+    $defaultWeight = $form->orientation() === 'portrait' ? 110.0 : 135.0;
+    $weights = [22.0];
+    foreach ($columns as $c) {
+        if (isset($c['width'])) {
+            $weights[] = max(16.0, (float) $c['width']);
+        } else {
+            $type = $c['type'] ?? 'text';
+            $weights[] = match ($type) {
+                'check' => 34.0,
+                'date', 'time' => 62.0,
+                'number' => 52.0,
+                'image' => 90.0,
+                default => isset($c['group'])
+                    ? max(38.0, min(68.0, strlen((string) ($c['label'] ?? '')) * 5.2))
+                    : $defaultWeight,
+            };
+        }
+    }
+    $totalWeight = array_sum($weights) ?: 1.0;
+    $colWidths = [];
+    $accWidth = 0.0;
+    $lastIdx = count($weights) - 1;
+    foreach ($weights as $idx => $w) {
+        $pct = $idx === $lastIdx ? round(100 - $accWidth, 2) : round(($w / $totalWeight) * 100, 2);
+        $colWidths[] = $pct;
+        $accWidth += $pct;
+    }
+    $isCompactGrid = count($columns) >= 15;
 @endphp
 <div class="form-title">{{ $section['title'] }}</div>
 @if(! empty($section['note']))
     <div class="form-note">{{ $section['note'] }}</div>
 @endif
-<table class="grid th-{{ $form->headerColor() }}">
+<table class="grid grid-fixed{{ $isCompactGrid ? ' grid-compact' : '' }} th-{{ $form->headerColor() }}">
+    <colgroup>
+        @foreach($colWidths as $pct)
+            <col style="width: {{ $pct }}%;">
+        @endforeach
+    </colgroup>
     <thead>
         <tr class="group-head">
-            <th rowspan="{{ $headRows }}" style="width: 20px;">No</th>
+            <th rowspan="{{ $headRows }}">No</th>
             @foreach($groupCells as $cell)
                 @if($cell['group'] !== null)
                     <th colspan="{{ $cell['span'] }}">{{ $cell['label'] }}</th>
                 @else
-                    <th rowspan="{{ $headRows - ($hasUnits && isset($cell['column']['unit']) ? 1 : 0) }}" @if(isset($cell['column']['width'])) style="width: {{ $cell['column']['width'] }}px;" @endif>{{ $cell['label'] }}</th>
+                    <th rowspan="{{ $headRows - ($hasUnits && isset($cell['column']['unit']) ? 1 : 0) }}">{{ $cell['label'] }}</th>
                 @endif
             @endforeach
         </tr>
@@ -95,7 +129,7 @@
             <tr>
                 @foreach($columns as $c)
                     @if(isset($c['group']))
-                        <th @if(isset($c['width'])) style="width: {{ $c['width'] }}px;" @endif>{{ $c['label'] }}</th>
+                        <th>{{ $c['label'] }}</th>
                     @endif
                 @endforeach
             </tr>
@@ -117,7 +151,21 @@
             <tr>
                 <td class="c">{{ $numberOffset + $loop->iteration }}</td>
                 @foreach($columns as $c)
-                    <td class="{{ $cellClass($c, $row[$c['key']] ?? null) }}">{{ $format($c, $row[$c['key']] ?? null) }}</td>
+                    @if(($c['type'] ?? '') === 'image')
+                        @php
+                            $cellPhoto = $document['row_images'][$section['key']][$loop->parent->index][$c['key']]['url'] ?? null;
+                            $rawCell = (string) ($row[$c['key']] ?? '');
+                        @endphp
+                        <td class="c">
+                            @if($cellPhoto)
+                                <img src="{{ $cellPhoto }}" alt="{{ $c['label'] }}" class="cell-photo">
+                            @elseif($rawCell !== '' && ! str_starts_with($rawCell, 'blob:') && ! str_starts_with($rawCell, 'pdm/'))
+                                {{ $rawCell }}
+                            @endif
+                        </td>
+                    @else
+                        <td class="{{ $cellClass($c, $row[$c['key']] ?? null) }}">{{ $format($c, $row[$c['key']] ?? null) }}</td>
+                    @endif
                 @endforeach
             </tr>
         @empty

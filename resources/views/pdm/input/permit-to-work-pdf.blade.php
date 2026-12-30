@@ -25,17 +25,24 @@
     @include('pdm.input.partials.kop', \App\Support\PdmInputKop::for('permit-to-work', $unit->name))
 
     <div class="bar bar-orange">LAPORAN PTW PEMBANGKIT — {{ strtoupper($periodLabel) }}</div>
-    <table class="grid th-orange">
+    <table class="grid grid-fixed th-orange">
+        <colgroup>
+            <col style="width: 5%;">
+            <col style="width: 55%;">
+            <col style="width: 16%;">
+            <col style="width: 12%;">
+            <col style="width: 12%;">
+        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" style="width: 26px;">NO</th>
+                <th rowspan="2">NO</th>
                 <th rowspan="2">URAIAN</th>
-                <th rowspan="2" style="width: 110px;">TANGGAL</th>
+                <th rowspan="2">TANGGAL</th>
                 <th colspan="2">STATUS</th>
             </tr>
             <tr>
-                <th style="width: 80px;">OPEN</th>
-                <th style="width: 80px;">CLOSE</th>
+                <th>OPEN</th>
+                <th>CLOSE</th>
             </tr>
         </thead>
         <tbody>

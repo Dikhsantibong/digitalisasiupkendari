@@ -73,13 +73,22 @@
             border-collapse: collapse;
             border: 1.5px solid #000;
             margin-top: 6px;
+            table-layout: fixed;
         }
         .data-table th,
         .data-table td {
             border: 1px solid #000;
-            padding: 2.5px 2px;
+            padding: 2px 0.5px;
             text-align: center;
             vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        .pair-top {
+            border-bottom-color: #ffffff !important;
+        }
+        .pair-bot {
+            border-top-color: #ffffff !important;
         }
         .th-orange {
             background-color: #ed7d31 !important;
@@ -179,26 +188,46 @@
     </table>
 
     {{-- DATA TABLE JADWAL MEETING PDM --}}
+    @php
+        $dayBudget = 61.5;
+        $eachDay = round($dayBudget / max(1, $daysInMonth), 3);
+        $dayAcc = 0.0;
+    @endphp
     <table class="data-table">
+        <colgroup>
+            <col style="width: 16%;">
+            <col style="width: 7.5%;">
+            @foreach ($days as $d)
+                @php
+                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
+                    $dayAcc += $dw;
+                @endphp
+                <col style="width: {{ $dw }}%;">
+            @endforeach
+            <col style="width: 3.8%;">
+            <col style="width: 3.6%;">
+            <col style="width: 3.8%;">
+            <col style="width: 3.8%;">
+        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" class="th-orange" style="width: 140px;">URAIAN</th>
-                <th rowspan="2" class="th-orange" style="width: 70px;">
+                <th rowspan="2" class="th-orange">URAIAN</th>
+                <th rowspan="2" class="th-orange">
                     {{ strtoupper($month_name) }} {{ $year }}
                 </th>
                 @foreach ($days as $d)
-                    <th class="th-orange th-day" style="width: 15px;">
+                    <th class="th-orange th-day">
                         {{ $d['dow'] }}
                     </th>
                 @endforeach
-                <th rowspan="2" class="th-orange" style="width: 32px;">RENCANA</th>
-                <th rowspan="2" class="th-orange" style="width: 30px;">TARGET</th>
-                <th rowspan="2" class="th-orange" style="width: 32px;">REALISASI</th>
-                <th rowspan="2" class="th-orange" style="width: 36px;">A. KINERJA</th>
+                <th rowspan="2" class="th-orange">RENCANA</th>
+                <th rowspan="2" class="th-orange">TARGET</th>
+                <th rowspan="2" class="th-orange">REALISASI</th>
+                <th rowspan="2" class="th-orange">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach ($days as $d)
-                    <th class="th-orange th-day" style="width: 15px;">
+                    <th class="th-orange th-day">
                         {{ $d['day'] }}
                     </th>
                 @endforeach
@@ -217,13 +246,12 @@
 
                 {{-- SUB-ROW 1: RENCANA --}}
                 <tr>
-                    {{-- URAIAN (Rowspan 2) --}}
-                    <td rowspan="2" class="text-left fw-bold" style="padding-left: 6px;">
+                    <td class="text-left fw-bold pair-top" style="padding-left: 5px;">
                         {{ $r->uraian }}
                     </td>
 
                     {{-- Label RENCANA --}}
-                    <td class="text-center fw-bold" style="font-size: 7px; background-color: #fafafa;">
+                    <td class="text-center fw-bold" style="font-size: 6.5px; background-color: #fafafa;">
                         RENCANA
                     </td>
 
@@ -237,25 +265,27 @@
                         </td>
                     @endforeach
 
-                    {{-- Summary Columns (Rowspan 2) --}}
-                    <td rowspan="2" class="text-center fw-bold">
+                    {{-- Summary Columns --}}
+                    <td class="text-center fw-bold pair-top">
                         {{ $totalRencana }}
                     </td>
-                    <td rowspan="2" class="text-center text-red">
+                    <td class="text-center text-red pair-top">
                         {{ $target }}
                     </td>
-                    <td rowspan="2" class="text-center fw-bold">
+                    <td class="text-center fw-bold pair-top">
                         {{ $totalRealisasi }}
                     </td>
-                    <td rowspan="2" class="text-center fw-bold">
+                    <td class="text-center fw-bold pair-top">
                         {{ $kinerja }}%
                     </td>
                 </tr>
 
                 {{-- SUB-ROW 2: REALISASI --}}
                 <tr>
+                    <td class="text-left fw-bold pair-bot" style="padding-left: 5px;"></td>
+
                     {{-- Label REALISASI --}}
-                    <td class="text-center fw-bold" style="font-size: 7px; background-color: #fafafa;">
+                    <td class="text-center fw-bold" style="font-size: 6.5px; background-color: #fafafa;">
                         REALISASI
                     </td>
 
@@ -268,6 +298,11 @@
                             {{ $isMarked ? '1' : '' }}
                         </td>
                     @endforeach
+
+                    <td class="text-center fw-bold pair-bot"></td>
+                    <td class="text-center text-red pair-bot"></td>
+                    <td class="text-center fw-bold pair-bot"></td>
+                    <td class="text-center fw-bold pair-bot"></td>
                 </tr>
             @empty
                 <tr>

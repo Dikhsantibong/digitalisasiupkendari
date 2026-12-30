@@ -16,8 +16,12 @@
     .bar { text-align: center; font-weight: bold; font-size: 9px; padding: 3px; border: 1px solid #000; }
     .bar-orange { background: #ed7d31; }
     table.grid { width: 100%; border-collapse: collapse; }
-    table.grid th, table.grid td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; }
+    table.grid-fixed { table-layout: fixed; }
+    table.grid th, table.grid td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; word-wrap: break-word; overflow-wrap: break-word; }
+    table.grid-compact th, table.grid-compact td { padding: 1.5px 1px; font-size: 6.3px; }
     table.grid th { font-weight: bold; text-align: center; }
+    .pair-top { border-bottom-color: #ffffff !important; }
+    .pair-bot { border-top-color: #ffffff !important; }
     .th-cyan th { background: #00b0f0; }
     .th-orange th { background: #ed7d31; }
     .th-navy th { background: #1f4e79; color: #fff; }
@@ -40,4 +44,5 @@
     .cell-status-ok { background: #bbf7d0; color: #14532d; font-weight: bold; }
     .cell-status-no { background: #fee2e2; color: #991b1b; font-weight: bold; }
     .cell-status-na { background: #e2e8f0; color: #334155; font-weight: bold; }
+    .cell-photo { max-width: 72px; max-height: 52px; display: block; margin: 1px auto; object-fit: cover; border: 0.5pt solid #cbd5e1; }
 </style>

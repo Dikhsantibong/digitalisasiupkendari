@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -99,8 +100,12 @@ class FormInputController extends Controller
                     'date' => ['nullable', 'date'],
                     'select' => ['nullable', 'string', 'max:255'],
                     'check' => ['nullable', 'in:0,1'],
+                    'image' => ['nullable', 'string', 'max:255'],
                     default => ['nullable', 'string', 'max:1000'],
                 };
+                if (($column['type'] ?? 'text') === 'image') {
+                    $rules["row_uploads.{$section['key']}.*.{$column['key']}"] = ['nullable', 'image', 'max:5120'];
+                }
             }
         }
         $validated = $request->validate($rules);
@@ -111,18 +116,75 @@ class FormInputController extends Controller
             $uploads[$field] = array_values(array_filter((array) $files));
         }
 
+        $rowUploads = [];
+        foreach ((array) $request->file('row_uploads', []) as $sectionKey => $sectionFiles) {
+            if (! is_array($sectionFiles)) {
+                continue;
+            }
+            foreach ($sectionFiles as $rowIdx => $cols) {
+                if (! is_array($cols)) {
+                    continue;
+                }
+                foreach ($cols as $colKey => $file) {
+                    if ($file instanceof UploadedFile) {
+                        $rowUploads[$sectionKey][(int) $rowIdx][$colKey] = $file;
+                    }
+                }
+            }
+        }
+
         // The foto of the form is required (user, 2026-12-28).
         $saved = PdmFormDocument::query()->where([
             'unit_id' => $unit->id, 'form' => $definition->key(), 'year' => $year, 'month' => $month, 'subject' => $this->subject($machine),
         ])->first();
+        $prefix = "pdm/{$definition->key()}/{$unit->id}/";
+        $imageColsBySection = [];
+        foreach ($definition->sections() as $section) {
+            $imageColsBySection[$section['key']] = array_column(
+                array_filter($section['columns'], fn (array $c): bool => ($c['type'] ?? 'text') === 'image'),
+                'key',
+            );
+        }
+        $hasRowImages = $rowUploads !== [];
+        if (! $hasRowImages) {
+            foreach ((array) ($validated['rows'] ?? []) as $sectionKey => $sectionRows) {
+                $cols = $imageColsBySection[$sectionKey] ?? [];
+                if ($cols === [] || ! is_array($sectionRows)) {
+                    continue;
+                }
+                foreach ($sectionRows as $row) {
+                    foreach ($cols as $colKey) {
+                        $val = $row[$colKey] ?? null;
+                        if (is_string($val) && str_starts_with($val, $prefix)) {
+                            $hasRowImages = true;
+                            break 3;
+                        }
+                    }
+                }
+            }
+        }
+        $savedHasRowImages = false;
+        if ($saved !== null && array_filter($imageColsBySection) !== []) {
+            $savedHasRowImages = $saved->items()->get(['section', 'data'])->contains(function ($item) use ($imageColsBySection, $prefix): bool {
+                $data = (array) $item->data;
+                foreach ($imageColsBySection[$item->section] ?? [] as $colKey) {
+                    $val = $data[$colKey] ?? null;
+                    if (is_string($val) && str_starts_with($val, $prefix)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+        }
         $evidence = new RequiredEvidence;
         foreach ($definition->fields() as $field) {
             if (($field['type'] ?? 'text') === 'images') {
                 $evidence->photo(
                     "uploads.{$field['key']}",
                     '',
-                    array_filter((array) ($validated['header'][$field['key']] ?? [])) !== [] || ($uploads[$field['key']] ?? []) !== [],
-                    $saved !== null && empty($saved->header[$field['key']] ?? []),
+                    array_filter((array) ($validated['header'][$field['key']] ?? [])) !== [] || ($uploads[$field['key']] ?? []) !== [] || $hasRowImages,
+                    $saved !== null && empty($saved->header[$field['key']] ?? []) && ! $savedHasRowImages,
                 );
             }
         }
@@ -131,6 +193,7 @@ class FormInputController extends Controller
         $this->documents->save(
             $definition, $unit, $month, $year, $this->subject($machine),
             (array) ($validated['header'] ?? []), (array) ($validated['rows'] ?? []), $uploads, $request->user()->id,
+            $rowUploads,
         );
 
         $this->activityLogger->log(
@@ -177,7 +240,7 @@ class FormInputController extends Controller
      *
      * @return array{0: string, 1: array<string, mixed>}
      */
-    public function pdfView(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine): array
+    public function pdfView(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine, bool $embedImages = true): array
     {
         if (($source = $definition->recapOf()) !== null) {
             return ['pdm.input.rekap-pdf', [
@@ -195,7 +258,7 @@ class FormInputController extends Controller
             'unit' => $unit,
             'machine' => $machine,
             'periodLabel' => Indonesian::monthName($month).' '.$year,
-            'document' => $this->documents->load($definition, $unit, $month, $year, $this->subject($machine), $machine, embedImages: true),
+            'document' => $this->documents->load($definition, $unit, $month, $year, $this->subject($machine), $machine, embedImages: $embedImages),
             ...JadwalPdf::logos(),
         ]];
     }

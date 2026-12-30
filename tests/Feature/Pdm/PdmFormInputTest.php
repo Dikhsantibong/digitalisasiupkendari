@@ -11,6 +11,7 @@ use App\Models\PdmFormDocument;
 use App\Models\PdmFormItem;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Support\PdmForms\Checklist5s5rForm;
 use App\Support\PdmForms\ChecklistPatrolCheckPdmForm;
 use App\Support\PdmForms\PatrolCheckPdmForm;
 use App\Support\PdmForms\PdmForms;
@@ -160,6 +161,100 @@ class PdmFormInputTest extends TestCase
                 ->where('document.rows.ringkas.0.standar', '1')
                 ->where('document.rows.ringkas.1.standar', null)
                 ->where('document.summary.rows.0.3', '50%'));
+    }
+
+    public function test_the_5s5r_checklist_stores_and_renders_per_row_eviden_photos_and_strips_blob_urls(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('form.sections.0.columns.4.key', 'eviden')
+                ->where('form.sections.0.columns.4.type', 'image'));
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
+                'unit_id' => $unit->id, 'month' => 12, 'year' => 2026,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-12-22', 'waktu' => '10:29', 'pic_pdm' => 'Abdul'],
+                'rows' => [
+                    'ringkas' => [
+                        ['item' => 'Area bebas barang tidak diperlukan', 'standar' => '1'],
+                        ['item' => 'Alat rusak dipisahkan', 'standar' => '1', 'eviden' => 'blob:https://kit-sipp.id/dea8482f-1fa9-4ac8-9f19'],
+                    ],
+                ],
+                'row_uploads' => [
+                    'ringkas' => [
+                        0 => ['eviden' => UploadedFile::fake()->image('ringkas-eviden.jpg', 200, 150)],
+                    ],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $document = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'checklist-5s5r')->firstOrFail();
+        $items = PdmFormItem::query()->where('pdm_form_document_id', $document->id)->orderBy('sort_order')->get();
+        $storedPath = $items[0]->data['eviden'] ?? null;
+
+        $this->assertIsString($storedPath);
+        $this->assertStringStartsWith("pdm/checklist-5s5r/{$unit->id}/", $storedPath);
+        Storage::disk('public')->assertExists($storedPath);
+        $this->assertNull($items[1]->data['eviden']);
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('document.row_images.ringkas.0.eviden.path', $storedPath)
+                ->where('document.row_images.ringkas.0.eviden.url', fn (string $url): bool => str_contains($url, '/media/public/pdm/checklist-5s5r/'))
+                ->where('document.rows.ringkas.1.eviden', null));
+
+        [$view, $data] = app(FormInputController::class)->pdfView(new Checklist5s5rForm, $unit, 12, 2026, null);
+        $html = view($view, $data)->render();
+        $this->assertStringContainsString('class="cell-photo"', $html);
+        $this->assertStringContainsString('data:image/', $html);
+        $this->assertStringNotContainsString('blob:', $html);
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.pdf', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Removing the only photo without a replacement is rejected by RequiredEvidence and preserves the stored file.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
+                'unit_id' => $unit->id, 'month' => 12, 'year' => 2026,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-12-22', 'waktu' => '10:29', 'pic_pdm' => 'Abdul'],
+                'rows' => [
+                    'ringkas' => [
+                        ['item' => 'Area bebas barang tidak diperlukan', 'standar' => '1', 'eviden' => null],
+                    ],
+                ],
+            ])
+            ->assertSessionHasErrors(['uploads.eviden_foto' => 'Foto eviden wajib diunggah.']);
+        Storage::disk('public')->assertExists($storedPath);
+
+        // Replacing the row photo with a new upload succeeds and deletes the old file from disk.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
+                'unit_id' => $unit->id, 'month' => 12, 'year' => 2026,
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-12-22', 'waktu' => '10:29', 'pic_pdm' => 'Abdul'],
+                'rows' => [
+                    'ringkas' => [
+                        ['item' => 'Area bebas barang tidak diperlukan', 'standar' => '1', 'eviden' => null],
+                    ],
+                ],
+                'row_uploads' => [
+                    'ringkas' => [
+                        0 => ['eviden' => UploadedFile::fake()->image('ringkas-baru.jpg', 200, 150)],
+                    ],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        Storage::disk('public')->assertMissing($storedPath);
     }
 
     /**

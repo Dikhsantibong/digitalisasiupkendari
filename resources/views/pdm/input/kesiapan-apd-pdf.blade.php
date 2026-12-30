@@ -16,35 +16,53 @@
     <meta charset="utf-8">
     <title>Kesiapan APD Bagian PdM Pembangkit - {{ $unit->name }} - {{ $periodLabel }}</title>
     @include('pdm.input.partials.styles')
-    <style>@page { size: A4 landscape; margin: 10mm 10mm 16mm 10mm; }</style>
+    <style>
+        @page { size: A4 landscape; margin: 10mm 10mm 16mm 10mm; }
+        table.grid th, table.grid td { font-size: 6.8px; }
+    </style>
 </head>
 <body>
     @include('pdm.input.partials.kop', \App\Support\PdmInputKop::for('kesiapan-apd', $unit->name))
     <div class="muted" style="margin-bottom: 4px;">Periode: {{ $periodLabel }}</div>
 
-    <table class="grid th-cyan">
+    <table class="grid grid-fixed th-cyan">
+        <colgroup>
+            <col style="width: 2.5%;">
+            <col style="width: 22.5%;">
+            <col style="width: 4.5%;">
+            <col style="width: 4.8%;">
+            <col style="width: 5.5%;">
+            <col style="width: 6.2%;">
+            <col style="width: 5.5%;">
+            <col style="width: 7.5%;">
+            <col style="width: 7.5%;">
+            <col style="width: 4.8%;">
+            <col style="width: 4.8%;">
+            <col style="width: 5.9%;">
+            <col style="width: 18%;">
+        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" style="width: 22px;">No</th>
+                <th rowspan="2">No</th>
                 <th rowspan="2">Inspeksi</th>
                 <th colspan="3">Alat Pelindung Diri</th>
                 <th colspan="2">Peralatan Kerja/ Area Kerja</th>
                 <th colspan="2">SOP/ IK</th>
                 <th colspan="2">P3K</th>
                 <th>Cara Kerja</th>
-                <th rowspan="2" style="width: 90px;">Keterangan</th>
+                <th rowspan="2">Keterangan</th>
             </tr>
             <tr>
-                <th style="width: 44px;">JUMLAH</th>
-                <th style="width: 44px;">SATUAN</th>
-                <th style="width: 50px;">Layak/ Tdk layak</th>
-                <th style="width: 58px;">Jml memenuhi/ Tdk memenuhi</th>
-                <th style="width: 50px;">Layak/ Tdk Layak</th>
-                <th style="width: 70px;">Memenuhi/ Tidak memenuhi semua bidang pekerjaan PNP</th>
-                <th style="width: 70px;">Memenuhi/ Tidak memenuhi semua bidang pekerjaan Vendor</th>
-                <th style="width: 44px;">Ada/ Tdk ada</th>
-                <th style="width: 44px;">Ada/ Tdk ada</th>
-                <th style="width: 54px;">Ergonomi/ Tdk Ergonomi</th>
+                <th>JUMLAH</th>
+                <th>SATUAN</th>
+                <th>Layak/ Tdk layak</th>
+                <th>Jml memenuhi/ Tdk memenuhi</th>
+                <th>Layak/ Tdk Layak</th>
+                <th>Memenuhi/ Tidak memenuhi semua bidang pekerjaan PNP</th>
+                <th>Memenuhi/ Tidak memenuhi semua bidang pekerjaan Vendor</th>
+                <th>Ada/ Tdk ada</th>
+                <th>Ada/ Tdk ada</th>
+                <th>Ergonomi/ Tdk Ergonomi</th>
             </tr>
         </thead>
         <tbody>

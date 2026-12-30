@@ -80,16 +80,19 @@
             border-collapse: collapse;
             border: 1.5px solid #000;
             margin-top: 6px;
+            table-layout: fixed;
         }
         .data-table th,
         .data-table td {
             border: 1px solid #000;
-            padding: 3px 2px;
+            padding: 2px 1px;
             text-align: center;
             vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         .data-table thead th {
-            font-size: 7px;
+            font-size: 6.5px;
             font-weight: bold;
             background-color: #163a5f;
             color: #ffffff;
@@ -199,22 +202,42 @@
     </table>
 
     {{-- DATA TABLE JADWAL PIKET PATROL CHECK --}}
+    @php
+        $dayBudget = 59.0;
+        $eachDay = round($dayBudget / max(1, $daysInMonth), 3);
+        $dayAcc = 0.0;
+    @endphp
     <table class="data-table">
+        <colgroup>
+            <col style="width: 2.5%;">
+            <col style="width: 16.5%;">
+            <col style="width: 8.5%;">
+            @foreach ($days as $d)
+                @php
+                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
+                    $dayAcc += $dw;
+                @endphp
+                <col style="width: {{ $dw }}%;">
+            @endforeach
+            <col style="width: 4.3%;">
+            <col style="width: 4.6%;">
+            <col style="width: 4.6%;">
+        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" style="width: 22px;">No.</th>
-                <th rowspan="2" style="width: 150px;" class="text-left">&nbsp;Nama</th>
-                <th rowspan="2" style="width: 75px;">No. Hp</th>
+                <th rowspan="2">No.</th>
+                <th rowspan="2" class="text-left">&nbsp;Nama</th>
+                <th rowspan="2">No. Hp</th>
                 <th colspan="{{ $daysInMonth }}" style="text-transform: uppercase;">
                     {{ $month_name }} {{ $year }}
                 </th>
-                <th rowspan="2" style="width: 32px;">TARGET</th>
-                <th rowspan="2" style="width: 34px;">REALISASI</th>
-                <th rowspan="2" style="width: 36px;">A. KINERJA</th>
+                <th rowspan="2">TARGET</th>
+                <th rowspan="2">REALISASI</th>
+                <th rowspan="2">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach ($days as $d)
-                    <th style="width: 16px;" class="{{ $d['is_red'] ? 'th-day-red' : '' }}">
+                    <th style="padding: 2px 0;" class="{{ $d['is_red'] ? 'th-day-red' : '' }}">
                         {{ $d['day'] }}
                     </th>
                 @endforeach

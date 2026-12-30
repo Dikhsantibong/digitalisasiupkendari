@@ -353,6 +353,7 @@ export async function downloadPdmFormWorkbook(
     rows: Record<string, Record<string, string | null>[]>,
     summary: PdmFormSummary,
     filename: string,
+    hasRowPhoto?: (sectionKey: string, index: number, colKey: string) => boolean,
 ) {
     const { workbook, worksheet } = newSheet(form.title);
     worksheet.pageSetup.orientation = form.orientation;
@@ -456,9 +457,20 @@ export async function downloadPdmFormWorkbook(
         list.forEach((row, index) => {
             put(worksheet, r, 1, offset + index + 1, CELL);
             section.columns.forEach((column, i) => {
-                const raw = column.type === 'check' ? (row[column.key] === '1' ? '✓' : '') : (row[column.key] ?? '');
+                const cellVal = row[column.key] ?? '';
+                const raw =
+                    column.type === 'check'
+                        ? cellVal === '1'
+                            ? '✓'
+                            : ''
+                        : column.type === 'image'
+                          ? (hasRowPhoto?.(section.key, index, column.key) ??
+                            (cellVal !== '' && !cellVal.startsWith('blob:')))
+                              ? 'Foto terlampir (PDF)'
+                              : ''
+                          : cellVal;
                 const numeric = column.type === 'number' && raw !== '' && Number.isFinite(Number(raw));
-                const centered = column.align === 'c' || ['number', 'date', 'time', 'select', 'readonly', 'check'].includes(column.type ?? '');
+                const centered = column.align === 'c' || ['number', 'date', 'time', 'select', 'readonly', 'check', 'image'].includes(column.type ?? '');
                 put(worksheet, r, i + 2, numeric ? Number(raw) : raw, centered ? CELL : CELL_LEFT);
             });
             r++;

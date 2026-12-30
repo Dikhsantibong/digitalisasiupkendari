@@ -43,10 +43,22 @@
             @include('pdm.input.partials.kop', $kop)
 
             <div class="section-title">C. REKAP MONITORING</div>
-            <table class="grid th-navy">
+            <table class="grid grid-fixed th-navy">
+                <colgroup>
+                    <col style="width: 3%;">
+                    <col style="width: 14%;">
+                    <col style="width: 8%;">
+                    <col style="width: 8%;">
+                    <col style="width: 8%;">
+                    <col style="width: 8%;">
+                    <col style="width: 8%;">
+                    <col style="width: 8%;">
+                    <col style="width: 11%;">
+                    <col style="width: 24%;">
+                </colgroup>
                 <thead>
                     <tr>
-                        <th style="width: 22px;">No</th><th>Jenis Sample</th><th>Target Pengiriman</th><th>Jumlah Terkirim</th>
+                        <th>No</th><th>Jenis Sample</th><th>Target Pengiriman</th><th>Jumlah Terkirim</th>
                         <th>Jumlah Belum Terkirim</th><th>Jumlah Hasil Diterima</th><th>Jumlah Menunggu</th>
                         <th>Jumlah Perlu Tindak Lanjut</th><th>Status Monitoring</th><th>Keterangan</th>
                     </tr>
@@ -71,12 +83,27 @@
             @continue
         @endif
 
-        @php $section = $sections[$key]; @endphp
+        @php
+            $section = $sections[$key];
+            $secColCount = count($section['columns']);
+            $secColWidth = $secColCount > 0 ? round(97 / $secColCount, 2) : 97;
+            $secAcc = 3.0;
+        @endphp
         <div class="section-title">{{ $section['title'] }}</div>
-        <table class="grid th-navy">
+        <table class="grid grid-fixed th-navy">
+            <colgroup>
+                <col style="width: 3%;">
+                @foreach($section['columns'] as $column)
+                    @php
+                        $w = $loop->last ? round(100 - $secAcc, 2) : $secColWidth;
+                        $secAcc += $w;
+                    @endphp
+                    <col style="width: {{ $w }}%;">
+                @endforeach
+            </colgroup>
             <thead>
                 <tr>
-                    <th style="width: 22px;">No</th>
+                    <th>No</th>
                     @foreach($section['columns'] as $column)
                         <th>{{ $column['label'] }}</th>
                     @endforeach

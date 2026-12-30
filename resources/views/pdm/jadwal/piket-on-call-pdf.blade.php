@@ -67,13 +67,22 @@
             width: 100%;
             border-collapse: collapse;
             border: 1.5px solid #000;
-            font-size: 7.5px;
+            font-size: 7px;
+            table-layout: fixed;
         }
         .data-table th, .data-table td {
             border: 1px solid #000;
-            padding: 2.5px 2px;
+            padding: 2px 1px;
             text-align: center;
             vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        .pair-top {
+            border-bottom-color: #ffffff !important;
+        }
+        .pair-bot {
+            border-top-color: #ffffff !important;
         }
         .data-table thead th {
             background-color: #163a5f;
@@ -99,16 +108,14 @@
         }
         .person-name {
             text-align: left !important;
-            padding-left: 6px !important;
+            padding-left: 4px !important;
             font-weight: bold;
             text-transform: uppercase;
-            white-space: nowrap;
         }
         .subrow-label {
-            font-size: 6.5px;
+            font-size: 6px;
             font-weight: bold;
             background-color: #fafafa;
-            white-space: nowrap;
         }
         .cell-piket-red {
             background-color: #dc2626 !important;
@@ -165,22 +172,45 @@
         </tr>
     </table>
 
+    @php
+        $dayCount = max(1, count($days));
+        $dayBudget = 54.5;
+        $eachDay = round($dayBudget / $dayCount, 3);
+        $dayAcc = 0.0;
+    @endphp
     <table class="data-table">
+        <colgroup>
+            <col style="width: 2.5%;">
+            <col style="width: 12.5%;">
+            <col style="width: 8.5%;">
+            <col style="width: 6%;">
+            @foreach($days as $day)
+                @php
+                    $dw = $loop->last ? round($dayBudget - $dayAcc, 3) : $eachDay;
+                    $dayAcc += $dw;
+                @endphp
+                <col style="width: {{ $dw }}%;">
+            @endforeach
+            <col style="width: 4%;">
+            <col style="width: 3.8%;">
+            <col style="width: 4.1%;">
+            <col style="width: 4.1%;">
+        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" style="width: 24px;">No.</th>
-                <th rowspan="2" style="width: 120px;">Nama</th>
-                <th rowspan="2" style="width: 82px;">No. Hp</th>
-                <th rowspan="2" style="width: 58px;">RENCANA / REALISASI</th>
+                <th rowspan="2">No.</th>
+                <th rowspan="2">Nama</th>
+                <th rowspan="2">No. Hp</th>
+                <th rowspan="2">RENCANA / REALISASI</th>
                 <th colspan="{{ count($days) }}">{{ $monthName }} {{ $year }}</th>
-                <th rowspan="2" style="width: 44px;">RENCANA</th>
-                <th rowspan="2" style="width: 38px;">TARGET</th>
-                <th rowspan="2" style="width: 46px;">REALISASI</th>
-                <th rowspan="2" style="width: 50px;">A. KINERJA</th>
+                <th rowspan="2">RENCANA</th>
+                <th rowspan="2">TARGET</th>
+                <th rowspan="2">REALISASI</th>
+                <th rowspan="2">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach($days as $day)
-                    <th class="{{ $day['is_red'] ? 'th-day-red' : '' }}" style="width: 15px; padding: 2px 0;">
+                    <th class="{{ $day['is_red'] ? 'th-day-red' : '' }}" style="padding: 2px 0;">
                         {{ $day['day'] }}
                     </th>
                 @endforeach
@@ -208,9 +238,9 @@
                     @endphp
                     {{-- SUB-ROW 1: RENCANA --}}
                     <tr>
-                        <td rowspan="2">{{ $person['no'] }}</td>
-                        <td rowspan="2" class="person-name">{{ $person['nama'] }}</td>
-                        <td rowspan="2" class="phone-cell">{{ $person['no_hp'] }}</td>
+                        <td class="pair-top">{{ $person['no'] }}</td>
+                        <td class="person-name pair-top">{{ $person['nama'] }}</td>
+                        <td class="phone-cell pair-top">{{ $person['no_hp'] }}</td>
                         <td class="subrow-label">RENCANA</td>
                         @foreach($days as $day)
                             @php
@@ -226,14 +256,17 @@
                                 <td></td>
                             @endif
                         @endforeach
-                        <td rowspan="2" class="stat-cell">{{ $totalRencana }}</td>
-                        <td rowspan="2" class="stat-cell">{{ $person['target'] }}</td>
-                        <td rowspan="2" class="stat-cell">{{ $person['realisasi'] }}</td>
-                        <td rowspan="2" class="stat-cell">{{ $person['performance'] }}%</td>
+                        <td class="stat-cell pair-top">{{ $totalRencana }}</td>
+                        <td class="stat-cell pair-top">{{ $person['target'] }}</td>
+                        <td class="stat-cell pair-top">{{ $person['realisasi'] }}</td>
+                        <td class="stat-cell pair-top">{{ $person['performance'] }}%</td>
                     </tr>
 
                     {{-- SUB-ROW 2: REALISASI --}}
                     <tr>
+                        <td class="pair-bot"></td>
+                        <td class="person-name pair-bot"></td>
+                        <td class="phone-cell pair-bot"></td>
                         <td class="subrow-label">REALISASI</td>
                         @foreach($days as $day)
                             @php
@@ -247,6 +280,10 @@
                                 <td></td>
                             @endif
                         @endforeach
+                        <td class="stat-cell pair-bot"></td>
+                        <td class="stat-cell pair-bot"></td>
+                        <td class="stat-cell pair-bot"></td>
+                        <td class="stat-cell pair-bot"></td>
                     </tr>
                 @endforeach
             @empty

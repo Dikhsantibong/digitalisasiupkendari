@@ -100,7 +100,7 @@ class Checklist5s5rForm extends PdmForm
             self::col('standar', 'Standar', 'check', ['align' => 'c', 'width' => 55]),
             self::col('temuan', 'Temuan'),
             self::col('tindak_lanjut', 'Tindak Lanjut'),
-            self::col('eviden', 'Eviden'),
+            self::col('eviden', 'Eviden', 'image', ['align' => 'c', 'width' => 90]),
         ];
 
         $sections = [];

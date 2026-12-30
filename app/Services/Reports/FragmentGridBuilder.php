@@ -87,8 +87,11 @@ class FragmentGridBuilder
 
         $tables = [];
         foreach ((new DOMXPath($document))->query('//table[not(ancestor::table)]') ?: [] as $table) {
-            if ($table instanceof DOMElement && $table->getElementsByTagName('img')->length === 0) {
-                $tables[] = $table;
+            if ($table instanceof DOMElement) {
+                $classes = preg_split('/\s+/', (string) $table->getAttribute('class')) ?: [];
+                if ($table->getElementsByTagName('img')->length === 0 || in_array('grid', $classes, true)) {
+                    $tables[] = $table;
+                }
             }
         }
 
@@ -122,6 +125,9 @@ class FragmentGridBuilder
                 $rowspan = max(1, (int) $node->getAttribute('rowspan'));
                 $colspan = min($colspan, self::MAX_COLS - $col);
                 $text = trim((string) preg_replace('/\s+/u', ' ', $node->textContent));
+                if ($text === '' && $node->getElementsByTagName('img')->length > 0) {
+                    $text = 'Foto terlampir';
+                }
                 $classes = preg_split('/\s+/', (string) $node->getAttribute('class')) ?: [];
                 $align = array_intersect($classes, ['c', 'center', 'text-center']) !== [] ? 'c' : 'l';
 

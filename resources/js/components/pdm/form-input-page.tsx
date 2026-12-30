@@ -38,7 +38,7 @@ import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
-import { prepareImageFiles } from '@/lib/image-upload';
+import { prepareImageFile, prepareImageFiles } from '@/lib/image-upload';
 import { rowSummary } from '@/lib/mobile-row-summary';
 import {
     columnTotal,
@@ -61,6 +61,59 @@ import type { IdName } from '@/types';
 
 type RowData = Record<string, string | null>;
 type Image = { path: string; url: string };
+type RowImageMap = Record<string, Record<number, Record<string, Image>>>;
+type RowUploadMap = Record<string, Record<number, Record<string, File>>>;
+
+const normalizeRowImages = (raw?: RowImageMap | []): RowImageMap => {
+    if (!raw || Array.isArray(raw)) {
+        return {};
+    }
+
+    const out: RowImageMap = {};
+
+    for (const [sectionKey, sectionRows] of Object.entries(raw)) {
+        if (!sectionRows || Array.isArray(sectionRows)) {
+            continue;
+        }
+
+        const mappedRows: Record<number, Record<string, Image>> = {};
+
+        for (const [idxStr, cols] of Object.entries(sectionRows)) {
+            if (!cols || Array.isArray(cols)) {
+                continue;
+            }
+
+            mappedRows[Number(idxStr)] = cols;
+        }
+
+        out[sectionKey] = mappedRows;
+    }
+
+    return out;
+};
+
+const shiftRecordAfterRemove = <T,>(
+    map: Record<number, T> | undefined,
+    removedIndex: number,
+): Record<number, T> => {
+    if (!map) {
+        return {};
+    }
+
+    const next: Record<number, T> = {};
+
+    for (const [k, v] of Object.entries(map)) {
+        const idx = Number(k);
+
+        if (idx < removedIndex) {
+            next[idx] = v;
+        } else if (idx > removedIndex) {
+            next[idx - 1] = v;
+        }
+    }
+
+    return next;
+};
 
 export type PdmFormInputPageProps = {
     form: PdmFormDefinition;
@@ -75,6 +128,7 @@ export type PdmFormInputPageProps = {
         rows: Record<string, RowData[]>;
         summary: PdmFormSummary;
         images: Record<string, Image[]>;
+        row_images?: RowImageMap | [];
     };
     can_write: boolean;
 };
@@ -123,10 +177,17 @@ export function PdmFormInputPage({
     const [header, setHeader] =
         useState<Record<string, string | null>>(savedHeader);
     const [rows, setRows] = useState<Record<string, RowData[]>>(document.rows);
+    const savedRowImages = useMemo(
+        () => normalizeRowImages(document.row_images),
+        [document.row_images],
+    );
     const [keptImages, setKeptImages] = useState<Record<string, Image[]>>(
         document.images,
     );
     const [uploads, setUploads] = useState<Record<string, File[]>>({});
+    const [keptRowImages, setKeptRowImages] =
+        useState<RowImageMap>(savedRowImages);
+    const [rowUploads, setRowUploads] = useState<RowUploadMap>({});
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const [exporting, setExporting] = useState(false);
@@ -173,18 +234,29 @@ export function PdmFormInputPage({
             rows: document.rows,
             images: document.images,
             uploads: {} as Record<string, File[]>,
+            rowImages: savedRowImages,
+            rowUploads: {} as RowUploadMap,
         }),
-        [savedHeader, document.rows, document.images],
+        [savedHeader, document.rows, document.images, savedRowImages],
     );
     const draft = useInputDraft({
         key: `pdm-form:${form.key}:${filters.unit_id}:${filters.year}-${filters.month}:${filters.machine_id ?? ''}`,
-        value: { header, rows, images: keptImages, uploads },
+        value: {
+            header,
+            rows,
+            images: keptImages,
+            uploads,
+            rowImages: keptRowImages,
+            rowUploads,
+        },
         pristine: savedDraft,
         onRestore: (value) => {
             setHeader(value.header);
             setRows(value.rows);
             setKeptImages(value.images);
             setUploads(value.uploads ?? {});
+            setKeptRowImages(value.rowImages ?? savedRowImages);
+            setRowUploads(value.rowUploads ?? {});
             setDirty(value !== savedDraft);
         },
         enabled: can_write,
@@ -282,6 +354,14 @@ export function PdmFormInputPage({
             ...current,
             [section]: current[section].filter((_, i) => i !== index),
         }));
+        setKeptRowImages((current) => ({
+            ...current,
+            [section]: shiftRecordAfterRemove(current[section], index),
+        }));
+        setRowUploads((current) => ({
+            ...current,
+            [section]: shiftRecordAfterRemove(current[section], index),
+        }));
         touch();
     };
 
@@ -303,8 +383,106 @@ export function PdmFormInputPage({
                 return cleared;
             }),
         }));
+        setKeptRowImages((current) => {
+            if (!current[section.key]?.[index]) {
+                return current;
+            }
+
+            const nextSection = { ...current[section.key] };
+            delete nextSection[index];
+
+            return { ...current, [section.key]: nextSection };
+        });
+        setRowUploads((current) => {
+            if (!current[section.key]?.[index]) {
+                return current;
+            }
+
+            const nextSection = { ...current[section.key] };
+            delete nextSection[index];
+
+            return { ...current, [section.key]: nextSection };
+        });
         touch();
     };
+
+    const setRowPhoto = (
+        sectionKey: string,
+        index: number,
+        colKey: string,
+        file: File | null,
+    ) => {
+        if (file === null) {
+            setRowUploads((current) => {
+                const nextCols = { ...(current[sectionKey]?.[index] ?? {}) };
+                delete nextCols[colKey];
+
+                const nextSection = { ...(current[sectionKey] ?? {}) };
+
+                if (Object.keys(nextCols).length === 0) {
+                    delete nextSection[index];
+                } else {
+                    nextSection[index] = nextCols;
+                }
+
+                return { ...current, [sectionKey]: nextSection };
+            });
+            touch();
+
+            return;
+        }
+
+        void prepareImageFile(file).then((ready) => {
+            if (!ready) {
+                return;
+            }
+
+            setRowUploads((current) => ({
+                ...current,
+                [sectionKey]: {
+                    ...(current[sectionKey] ?? {}),
+                    [index]: {
+                        ...(current[sectionKey]?.[index] ?? {}),
+                        [colKey]: ready,
+                    },
+                },
+            }));
+            touch();
+        });
+    };
+
+    const removeSavedRowPhoto = (
+        sectionKey: string,
+        index: number,
+        colKey: string,
+    ) => {
+        setKeptRowImages((current) => {
+            const nextCols = { ...(current[sectionKey]?.[index] ?? {}) };
+            delete nextCols[colKey];
+
+            const nextSection = { ...(current[sectionKey] ?? {}) };
+
+            if (Object.keys(nextCols).length === 0) {
+                delete nextSection[index];
+            } else {
+                nextSection[index] = nextCols;
+            }
+
+            return { ...current, [sectionKey]: nextSection };
+        });
+        setCell(sectionKey, index, colKey, '');
+    };
+
+    const hasImageCols = form.sections.some((s) =>
+        s.columns.some((c) => c.type === 'image'),
+    );
+    const hasAnyRowPhoto =
+        Object.values(keptRowImages).some((sec) =>
+            Object.values(sec).some((cols) => Object.keys(cols).length > 0),
+        ) ||
+        Object.values(rowUploads).some((sec) =>
+            Object.values(sec).some((cols) => Object.keys(cols).length > 0),
+        );
 
     const save = (onSaved?: () => void) => {
         const imageFields = form.fields.filter((f) => f.type === 'images');
@@ -321,11 +499,12 @@ export function PdmFormInputPage({
             },
             rows,
             uploads,
+            ...(hasImageCols ? { row_uploads: rowUploads } : {}),
         };
 
         setSaving(true);
         router.post(forms.store(form.key).url, payload, {
-            forceFormData: imageFields.length > 0,
+            forceFormData: imageFields.length > 0 || hasImageCols,
             preserveScroll: true,
             onSuccess: (page) => {
                 const nextDoc = (
@@ -335,10 +514,12 @@ export function PdmFormInputPage({
                 if (nextDoc) {
                     setRows(nextDoc.rows);
                     setKeptImages(nextDoc.images);
+                    setKeptRowImages(normalizeRowImages(nextDoc.row_images));
                 }
 
                 setDirty(false);
                 setUploads({});
+                setRowUploads({});
                 draft.clear();
                 onSaved?.();
             },
@@ -365,6 +546,11 @@ export function PdmFormInputPage({
                 rows,
                 document.summary,
                 `${form.title.replace(/\s+/g, '_')}_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}${machineName ? `_${machineName.replace(/\s+/g, '_')}` : ''}.xlsx`,
+                (sectionKey, index, colKey) =>
+                    Boolean(
+                        rowUploads[sectionKey]?.[index]?.[colKey] ||
+                            keptRowImages[sectionKey]?.[index]?.[colKey],
+                    ),
             );
         } catch {
             toast.error('Gagal membuat file Excel.');
@@ -551,7 +737,8 @@ export function PdmFormInputPage({
                         >
                             <Label
                                 className={
-                                    field.type === 'images'
+                                    field.type === 'images' &&
+                                    !(hasImageCols && hasAnyRowPhoto)
                                         ? REQUIRED_MARK
                                         : undefined
                                 }
@@ -620,6 +807,99 @@ export function PdmFormInputPage({
                     options={column.options ?? []}
                     disabled={!can_write}
                 />
+            );
+        }
+
+        if (column.type === 'image') {
+            const pending = rowUploads[section.key]?.[index]?.[column.key];
+            const saved = keptRowImages[section.key]?.[index]?.[column.key];
+
+            return (
+                <div className="flex items-center justify-center p-1">
+                    {pending ? (
+                        <span className="relative inline-block">
+                            <FilePreviewThumb
+                                file={pending}
+                                alt={column.label}
+                                className="h-14 w-20 cursor-pointer rounded border object-cover ring-2 ring-amber-400"
+                            />
+                            {can_write && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setRowPhoto(
+                                            section.key,
+                                            index,
+                                            column.key,
+                                            null,
+                                        )
+                                    }
+                                    className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive p-0.5 text-white shadow"
+                                    aria-label="Batalkan foto"
+                                    title="Batalkan foto"
+                                >
+                                    <X className="size-3" />
+                                </button>
+                            )}
+                        </span>
+                    ) : saved ? (
+                        <span className="relative inline-block">
+                            <img
+                                data-photo
+                                src={saved.url}
+                                alt={column.label}
+                                className="h-14 w-20 cursor-pointer rounded border object-cover"
+                            />
+                            {can_write && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        removeSavedRowPhoto(
+                                            section.key,
+                                            index,
+                                            column.key,
+                                        )
+                                    }
+                                    className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive p-0.5 text-white shadow"
+                                    aria-label="Hapus foto"
+                                    title="Hapus foto"
+                                >
+                                    <X className="size-3" />
+                                </button>
+                            )}
+                        </span>
+                    ) : can_write ? (
+                        <label
+                            className="inline-flex h-10 cursor-pointer items-center justify-center gap-1 rounded border border-dashed border-border px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted hover:text-foreground"
+                            title={`Unggah foto ${column.label.toLowerCase()}`}
+                        >
+                            <ImagePlus className="size-3.5" />
+                            <span>Foto</span>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0] ?? null;
+                                    e.target.value = '';
+
+                                    if (file) {
+                                        setRowPhoto(
+                                            section.key,
+                                            index,
+                                            column.key,
+                                            file,
+                                        );
+                                    }
+                                }}
+                            />
+                        </label>
+                    ) : (
+                        <span className="text-[11px] text-muted-foreground">
+                            —
+                        </span>
+                    )}
+                </div>
             );
         }
 
@@ -1104,7 +1384,9 @@ export function PdmFormInputPage({
                                                     <div
                                                         className={
                                                             column.type ===
-                                                            'check'
+                                                                'check' ||
+                                                            column.type ===
+                                                                'image'
                                                                 ? ''
                                                                 : 'rounded-md border border-input bg-background'
                                                         }

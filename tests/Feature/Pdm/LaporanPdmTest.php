@@ -10,6 +10,7 @@ use App\Models\HarVibration;
 use App\Models\Machine;
 use App\Models\PdmDocumentRecord;
 use App\Models\PdmJadwalHarian;
+use App\Models\PdmJadwalPiketOnCall;
 use App\Models\PdmPermitToWork;
 use App\Models\PdmSampleMonitoring;
 use App\Models\Unit;
@@ -458,5 +459,156 @@ class LaporanPdmTest extends TestCase
         $reader = new Fpdi;
         $pages = $reader->setSourceFile(StreamReader::createByString((string) $pdfResponse->getContent()));
         $this->assertGreaterThan(13, $pages);
+    }
+
+    public function test_checklist_5s5r_row_eviden_photo_renders_in_laporan_pdm_and_grid(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), $period + [
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-12-22', 'waktu' => '10:29', 'pic_pdm' => 'Abdul'],
+                'rows' => [
+                    'ringkas' => [
+                        ['item' => 'Area bebas barang tidak diperlukan', 'standar' => '1'],
+                        ['item' => 'Alat rusak dipisahkan', 'standar' => '1', 'eviden' => 'blob:https://kit-sipp.id/fake-dead-link'],
+                    ],
+                ],
+                'row_uploads' => [
+                    'ringkas' => [
+                        0 => ['eviden' => UploadedFile::fake()->image('eviden-5s5r.png', 180, 140)],
+                    ],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($user)
+            ->get(route('pdm.laporan.document.edit', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', fn (string $content): bool => str_contains($content, 'class="cell-photo"')
+                        && str_contains($content, '/media/public/pdm/checklist-5s5r/')
+                        && ! str_contains($content, 'blob:')
+                        && ! str_contains($content, 'data:image/png;base64'))
+                    ->where('grid.rows', fn ($rows): bool => str_contains((string) json_encode($rows), 'Foto terlampir'))
+                ),
+            );
+
+        $pdfResponse = $this->actingAs($user)
+            ->get(route('pdm.laporan.document.pdf', $period + ['download' => 1]));
+
+        $pdfResponse->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_laporan_pdm_uses_dompdf_safe_tables_for_vibrasi_pelumas_piket_and_ik(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+        $points = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'D1', 'D2', 'E1', 'E2', 'F1', 'F2', 'G1', 'G2', 'G3'];
+
+        for ($i = 1; $i <= 6; $i++) {
+            $machine = Machine::factory()->forUnit($unit)->create(['name' => "MAK WUA #{$i}"]);
+            $measurements = array_map(fn (string $point, int $idx): array => [
+                'pos' => $idx + 1,
+                'point' => $point,
+                'v_max' => '2,40',
+                'v_min' => '1,90',
+                'v_avg' => '2,15',
+                'h_max' => '3,00',
+                'h_min' => '2,20',
+                'h_avg' => '2,60',
+                'notes' => '',
+            ], $points, array_keys($points));
+
+            HarVibration::query()->create([
+                'unit_id' => $unit->id,
+                'machine_id' => $machine->id,
+                'test_date' => sprintf('2026-12-%02d', $i),
+                'measurements' => $measurements,
+                'conclusion_text' => "Kondisi MAK WUA #{$i} normal",
+            ]);
+        }
+
+        $lubeMachine = Machine::query()->where('unit_id', $unit->id)->firstOrFail();
+        HarLubeQuality::query()->create([
+            'unit_id' => $unit->id,
+            'machine_id' => $lubeMachine->id,
+            'test_date' => '2026-12-08',
+            'parameters' => [
+                ['tanggal' => '2026-12-07', 'tbn' => '23,10', 'water_content' => '910,00'],
+                ['tanggal' => '2026-12-08', 'tbn' => '22,80', 'water_content' => '920,00'],
+            ],
+            'rekomendasi_text' => 'Lanjutkan operasi',
+        ]);
+
+        PdmJadwalPiketOnCall::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'kategori' => 'TIM PDM',
+            'no_urut' => 1,
+            'nama' => 'MUHAMMAD MIFTAHUL JANNAH NASRUDIN PANJANG SEKALI',
+            'no_hp' => '081234567890',
+            'rencana' => [1, 5, 10],
+            'realisasi' => [1, 5],
+            'target' => 3,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('pdm.laporan.document.edit', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('document', fn ($page) => $page
+                    ->where('content', function (string $content): bool {
+                        $extractPart = function (string $id) use ($content): string {
+                            $start = strpos($content, 'id="part-'.$id.'"');
+                            if ($start === false) {
+                                return '';
+                            }
+                            $next = strpos($content, '<div class="pdm-section', $start + 1);
+
+                            return $next === false ? substr($content, $start) : substr($content, $start, $next - $start);
+                        };
+
+                        foreach (['vibrasi', 'pelumas', 'jadwal-piket-on-call', 'jadwal-5s5r', 'jadwal-meeting', 'realisasi-prediktif'] as $key) {
+                            $part = $extractPart($key);
+                            if ($part === '') {
+                                return false;
+                            }
+                            preg_match_all('/<tbody[^>]*>(.*?)<\/tbody>/s', $part, $tbodies);
+                            foreach ($tbodies[1] as $tbody) {
+                                if (str_contains($tbody, 'rowspan=')) {
+                                    return false;
+                                }
+                            }
+                        }
+
+                        $ikPart = $extractPart('jadwal-pembuatan-ik');
+
+                        return str_contains($ikPart, 'colspan="15"')
+                            && ! str_contains($content, 'data:image/png;base64');
+                    })
+                    ->where('grid.rows', fn ($rows): bool => str_contains((string) json_encode($rows), 'MAK WUA #6'))
+                ),
+            );
+
+        $pdfResponse = $this->actingAs($user)
+            ->get(route('pdm.laporan.document.pdf', $period + ['download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $reader = new Fpdi;
+        $pages = $reader->setSourceFile(StreamReader::createByString((string) $pdfResponse->getContent()));
+        $this->assertGreaterThan(15, $pages);
+        $orientations = collect(range(1, $pages))
+            ->map(fn (int $p): string => $reader->getTemplateSize($reader->importPage($p))['orientation'])
+            ->unique()
+            ->all();
+        $this->assertContains('P', $orientations);
+        $this->assertContains('L', $orientations);
     }
 }

@@ -14,7 +14,7 @@ use App\Services\Pdm\PdmFormulirRecap;
  * (resources/views/pdm/input/{key}-pdf.blade.php), the Excel export and the
  * Laporan PdM — add a form by adding a subclass to {@see PdmForms::ALL}.
  *
- * Column: key, label, type (text|number|date|time|select|readonly|check), options,
+ * Column: key, label, type (text|number|date|time|select|readonly|check|image), options,
  * group (label spanning adjacent columns), unit (sub-header), width, align,
  * exclusive (check columns of one group allow one tick per row, e.g. Ya/Tidak/N/A).
  * Field: key, label, type (text|date|time|number|textarea|images), position

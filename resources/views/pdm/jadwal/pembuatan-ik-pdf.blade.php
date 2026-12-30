@@ -58,12 +58,15 @@
             border-collapse: collapse;
             border: 1.5px solid #000;
             font-size: 7.5px;
+            table-layout: fixed;
         }
         .data-table th, .data-table td {
             border: 1px solid #000;
             padding: 2.5px 2px;
             text-align: center;
             vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         .th-orange {
             background-color: #ed7d31 !important;
@@ -161,34 +164,43 @@
 
     <!-- Main Table -->
     <table class="data-table">
+        <colgroup>
+            <col style="width: 3%;">
+            <col style="width: 31%;">
+            <col style="width: 16%;">
+            @for($m = 1; $m <= 12; $m++)
+                <col style="width: 3.7%;">
+            @endfor
+            <col style="width: 5.6%;">
+        </colgroup>
         <thead>
             <tr>
-                <th rowspan="2" class="th-orange" style="width: 26px;">NO</th>
-                <th rowspan="2" class="th-orange" style="width: 250px;">INSTRUKSI KERJA</th>
-                <th rowspan="2" class="th-orange" style="width: 140px;">PIC PEMBUAT</th>
+                <th rowspan="2" class="th-orange">NO</th>
+                <th rowspan="2" class="th-orange">INSTRUKSI KERJA</th>
+                <th rowspan="2" class="th-orange">PIC PEMBUAT</th>
                 <th colspan="12" class="th-orange">BULAN</th>
-                <th rowspan="2" class="th-orange" style="width: 45px;">JUMLAH</th>
+                <th rowspan="2" class="th-orange">JUMLAH</th>
             </tr>
             <tr>
-                <th class="th-orange" style="width: 24px;">JAN</th>
-                <th class="th-orange" style="width: 24px;">FEB</th>
-                <th class="th-orange" style="width: 24px;">MAR</th>
-                <th class="th-orange" style="width: 24px;">APR</th>
-                <th class="th-orange" style="width: 24px;">MAY</th>
-                <th class="th-orange" style="width: 24px;">JUN</th>
-                <th class="th-orange" style="width: 24px;">JUL</th>
-                <th class="th-orange" style="width: 24px;">AUG</th>
-                <th class="th-orange" style="width: 24px;">SEP</th>
-                <th class="th-orange" style="width: 24px;">OCT</th>
-                <th class="th-orange" style="width: 24px;">NOV</th>
-                <th class="th-orange" style="width: 24px;">DEC</th>
+                <th class="th-orange">JAN</th>
+                <th class="th-orange">FEB</th>
+                <th class="th-orange">MAR</th>
+                <th class="th-orange">APR</th>
+                <th class="th-orange">MAY</th>
+                <th class="th-orange">JUN</th>
+                <th class="th-orange">JUL</th>
+                <th class="th-orange">AUG</th>
+                <th class="th-orange">SEP</th>
+                <th class="th-orange">OCT</th>
+                <th class="th-orange">NOV</th>
+                <th class="th-orange">DEC</th>
             </tr>
         </thead>
         <tbody>
             <!-- Category Divider Row -->
             <tr class="category-row">
                 <td>A.</td>
-                <td class="category-name" colspan="14">PEMBUATAN INTRUKSI KERJA</td>
+                <td class="category-name" colspan="15">PEMBUATAN INTRUKSI KERJA</td>
             </tr>
 
             <!-- IK Rows -->
