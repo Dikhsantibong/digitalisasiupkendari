@@ -42,6 +42,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -54,6 +55,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
@@ -199,6 +201,7 @@ export default function OperasiFlmPage({
     const [rows, setRows] = useState<Row[]>(() => hydrate(initialRows));
     const [nextKey, setNextKey] = useState(initialRows.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const [autoFilling, setAutoFilling] = useState(false);
 
@@ -613,7 +616,13 @@ export default function OperasiFlmPage({
             return (
                 <td
                     key={day}
-                    onClick={() => toggleMark(r._key, day)}
+                    {...dragCell({
+                        value: on,
+                        next: !on,
+                        group: 'mark',
+                        locked: fromInput,
+                        apply: () => toggleMark(r._key, day),
+                    })}
                     title={
                         fromInput
                             ? 'Otomatis dari input Monitoring FLM'
@@ -629,7 +638,7 @@ export default function OperasiFlmPage({
                               : 'hover:bg-muted/40'
                     } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                 >
-                    {fromInput ? '✓' : on ? '1' : ''}
+                    {on ? DONE_MARK : ''}
                 </td>
             );
         }
@@ -724,9 +733,10 @@ export default function OperasiFlmPage({
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 Pilih kuas Shift A–D lalu klik/geser pada sel
-                                jadwal; klik sel REALISASI untuk mengisi 1;
-                                baris &quot;Waktu tentatif&quot; diisi menit.
-                                Realisasi &amp; persentase otomatis.
+                                jadwal; klik atau geser pada sel REALISASI untuk
+                                memberi ✓; baris &quot;Waktu tentatif&quot;
+                                diisi menit. Realisasi &amp; persentase
+                                otomatis.
                             </p>
                         </div>
                     </div>
@@ -1296,7 +1306,7 @@ export default function OperasiFlmPage({
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="mark">
-                                        Realisasi (klik isi 1)
+                                        Realisasi (klik isi ✓)
                                     </SelectItem>
                                     <SelectItem value="minutes">
                                         Waktu tentatif (menit)

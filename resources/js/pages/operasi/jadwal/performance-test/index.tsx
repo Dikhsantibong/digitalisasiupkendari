@@ -28,6 +28,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -40,6 +41,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
@@ -191,6 +193,7 @@ export default function JadwalPerformanceTestIndex({
     const [mobileEditing, setMobileEditing] = useState(false);
     const [initialMonth] = useState(() => new Date().getMonth() + 1);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     // Desktop: a click on a load cell fills 50%, 75% and 100% of that month together (user, 2026-12-28).
     const [fillAllLoads, setFillAllLoads] = useState(true);
@@ -974,6 +977,9 @@ return;
                                         const b50 = row.beban_50 || [];
                                         const b75 = row.beban_75 || [];
                                         const b100 = row.beban_100 || [];
+                                        // "Sekaligus" fills the three loads of a month, so they count as one cell.
+                                        const isFilled = (key: string, marked: boolean) =>
+                                            fillAllLoads ? [b50, b75, b100].every((load) => load.includes(key)) : marked;
                                         const real = row.realisasi || [];
 
                                         return (
@@ -1024,13 +1030,12 @@ return;
                                                                 return (
                                                                     <td
                                                                         key={`50-${key}`}
-                                                                        onClick={() =>
-                                                                            handleToggleCell(
-                                                                                rIdx,
-                                                                                fillAllLoads ? 'semua' : '50',
-                                                                                key,
-                                                                            )
-                                                                        }
+                                                                        {...dragCell({
+                                                                            value: isFilled(key, isMarked),
+                                                                            next: !isFilled(key, isMarked),
+                                                                            group: '50',
+                                                                            apply: () => handleToggleCell(rIdx, fillAllLoads ? 'semua' : '50', key),
+                                                                        })}
                                                                         className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                             isMarked
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1039,7 +1044,7 @@ return;
                                                                         title={`Klik untuk ubah ${fillAllLoads ? '50, 75, 100' : '50'}% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
-                                                                            ? '1'
+                                                                            ? DONE_MARK
                                                                             : ''}
                                                                     </td>
                                                                 );
@@ -1090,13 +1095,12 @@ return;
                                                                 return (
                                                                     <td
                                                                         key={`75-${key}`}
-                                                                        onClick={() =>
-                                                                            handleToggleCell(
-                                                                                rIdx,
-                                                                                fillAllLoads ? 'semua' : '75',
-                                                                                key,
-                                                                            )
-                                                                        }
+                                                                        {...dragCell({
+                                                                            value: isFilled(key, isMarked),
+                                                                            next: !isFilled(key, isMarked),
+                                                                            group: '75',
+                                                                            apply: () => handleToggleCell(rIdx, fillAllLoads ? 'semua' : '75', key),
+                                                                        })}
                                                                         className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                             isMarked
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1105,7 +1109,7 @@ return;
                                                                         title={`Klik untuk ubah ${fillAllLoads ? '50, 75, 100' : '75'}% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
-                                                                            ? '1'
+                                                                            ? DONE_MARK
                                                                             : ''}
                                                                     </td>
                                                                 );
@@ -1136,13 +1140,12 @@ return;
                                                                 return (
                                                                     <td
                                                                         key={`100-${key}`}
-                                                                        onClick={() =>
-                                                                            handleToggleCell(
-                                                                                rIdx,
-                                                                                fillAllLoads ? 'semua' : '100',
-                                                                                key,
-                                                                            )
-                                                                        }
+                                                                        {...dragCell({
+                                                                            value: isFilled(key, isMarked),
+                                                                            next: !isFilled(key, isMarked),
+                                                                            group: '100',
+                                                                            apply: () => handleToggleCell(rIdx, fillAllLoads ? 'semua' : '100', key),
+                                                                        })}
                                                                         className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                             isMarked
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1151,7 +1154,7 @@ return;
                                                                         title={`Klik untuk ubah ${fillAllLoads ? '50, 75, 100' : '100'}% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
-                                                                            ? '1'
+                                                                            ? DONE_MARK
                                                                             : ''}
                                                                     </td>
                                                                 );
@@ -1182,13 +1185,12 @@ return;
                                                                 return (
                                                                     <td
                                                                         key={`real-${key}`}
-                                                                        onClick={() =>
-                                                                            handleToggleCell(
-                                                                                rIdx,
-                                                                                'real',
-                                                                                key,
-                                                                            )
-                                                                        }
+                                                                        {...dragCell({
+                                                                            value: isMarked,
+                                                                            next: !isMarked,
+                                                                            group: 'realisasi',
+                                                                            apply: () => handleToggleCell(rIdx, 'real', key),
+                                                                        })}
                                                                         className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                             isMarked
                                                                                 ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-100'
@@ -1197,7 +1199,7 @@ return;
                                                                         title={`Klik untuk ubah Realisasi Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
-                                                                            ? '1'
+                                                                            ? DONE_MARK
                                                                             : ''}
                                                                     </td>
                                                                 );

@@ -1,7 +1,7 @@
 @php
     /**
      * PDF of the Logistik input "Laporan Inspeksi Checklist 5S5R": A. identitas,
-     * B. penilaian per 5S5R section (items × 15 pelaksanaan, rencana,
+     * B. penilaian per 5S5R section (items × the dates of the month, rencana,
      * realisasi, a. data, eviden photos) and the akumulatif.
      *
      * @var array{title: string, kop: string, row_label: string} $sheet

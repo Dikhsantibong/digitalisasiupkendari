@@ -20,12 +20,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $uraian
  * @property Carbon|null $tanggal
  * @property string $status open|close
+ * @property string|null $eviden path of the photo on the public disk
  * @property int|null $input_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Unit $unit
  */
-#[Fillable(['unit_id', 'year', 'month', 'no_urut', 'uraian', 'tanggal', 'status', 'input_by'])]
+#[Fillable(['unit_id', 'year', 'month', 'no_urut', 'uraian', 'tanggal', 'status', 'eviden', 'input_by'])]
 class PdmPermitToWork extends Model
 {
     /** @use HasFactory<PdmPermitToWorkFactory> */

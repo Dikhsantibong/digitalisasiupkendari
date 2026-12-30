@@ -288,14 +288,13 @@ class K3DivisionFeed
      */
     private function logistikChecklist(Unit $unit, int $month, int $year, ?string $url): array
     {
-        $slots = count(LogistikJadwal::columns('inspeksi-5s5r', $month, $year));
         $saved = LogistikJadwalRow::query()->where('unit_id', $unit->id)->where('jadwal', 'inspeksi-5s5r')
             ->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
 
         $rows = [];
         foreach (array_keys(self::PROGRAMS) as $program) {
             $items = $saved->where('section', $program);
-            $rencana = (int) $items->sum(fn (LogistikJadwalRow $row): int => $row->target ?? $slots);
+            $rencana = (int) $items->sum(fn (LogistikJadwalRow $row): int => $row->target ?? LogistikJadwal::CHECKLIST_RENCANA);
             $realisasi = (int) $items->sum(fn (LogistikJadwalRow $row): int => count(array_filter((array) ($row->days ?? []), fn ($code): bool => $code === 'D')));
             $rows[] = $this->programRow($program, $rencana, $realisasi, null);
         }

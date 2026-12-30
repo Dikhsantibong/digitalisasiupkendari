@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
  * - ik        — months of the year · R / D; instruksi kerja per row, jumlah & total (yearly sheet).
  * - patrol    — days · N (normal) / T (tidak normal); patrol checklist item per row.
  * - aplikasi  — days · D (terinput); aplikasi per row against a target of every day.
- * - checklist — 15 pelaksanaan slots · D; 5S5R items per section, eviden photos, akumulatif.
+ * - checklist — days · D; 5S5R items per section, eviden photos, akumulatif.
  * - maturity  — levels 0-5 · L (the chosen level); maturity items per section.
  *
  * `menu` tells whether the sheet belongs to the Jadwal or the Input menu.
@@ -113,7 +113,7 @@ class LogistikJadwal
             'layout' => 'checklist',
             'row_label' => 'Item Pemeriksaan',
             'menu' => 'input',
-            'description' => 'Penilaian 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) per item pada 15 kali pelaksanaan, dengan eviden foto dan akumulatif.',
+            'description' => 'Penilaian 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) per item pada tanggal yang dipilih, dengan eviden foto dan akumulatif sebulan.',
         ],
         'input-aplikasi' => [
             'title' => 'Laporan Input Data Aplikasi Pembangkit',
@@ -210,7 +210,8 @@ class LogistikJadwal
 
     public const IK_ROWS = 30;
 
-    public const CHECKLIST_SLOTS = 15;
+    /** Rencana pelaksanaan of an Inspeksi 5S5R item in a month, unless its row sets one. */
+    public const CHECKLIST_RENCANA = 15;
 
     /** Eviden photos per row of the sheets that carry them. */
     public const EVIDENCE_PER_ROW = 3;
@@ -291,8 +292,9 @@ class LogistikJadwal
 
     /**
      * The columns of a sheet: the days of the month (red = weekend or
-     * holiday), the twelve months (IK), the pelaksanaan slots (checklist)
-     * or the levels 0-5 (maturity).
+     * holiday), the twelve months (IK) or the levels 0-5 (maturity). The
+     * checklist is filled in per date too (user, 2026-12-31); it used to hold
+     * 15 numbered pelaksanaan, which keep their number as the date.
      *
      * @return list<array{col: int, label: string, dow: string, dow_en: string, is_weekend: bool, is_holiday: bool, is_red: bool}>
      */
@@ -304,7 +306,6 @@ class LogistikJadwal
 
         return match (self::layout($key)) {
             'ik' => array_map(fn (int $m): array => $plain($m, strtoupper(Carbon::create($year, $m, 1)->format('M'))), range(1, 12)),
-            'checklist' => array_map(fn (int $slot): array => $plain($slot, (string) $slot), range(1, self::CHECKLIST_SLOTS)),
             'maturity' => array_map(fn (int $level): array => $plain($level, (string) $level), range(0, 5)),
             default => self::days($month, $year),
         };
@@ -411,7 +412,7 @@ class LogistikJadwal
 
             case 'aplikasi':
             case 'checklist':
-                $rencana = $target ?? $columnCount;
+                $rencana = $target ?? self::defaultTarget($key, $columnCount);
                 $realisasi = $count('D');
 
                 return ['rencana' => $rencana, 'target' => $rencana, 'realisasi' => $realisasi, 'kinerja' => $percent($realisasi, $rencana)];
@@ -428,6 +429,12 @@ class LogistikJadwal
 
                 return ['rencana' => $rencana, 'realisasi' => $realisasi, 'target' => $target, 'kinerja' => $percent($realisasi, $target)];
         }
+    }
+
+    /** The rencana of a row without its own: every column, or the fixed number of an Inspeksi 5S5R item. */
+    public static function defaultTarget(string $key, int $columnCount): int
+    {
+        return self::layout($key) === 'checklist' ? self::CHECKLIST_RENCANA : $columnCount;
     }
 
     /**

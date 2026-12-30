@@ -28,7 +28,9 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { DONE_MARK, DRAG_HINT } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
@@ -144,6 +146,7 @@ export default function OperasiJadwalBlackstartIndex({
     const [mobileEditing, setMobileEditing] = useState(false);
     const [initialWeek] = useState(() => weekColumnOf(new Date()));
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
 
     // Dialog state for adding new row
@@ -542,7 +545,7 @@ count++;
                     ) : (
                         <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
                             <Info className="size-4" />
-                            <span>Klik pada kotak minggu untuk menandai &apos;1&apos; pada baris RENCANA (REN) atau REALISASI (REAL).</span>
+                            <span>Klik kotak minggu untuk menandai RENCANA atau REALISASI. {DRAG_HINT}</span>
                         </div>
                     )}
                 </div>
@@ -704,9 +707,12 @@ count++;
                                                         return (
                                                             <td
                                                                 key={`ren-${key}`}
-                                                                onClick={() =>
-                                                                    handleToggleCell(rIdx, 'rencana', key)
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isMarked,
+                                                                    next: !isMarked,
+                                                                    group: 'rencana',
+                                                                    apply: () => handleToggleCell(rIdx, 'rencana', key),
+                                                                })}
                                                                 className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                     isMarked
                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -714,7 +720,7 @@ count++;
                                                                 }`}
                                                                 title={`Klik untuk ubah Rencana Bln ${mIdx + 1} M${w}`}
                                                             >
-                                                                {isMarked ? '1' : ''}
+                                                                {isMarked ? DONE_MARK : ''}
                                                             </td>
                                                         );
                                                     }),
@@ -753,9 +759,12 @@ count++;
                                                         return (
                                                             <td
                                                                 key={`real-${key}`}
-                                                                onClick={() =>
-                                                                    handleToggleCell(rIdx, 'realisasi', key)
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isMarked,
+                                                                    next: !isMarked,
+                                                                    group: 'realisasi',
+                                                                    apply: () => handleToggleCell(rIdx, 'realisasi', key),
+                                                                })}
                                                                 className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                     isMarked
                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -763,7 +772,7 @@ count++;
                                                                 }`}
                                                                 title={`Klik untuk ubah Realisasi Bln ${mIdx + 1} M${w}`}
                                                             >
-                                                                {isMarked ? '1' : ''}
+                                                                {isMarked ? DONE_MARK : ''}
                                                             </td>
                                                         );
                                                     }),

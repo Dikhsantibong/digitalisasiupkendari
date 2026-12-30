@@ -13,6 +13,7 @@ import {
 } from '@/components/operasi/filter-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -79,6 +80,7 @@ export default function JadwalPatrolCheckPage({
     const compact = useCompactLayout();
     const [rows, setRows] = useState<ServerRow[]>(initial);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const [autoFilling, setAutoFilling] = useState(false);
 
@@ -120,17 +122,13 @@ export default function JadwalPatrolCheckPage({
         setDirty(true);
     };
 
-    const cyclePlan = (regu: string, day: number) => {
+    const setPlan = (regu: string, day: number, next: ShiftCode | '') => {
         if (!can_write) {
             return;
         }
 
         update(regu, (row) => {
             const key = String(day);
-            const next =
-                CYCLE[
-                    (CYCLE.indexOf(row.rencana[key] ?? '') + 1) % CYCLE.length
-                ];
             const rencana = { ...row.rencana };
 
             if (next === '') {
@@ -142,6 +140,11 @@ export default function JadwalPatrolCheckPage({
             return { ...row, rencana };
         });
     };
+
+    const nextPlan = (row: ServerRow, day: number) =>
+        CYCLE[
+            (CYCLE.indexOf(row.rencana[String(day)] ?? '') + 1) % CYCLE.length
+        ];
 
     const toggleDone = (regu: string, day: number) => {
         if (!can_write) {
@@ -428,9 +431,13 @@ export default function JadwalPatrolCheckPage({
                                                                   row.regu,
                                                                   day,
                                                               )
-                                                            : cyclePlan(
+                                                            : setPlan(
                                                                   row.regu,
                                                                   day,
+                                                                  nextPlan(
+                                                                      row,
+                                                                      day,
+                                                                  ),
                                                               )
                                                     }
                                                     className={cn(
@@ -541,12 +548,23 @@ export default function JadwalPatrolCheckPage({
                                                                 can_write &&
                                                                     'cursor-pointer hover:ring-2 hover:ring-primary/40 hover:ring-inset',
                                                             )}
-                                                            onClick={() =>
-                                                                cyclePlan(
-                                                                    row.regu,
+                                                            {...dragCell<
+                                                                ShiftCode | ''
+                                                            >({
+                                                                value:
+                                                                    code ?? '',
+                                                                next: nextPlan(
+                                                                    row,
                                                                     day,
-                                                                )
-                                                            }
+                                                                ),
+                                                                group: 'rencana',
+                                                                apply: (next) =>
+                                                                    setPlan(
+                                                                        row.regu,
+                                                                        day,
+                                                                        next,
+                                                                    ),
+                                                            })}
                                                             title={
                                                                 code
                                                                     ? `Shift ${options.shift_labels[code]}`
@@ -601,12 +619,17 @@ export default function JadwalPatrolCheckPage({
                                                                     !fromInput &&
                                                                     'cursor-pointer hover:ring-2 hover:ring-primary/40 hover:ring-inset',
                                                             )}
-                                                            onClick={() =>
-                                                                toggleDone(
-                                                                    row.regu,
-                                                                    day,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: done,
+                                                                next: !done,
+                                                                group: 'realisasi',
+                                                                locked: fromInput,
+                                                                apply: () =>
+                                                                    toggleDone(
+                                                                        row.regu,
+                                                                        day,
+                                                                    ),
+                                                            })}
                                                             title={
                                                                 fromInput
                                                                     ? 'Dari input Patrol Check Mesin'

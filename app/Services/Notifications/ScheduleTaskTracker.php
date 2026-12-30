@@ -1066,12 +1066,13 @@ class ScheduleTaskTracker
             ->where('year', $year)
             ->where('month', $month);
 
-        if ($checkDayCell) {
-            return $query->get(['days'])
-                ->contains(fn (LogistikJadwalRow $r): bool => self::cellValue($r->days, $day) !== null);
+        $rows = $query->get(['days', 'updated_at']);
+
+        if ($rows->contains(fn (LogistikJadwalRow $r): bool => self::cellValue($r->days, $day) !== null)) {
+            return true;
         }
 
-        return $query->get(['updated_at'])
+        return ! $checkDayCell && $rows
             ->contains(fn (LogistikJadwalRow $r): bool => $r->updated_at !== null
                 && $r->updated_at->copy()->timezone(PresenceRecorder::TIMEZONE)->toDateString() === $dateString);
     }

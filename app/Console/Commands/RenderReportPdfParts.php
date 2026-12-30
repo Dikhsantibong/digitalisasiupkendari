@@ -9,8 +9,8 @@ use Illuminate\Console\Command;
 
 /**
  * Worker of SectionPdfRenderer: renders the report sections listed in a manifest
- * (one dompdf document each) next to the other workers. Started by the app
- * itself, never by hand.
+ * (one dompdf document each). Every worker has the same list and takes the next
+ * section nobody has claimed. Started by the app itself, never by hand.
  */
 #[Signature('reports:render-pdf-parts {manifest : JSON file written by SectionPdfRenderer}')]
 #[Description('Render bagian-bagian PDF laporan secara paralel (dipanggil otomatis oleh aplikasi)')]
@@ -34,6 +34,11 @@ class RenderReportPdfParts extends Command
         }
 
         foreach ($jobs as $job) {
+            if (! SectionPdfRenderer::claim($job)) {
+                continue;
+            }
+
+            $started = microtime(true);
             $result = SectionPdfRenderer::renderDocument(
                 (string) file_get_contents($job['document']),
                 $job['orientation'] === 'landscape' ? 'landscape' : 'portrait',
@@ -41,7 +46,7 @@ class RenderReportPdfParts extends Command
             );
 
             file_put_contents($job['pdf'], $result['pdf']);
-            file_put_contents($job['meta'], (string) json_encode(['pages' => $result['pages'], 'anchors' => $result['anchors']]));
+            file_put_contents($job['meta'], (string) json_encode(['pages' => $result['pages'], 'anchors' => $result['anchors'], 'seconds' => round(microtime(true) - $started, 2)]));
         }
 
         return self::SUCCESS;

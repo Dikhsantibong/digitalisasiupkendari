@@ -5,9 +5,10 @@
      *
      * @var \App\Models\Unit $unit
      * @var string $periodLabel
-     * @var list<array{id: int|null, no_urut: int, uraian: string, tanggal: string|null, status: string}> $rows
+     * @var list<array{id: int|null, no_urut: int, uraian: string, tanggal: string, status: string, eviden: string|null, eviden_url: string|null}> $rows
      * @var int $totalOpen
      * @var int $totalClose
+     * @var int $totalEviden
      */
 @endphp
 <!DOCTYPE html>
@@ -29,13 +30,14 @@
         <thead>
             <tr>
                 <th rowspan="2" style="width: 5%;">NO</th>
-                <th rowspan="2" style="width: 55%;">URAIAN</th>
-                <th rowspan="2" style="width: 16%;">TANGGAL</th>
+                <th rowspan="2" style="width: 48%;">URAIAN</th>
+                <th rowspan="2" style="width: 13%;">TANGGAL</th>
                 <th colspan="2">STATUS</th>
+                <th rowspan="2" style="width: 16%;">EVIDEN FOTO</th>
             </tr>
             <tr>
-                <th style="width: 12%;">OPEN</th>
-                <th style="width: 12%;">CLOSE</th>
+                <th style="width: 9%;">OPEN</th>
+                <th style="width: 9%;">CLOSE</th>
             </tr>
         </thead>
         <tbody>
@@ -51,12 +53,18 @@
                     <td class="c">{{ $row['tanggal'] ? \Illuminate\Support\Carbon::parse($row['tanggal'])->format('d/m/Y') : '' }}</td>
                     <td class="c {{ $isOpen ? 'cell-check-warn' : '' }}">{{ $isOpen ? '✓' : '' }}</td>
                     <td class="c {{ $isClose ? 'cell-check-ok' : '' }}">{{ $isClose ? '✓' : '' }}</td>
+                    <td class="c">
+                        @if($row['eviden_url'])
+                            <img src="{{ $row['eviden_url'] }}" alt="Eviden PTW {{ $row['no_urut'] }}" class="cell-photo">
+                        @endif
+                    </td>
                 </tr>
             @endforeach
             <tr class="total">
                 <td colspan="3" class="c">TOTAL</td>
                 <td class="c">{{ $totalOpen }}</td>
                 <td class="c">{{ $totalClose }}</td>
+                <td class="c">{{ $totalEviden > 0 ? $totalEviden.' foto' : '' }}</td>
             </tr>
         </tbody>
     </table>

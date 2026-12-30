@@ -520,6 +520,7 @@ class ScheduleCatalog
                         'params' => ['jadwal' => 'inspeksi-5s5r'],
                         'permissions' => [PermissionName::LogistikInputWrite, PermissionName::LogistikInputView],
                         'label' => 'Isi Inspeksi 5S5R Logistik',
+                        'pass_day' => true,
                     ];
                 } elseif ($sheet === 'piket-patrol-check') {
                     $entry['action'] = [

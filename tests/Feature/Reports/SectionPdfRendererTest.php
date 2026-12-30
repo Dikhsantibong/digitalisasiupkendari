@@ -7,6 +7,7 @@ use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\SectionPdfRenderer;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
@@ -88,21 +89,40 @@ class SectionPdfRendererTest extends TestCase
             $this->assertSame(1, $result['pages']);
         }
 
-        Process::assertRanTimes(fn (PendingProcess $process): bool => in_array('reports:render-pdf-parts', (array) $process->command, true), 3);
+        // Three processes: two workers and this one.
+        Process::assertRanTimes(fn (PendingProcess $process): bool => in_array('reports:render-pdf-parts', (array) $process->command, true), 2);
         $this->assertSame([], glob(storage_path('app/pdf-tmp/parts-*')) ?: []);
+    }
+
+    public function test_auto_starts_no_more_processes_than_the_work_is_worth(): void
+    {
+        config(['reports.pdf_workers' => 'auto']);
+        Process::fake();
+        $part = fn (int $elements): array => ['html' => '<p>Isi</p>'.str_repeat('<!---->', $elements), 'orientation' => 'portrait', 'track' => []];
+        $isWorker = fn (PendingProcess $process): bool => in_array('reports:render-pdf-parts', (array) $process->command, true);
+
+        // A handful of small sections: starting a process takes longer than rendering them.
+        app(SectionPdfRenderer::class)->renderMany('', array_map($part, [1, 2, 3, 4, 5]));
+        Process::assertRanTimes($isWorker, 0);
+
+        // ± 28.000 elements are worth three processes (fewer on a server with fewer cores).
+        app(SectionPdfRenderer::class)->renderMany('', array_map($part, [9000, 9001, 9002, 10]));
+        Process::assertRanTimes($isWorker, min(3, SectionPdfRenderer::workers()) - 1);
     }
 
     public function test_what_the_workers_finish_is_kept_even_when_one_of_them_stops(): void
     {
         config(['reports.pdf_workers' => 2]);
-        $manifests = [];
-        Process::fake(function (PendingProcess $process) use (&$manifests) {
+        $queue = [];
+        Process::fake(function (PendingProcess $process) use (&$queue) {
             $jobs = json_decode((string) file_get_contents(last((array) $process->command)), true);
-            $manifests[] = array_column($jobs, 'index');
+            $queue = array_column($jobs, 'index');
 
-            // Each worker delivers its first section, then the server cuts it off.
+            // Delivers its first section and has begun the second when the server cuts it off.
+            $this->assertTrue(SectionPdfRenderer::claim($jobs[0]));
             file_put_contents($jobs[0]['pdf'], '%PDF-worker-'.$jobs[0]['index']);
-            file_put_contents($jobs[0]['meta'], json_encode(['pages' => 1, 'anchors' => []]));
+            file_put_contents($jobs[0]['meta'], json_encode(['pages' => 1, 'anchors' => [], 'seconds' => 0.4]));
+            $this->assertTrue(SectionPdfRenderer::claim($jobs[1]));
 
             return Process::result(errorOutput: 'killed', exitCode: 137);
         });
@@ -114,11 +134,36 @@ class SectionPdfRendererTest extends TestCase
             $part('<p>Tiga</p>'),
         ]);
 
-        // Shared by the number of elements, not by the length of an inline photo.
-        $this->assertSame([[1], [2, 0]], $manifests);
-        $this->assertSame(['%PDF-worker-1', '%PDF-worker-2'], [$results[1]['pdf'], $results[2]['pdf']]);
+        // Fullest first by the number of elements, not by the length of an inline photo.
+        $this->assertSame([1, 2, 0], $queue);
+        $this->assertSame(['pdf' => '%PDF-worker-1', 'pages' => 1, 'anchors' => []], $results[1]);
         $this->assertStringStartsWith('%PDF-1.', $results[0]['pdf']);
+        $this->assertStringStartsWith('%PDF-1.', $results[2]['pdf']);
         $this->assertCount(6, File::allFiles($this->cache));
+    }
+
+    public function test_a_section_goes_to_the_first_process_that_asks(): void
+    {
+        $claim = storage_path('framework/testing/claim-'.bin2hex(random_bytes(4)));
+
+        $this->assertTrue(SectionPdfRenderer::claim(['claim' => $claim]));
+        $this->assertFalse(SectionPdfRenderer::claim(['claim' => $claim]));
+
+        File::delete($claim);
+    }
+
+    public function test_a_slow_render_names_its_slowest_sections_in_the_log(): void
+    {
+        Log::spy();
+        $renderer = app(SectionPdfRenderer::class);
+        (fn () => $this->seconds = [0 => 1.24, 1 => 9.5])->call($renderer);
+        $parts = [['html' => '<div class="har-section" id="sec-1">'], ['html' => '<div class="har-section" id="part-lembar">']];
+
+        (fn () => $this->logWhenSlow(3.0, $parts, 2))->call($renderer);
+        Log::shouldNotHaveReceived('info');
+
+        (fn () => $this->logWhenSlow(21.3, $parts, 2))->call($renderer);
+        Log::shouldHaveReceived('info')->once()->withArgs(fn (string $message, array $context): bool => $context['slowest'] === 'part-lembar 9.5s, sec-1 1.2s' && $context['seconds'] === 21.3);
     }
 
     public function test_the_worker_command_renders_its_manifest(): void
@@ -126,15 +171,20 @@ class SectionPdfRendererTest extends TestCase
         $directory = storage_path('framework/testing/worker-'.bin2hex(random_bytes(4)));
         File::ensureDirectoryExists($directory);
         file_put_contents($directory.'/0.html', SectionPdfRenderer::document('', '<p id="x">Halo</p>', 'landscape'));
-        file_put_contents($directory.'/manifest.json', json_encode([[
-            'index' => 0, 'document' => $directory.'/0.html', 'orientation' => 'landscape', 'track' => ['x'],
-            'pdf' => $directory.'/0.pdf', 'meta' => $directory.'/0.json',
-        ]]));
+        file_put_contents($directory.'/1.claim', '');
+        file_put_contents($directory.'/manifest.json', json_encode(array_map(fn (int $index): array => [
+            'index' => $index, 'claim' => "{$directory}/{$index}.claim", 'document' => $directory.'/0.html', 'orientation' => 'landscape', 'track' => ['x'],
+            'pdf' => "{$directory}/{$index}.pdf", 'meta' => "{$directory}/{$index}.json",
+        ], [0, 1])));
 
         $this->artisan('reports:render-pdf-parts', ['manifest' => $directory.'/manifest.json'])->assertSuccessful();
 
         $this->assertStringStartsWith('%PDF-1.', (string) file_get_contents($directory.'/0.pdf'));
-        $this->assertSame(['pages' => 1, 'anchors' => ['x' => 1]], json_decode((string) file_get_contents($directory.'/0.json'), true));
+        $meta = json_decode((string) file_get_contents($directory.'/0.json'), true);
+        $this->assertSame([1, ['x' => 1]], [$meta['pages'], $meta['anchors']]);
+        $this->assertIsNumeric($meta['seconds']);
+        // Claimed by another process: left alone.
+        $this->assertFileDoesNotExist($directory.'/1.pdf');
 
         File::deleteDirectory($directory);
     }

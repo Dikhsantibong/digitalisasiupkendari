@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { normalizeRencRealRows, toDayList } from '@/lib/day-list';
 import {
@@ -48,6 +49,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
@@ -126,6 +128,7 @@ export default function PdmJadwalMeetingIndex({
     const [rows, setRows] = useState<JadwalMeetingRow[]>(() => normalizeRencRealRows(initialRows));
     const [catatan, setCatatan] = useState<string>(initialCatatan || '');
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -898,7 +901,12 @@ return null;
                                                     return (
                                                         <td
                                                             key={`renc-${d.day}`}
-                                                            onClick={() => handleToggleDay(rIdx, 'rencana', d.day)}
+                                                            {...dragCell({
+                                                                value: isMarked,
+                                                                next: !isMarked,
+                                                                group: 'rencana',
+                                                                apply: () => handleToggleDay(rIdx, 'rencana', d.day),
+                                                            })}
                                                             className={`border-r border-border p-0 text-center font-bold transition-colors w-8 min-w-8 ${
                                                                 isRed
                                                                     ? isMarked
@@ -911,7 +919,7 @@ return null;
                                                             title={`Rencana Hari ${d.day} (${d.dow}): Klik untuk centang`}
                                                         >
                                                             <div className="flex h-6 w-full items-center justify-center">
-                                                                {isMarked ? '1' : ''}
+                                                                {isMarked ? DONE_MARK : ''}
                                                             </div>
                                                         </td>
                                                     );
@@ -1018,7 +1026,12 @@ return null;
                                                     return (
                                                         <td
                                                             key={`real-${d.day}`}
-                                                            onClick={() => handleToggleDay(rIdx, 'realisasi', d.day)}
+                                                            {...dragCell({
+                                                                value: isMarked,
+                                                                next: !isMarked,
+                                                                group: 'realisasi',
+                                                                apply: () => handleToggleDay(rIdx, 'realisasi', d.day),
+                                                            })}
                                                             className={`border-r border-border p-0 text-center font-bold transition-colors w-8 min-w-8 ${
                                                                 isRed
                                                                     ? isMarked
@@ -1031,7 +1044,7 @@ return null;
                                                             title={`Realisasi Hari ${d.day} (${d.dow}): Klik untuk centang`}
                                                         >
                                                             <div className="flex h-6 w-full items-center justify-center">
-                                                                {isMarked ? '1' : ''}
+                                                                {isMarked ? DONE_MARK : ''}
                                                             </div>
                                                         </td>
                                                     );

@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { applyStyle, buildDocumentHeader, downloadWorkbook, mergeCells, SPECS } from '@/lib/jadwal-excel';
+import { applyStyle, buildDocumentHeader, downloadWorkbook, loadCellPhoto, mergeCells, SPECS } from '@/lib/jadwal-excel';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 
 /**
@@ -233,16 +233,25 @@ export async function downloadSampleMonitoringWorkbook(
 
 // --------------------------------------------------------------- Permit to Work
 
-export type PermitExportRow = { no_urut: number; uraian: string; tanggal: string | null; status: 'open' | 'close'; filled: boolean };
+export type PermitExportRow = {
+    no_urut: number;
+    uraian: string;
+    tanggal: string | null;
+    status: 'open' | 'close';
+    /** The saved photo, or the one chosen and not saved yet. */
+    eviden_url?: string | null;
+    eviden_file?: File | null;
+    filled: boolean;
+};
 
 export async function downloadPermitToWorkWorkbook(unitName: string, periodLabel: string, rows: PermitExportRow[], filename: string) {
     const { workbook, worksheet } = newSheet('Laporan PTW');
     worksheet.pageSetup.orientation = 'portrait';
-    const colWidths = [6, 46, 18, 14, 14];
+    const colWidths = [6, 42, 16, 12, 12, 17];
     widths(worksheet, colWidths);
 
     await buildDocumentHeader({ workbook, worksheet }, {
-        totalCols: 5,
+        totalCols: 6,
         colWidths,
         titleLines: ['JASA PENDUKUNG TEKNIS UP KENDARI 11 SITE & 6 SITE - KIT', `PLN NP UP KENDARI ${unitName.toUpperCase()}`, 'LAPORAN PERMIT TO WORK PEMBANGKIT'],
         barTitle: `LAPORAN PTW PEMBANGKIT — BAGIAN PdM — ${periodLabel.toUpperCase()}`,
@@ -253,15 +262,18 @@ export async function downloadPermitToWorkWorkbook(unitName: string, periodLabel
     put(worksheet, 6, 3, 'TANGGAL', HEADER_ORANGE);
     put(worksheet, 6, 4, 'STATUS', HEADER_ORANGE);
     applyStyle(worksheet.getRow(6).getCell(5), HEADER_ORANGE);
+    put(worksheet, 6, 6, 'EVIDEN FOTO', HEADER_ORANGE);
     mergeCells(worksheet, 5, 3, 5, 4);
     mergeCells(worksheet, 5, 0, 6, 0);
     mergeCells(worksheet, 5, 1, 6, 1);
     mergeCells(worksheet, 5, 2, 6, 2);
+    mergeCells(worksheet, 5, 5, 6, 5);
     put(worksheet, 7, 4, 'OPEN', HEADER_ORANGE);
     put(worksheet, 7, 5, 'CLOSE', HEADER_ORANGE);
-    [1, 2, 3].forEach((c) => applyStyle(worksheet.getRow(7).getCell(c), HEADER_ORANGE));
+    [1, 2, 3, 6].forEach((c) => applyStyle(worksheet.getRow(7).getCell(c), HEADER_ORANGE));
 
     let r = 8;
+    let photos = 0;
 
     for (const row of rows) {
         put(worksheet, r, 1, row.no_urut, CELL);
@@ -269,6 +281,16 @@ export async function downloadPermitToWorkWorkbook(unitName: string, periodLabel
         put(worksheet, r, 3, row.tanggal ? row.tanggal.split('-').reverse().join('/') : '', CELL);
         put(worksheet, r, 4, row.filled && row.status === 'open' ? '✓' : '', CELL);
         put(worksheet, r, 5, row.filled && row.status === 'close' ? '✓' : '', CELL);
+        put(worksheet, r, 6, '', CELL);
+
+        const photo = await loadCellPhoto(row.eviden_url, row.eviden_file);
+
+        if (photo) {
+            worksheet.addImage(workbook.addImage(photo), { tl: { col: 5.1, row: r - 1 + 0.1 }, ext: { width: 96, height: 64 } });
+            worksheet.getRow(r).height = 54;
+            photos++;
+        }
+
         r++;
     }
 
@@ -278,6 +300,7 @@ export async function downloadPermitToWorkWorkbook(unitName: string, periodLabel
     mergeCells(worksheet, r - 1, 0, r - 1, 2);
     put(worksheet, r, 4, rows.filter((row) => row.filled && row.status === 'open').length, total);
     put(worksheet, r, 5, rows.filter((row) => row.filled && row.status === 'close').length, total);
+    put(worksheet, r, 6, photos > 0 ? `${photos} foto` : '', total);
 
     await downloadWorkbook(workbook, filename);
 }

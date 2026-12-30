@@ -245,6 +245,36 @@ export const loadImageBase64 = async (url: string): Promise<string | null> => {
     }
 };
 
+/** A row's photo for `workbook.addImage`: the one just picked, or the saved one. Null when there is none. */
+export const loadCellPhoto = async (
+    url?: string | null,
+    file?: File | null,
+): Promise<{ base64: string; extension: 'jpeg' | 'png' | 'gif' } | null> => {
+    const source = file ? URL.createObjectURL(file) : url;
+
+    if (!source) {
+        return null;
+    }
+
+    const base64 = await loadImageBase64(source);
+    const name = file ? file.type : source;
+
+    if (file) {
+        URL.revokeObjectURL(source);
+    }
+
+    return base64
+        ? {
+              base64,
+              extension: /png$/i.test(name)
+                  ? 'png'
+                  : /gif$/i.test(name)
+                    ? 'gif'
+                    : 'jpeg',
+          }
+        : null;
+};
+
 /** Approximate pixel width of an ExcelJS column given its character width. */
 const colPx = (width: number | undefined): number => (width ?? 8) * 7 + 5;
 

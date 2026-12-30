@@ -41,6 +41,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -53,6 +54,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/pdm/jadwal';
 import piketOnCall from '@/routes/pdm/jadwal/piket-on-call';
@@ -230,6 +232,7 @@ export default function PdmJadwalPiketOnCallPage({
     );
     const [syncedRows, setSyncedRows] = useState<PiketRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
@@ -1333,13 +1336,19 @@ export default function PdmJadwalPiketOnCallPage({
                                                                                     className={
                                                                                         cellClass
                                                                                     }
-                                                                                    onClick={() =>
-                                                                                        toggleDay(
-                                                                                            originalIndex,
-                                                                                            'rencana',
-                                                                                            d.day,
-                                                                                        )
-                                                                                    }
+                                                                                    {...dragCell(
+                                                                                        {
+                                                                                            value: isMarked,
+                                                                                            next: !isMarked,
+                                                                                            group: 'rencana',
+                                                                                            apply: () =>
+                                                                                                toggleDay(
+                                                                                                    originalIndex,
+                                                                                                    'rencana',
+                                                                                                    d.day,
+                                                                                                ),
+                                                                                        },
+                                                                                    )}
                                                                                     title={`Rencana Tanggal ${d.day} (${d.dow})${
                                                                                         d.holiday
                                                                                             ? ` - ${d.holiday}`
@@ -1351,7 +1360,7 @@ export default function PdmJadwalPiketOnCallPage({
                                                                                     }`}
                                                                                 >
                                                                                     {isMarked
-                                                                                        ? '1'
+                                                                                        ? DONE_MARK
                                                                                         : ''}
                                                                                 </td>
                                                                             );
@@ -1497,13 +1506,19 @@ export default function PdmJadwalPiketOnCallPage({
                                                                                     className={
                                                                                         cellClass
                                                                                     }
-                                                                                    onClick={() =>
-                                                                                        toggleDay(
-                                                                                            originalIndex,
-                                                                                            'realisasi',
-                                                                                            d.day,
-                                                                                        )
-                                                                                    }
+                                                                                    {...dragCell(
+                                                                                        {
+                                                                                            value: isReal,
+                                                                                            next: !isReal,
+                                                                                            group: 'realisasi',
+                                                                                            apply: () =>
+                                                                                                toggleDay(
+                                                                                                    originalIndex,
+                                                                                                    'realisasi',
+                                                                                                    d.day,
+                                                                                                ),
+                                                                                        },
+                                                                                    )}
                                                                                     title={`Realisasi Tanggal ${d.day} (${d.dow}): ${
                                                                                         isReal
                                                                                             ? 'Terealisasi (Klik untuk batalkan)'
@@ -1511,7 +1526,7 @@ export default function PdmJadwalPiketOnCallPage({
                                                                                     }`}
                                                                                 >
                                                                                     {isReal
-                                                                                        ? '1'
+                                                                                        ? DONE_MARK
                                                                                         : ''}
                                                                                 </td>
                                                                             );
@@ -1540,11 +1555,11 @@ export default function PdmJadwalPiketOnCallPage({
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="size-3.5 rounded-xs border border-amber-400 bg-amber-100 dark:bg-amber-900/50" />
-                                    <span>Rencana (1)</span>
+                                    <span>{DONE_MARK} Rencana</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="size-3.5 rounded-xs border border-emerald-400 bg-emerald-100 dark:bg-emerald-900/50" />
-                                    <span>Realisasi (1)</span>
+                                    <span>{DONE_MARK} Realisasi</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="font-semibold text-foreground">

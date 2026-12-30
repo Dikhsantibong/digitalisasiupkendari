@@ -2,12 +2,17 @@
 
 namespace App\Services\Logistik;
 
+use App\Http\Controllers\PublicMediaController;
 use App\Models\LogistikFormRow;
 use App\Models\Unit;
 use App\Support\LogistikForms\LogistikForm;
+use App\Support\PdfPhoto;
+use App\Support\RequiredEvidence;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -30,7 +35,8 @@ class LogistikFormRows
 
     /**
      * Validate the posted rows and replace the period's rows with them (blank
-     * rows are skipped; computed columns are not stored).
+     * rows are skipped; computed columns are not stored). Every filled row needs
+     * its foto eviden when the form has an image column (user, 2026-12-28).
      *
      * @param  list<int>  $cleanupUnitIds  Additional sibling unit IDs whose rows for this form/period should be consolidated on save.
      */
@@ -38,9 +44,12 @@ class LogistikFormRows
     {
         $rules = [
             'rows' => ['present', 'array', 'max:300'],
+            // The saved row this one shows; a row without it is new.
+            'rows.*.id' => ['nullable', 'integer'],
             'rows.*.section' => ['required', Rule::in(array_column($definition->sections(), 'key'))],
             'rows.*.data' => ['nullable', 'array'],
         ];
+        $messages = [];
         foreach ($definition->columns() as $column) {
             $key = "rows.*.data.{$column['key']}";
             $rules[$key] = match ($column['type']) {
@@ -53,26 +62,35 @@ class LogistikFormRows
                 default => ['nullable', 'string', 'max:255'],
             };
             if ($column['type'] === 'image') {
-                $rules["rows.*.files.{$column['key']}"] = ['nullable', 'image', 'max:5120'];
+                $rules["rows.*.files.{$column['key']}"] = ['nullable', 'image', 'max:10240'];
+                $messages["rows.*.files.{$column['key']}.image"] = "Eviden {$definition->entryName()} harus berupa foto.";
+                $messages["rows.*.files.{$column['key']}.max"] = "Ukuran foto eviden {$definition->entryName()} paling besar 10 MB.";
             }
         }
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, $messages);
 
         $allUnitIds = array_values(array_unique([$unit->id, ...$cleanupUnitIds]));
+        $period = LogistikFormRow::query()
+            ->whereIn('unit_id', $allUnitIds)
+            ->where('form', $definition->key())
+            ->where('year', $year)
+            ->where('month', $month);
 
-        DB::transaction(function () use ($validated, $request, $definition, $unit, $month, $year, $allUnitIds): void {
-            LogistikFormRow::query()
-                ->whereIn('unit_id', $allUnitIds)
-                ->where('form', $definition->key())
-                ->where('year', $year)
-                ->where('month', $month)
-                ->delete();
+        $images = $definition->imageKeys();
+        $saved = $images === [] ? new Collection : (clone $period)->get()->keyBy('id');
+        $savedPhotos = $this->photosOf($images, $saved->pluck('data')->all());
+        $this->requireEvidence($request, $definition, $unit, array_values($validated['rows']), $saved, $savedPhotos);
 
+        $photos = DB::transaction(function () use ($validated, $request, $definition, $unit, $month, $year, $period, $images, $savedPhotos): array {
+            $period->delete();
+
+            $stored = [];
             foreach (array_values($validated['rows']) as $index => $row) {
-                $data = $this->clean($definition, $unit, (array) ($row['data'] ?? []), (array) $request->file("rows.{$index}.files", []), $allUnitIds);
+                $data = $this->clean($definition, $unit, (array) ($row['data'] ?? []), (array) $request->file("rows.{$index}.files", []), $savedPhotos);
                 if ($data === null) {
                     continue;
                 }
+                $stored[] = $data;
 
                 LogistikFormRow::query()->create([
                     'unit_id' => $unit->id,
@@ -85,23 +103,29 @@ class LogistikFormRows
                     'input_by' => $request->user()->id,
                 ]);
             }
+
+            return $this->photosOf($images, $stored);
         });
+
+        // Photos of removed rows and replaced photos.
+        Storage::disk('public')->delete(array_values(array_diff($savedPhotos, $photos)));
     }
 
     /**
      * Saved rows — or the default rows — per section, padded with blank rows
      * to the form's shape, with computed values and image URLs.
      *
-     * @return list<array{section: string, data: array<string, mixed>, image_urls: array<string, string>}>
+     * @return list<array{id: int|null, section: string, data: array<string, mixed>, image_urls: array<string, string>}>
      */
     public function rows(LogistikForm $definition, Unit $unit, int $month, int $year, bool $embedImages = false): array
     {
         $saved = $this->query($definition, $unit, $month, $year)->orderBy('sort_order')->orderBy('id')->get()->groupBy('section');
         $defaults = collect($definition->columns())->filter(fn (array $c): bool => array_key_exists('default', $c))->mapWithKeys(fn (array $c): array => [$c['key'] => $c['default']])->all();
-        $images = array_column(array_filter($definition->columns(), fn (array $c): bool => $c['type'] === 'image'), 'key');
+        $images = $definition->imageKeys();
 
         $rows = [];
         foreach ($definition->sections() as $section) {
+            $ids = $saved->get($section['key'], collect())->pluck('id')->all();
             $list = $saved->isEmpty()
                 ? array_map(fn (array $data): array => $data + $defaults, $section['rows'])
                 : $saved->get($section['key'], collect())->map(fn (LogistikFormRow $r): array => $r->data)->values()->all();
@@ -110,8 +134,9 @@ class LogistikFormRows
                 $list[] = [];
             }
 
-            foreach ($list as $data) {
+            foreach ($list as $position => $data) {
                 $rows[] = [
+                    'id' => $ids[$position] ?? null,
                     'section' => $section['key'],
                     'data' => $definition->compute($data),
                     'image_urls' => collect($images)
@@ -138,22 +163,60 @@ class LogistikFormRows
     }
 
     /**
-     * The row's values without computed columns (recomputed on read), kept
-     * image paths of this form's folder and new uploads — or null when the
-     * row is blank.
+     * Refuses a filled row without its foto eviden, before any upload reaches
+     * the disk; a row already saved without one stays savable.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  Collection<int, LogistikFormRow>  $saved
+     * @param  list<string>  $savedPhotos
+     */
+    private function requireEvidence(Request $request, LogistikForm $definition, Unit $unit, array $rows, Collection $saved, array $savedPhotos): void
+    {
+        $evidence = new RequiredEvidence;
+
+        foreach ($definition->imageKeys() as $key) {
+            foreach ($rows as $index => $row) {
+                $upload = $request->file("rows.{$index}.files.{$key}");
+                $data = $this->clean($definition, $unit, (array) ($row['data'] ?? []), [], $savedPhotos);
+                if ($data === null && ! $upload instanceof UploadedFile) {
+                    continue;
+                }
+
+                $old = $saved->get((int) ($row['id'] ?? 0));
+                $evidence->photo(
+                    "rows.{$index}.data.{$key}",
+                    $definition->entryName().' no. '.($index + 1),
+                    $upload instanceof UploadedFile || ($data[$key] ?? null) !== null,
+                    $old !== null && ($old->data[$key] ?? null) === null,
+                );
+            }
+        }
+
+        $evidence->validate();
+    }
+
+    /**
+     * @param  list<string>  $images
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<string>
+     */
+    private function photosOf(array $images, array $rows): array
+    {
+        return collect($rows)->flatMap(fn (array $data): array => array_values(array_filter(Arr::only($data, $images))))->all();
+    }
+
+    /**
+     * The row's values without computed columns (recomputed on read), the
+     * period's own photos sent back and new uploads — or null when the row is
+     * blank.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, UploadedFile>  $files
-     * @param  list<int>  $allowedFolderUnitIds
+     * @param  list<string>  $savedPhotos
      * @return array<string, mixed>|null
      */
-    private function clean(LogistikForm $definition, Unit $unit, array $data, array $files, array $allowedFolderUnitIds = []): ?array
+    private function clean(LogistikForm $definition, Unit $unit, array $data, array $files, array $savedPhotos): ?array
     {
-        $folder = "logistik/form/{$definition->key()}/{$unit->id}";
-        $allowedPrefixes = array_map(
-            fn (int $id): string => "logistik/form/{$definition->key()}/{$id}/",
-            $allowedFolderUnitIds === [] ? [$unit->id] : $allowedFolderUnitIds,
-        );
         $clean = [];
         $filled = false;
         $ticked = [];
@@ -168,8 +231,8 @@ class LogistikFormRows
 
             if ($column['type'] === 'image') {
                 $value = isset($files[$key]) && $files[$key] instanceof UploadedFile
-                    ? $files[$key]->store($folder, 'public')
-                    : (is_string($value) && collect($allowedPrefixes)->contains(fn (string $p): bool => str_starts_with($value, $p)) ? $value : null);
+                    ? $files[$key]->store("logistik/form/{$definition->key()}/{$unit->id}", 'public')
+                    : (in_array($value, $savedPhotos, true) ? $value : null);
                 $filled = $filled || $value !== null;
             } elseif ($column['type'] === 'check') {
                 // One tick per `exclusive` group (e.g. Open / Close): the first one wins.
@@ -204,15 +267,15 @@ class LogistikFormRows
             ->contains(fn (array $row): bool => ($row[$key] ?? null) === $value);
     }
 
+    /**
+     * Public media URL for the page & the editable report, or a resized data URI for dompdf.
+     */
     private function imageUrl(string $path, bool $embed): ?string
     {
-        $disk = Storage::disk('public');
-        if (! $disk->exists($path)) {
+        if (! Storage::disk('public')->exists($path)) {
             return null;
         }
 
-        return $embed
-            ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
-            : $disk->url($path);
+        return $embed ? PdfPhoto::dataUri($path, maxSide: 280) : PublicMediaController::url($path);
     }
 }

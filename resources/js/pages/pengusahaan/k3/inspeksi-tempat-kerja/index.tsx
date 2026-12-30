@@ -943,11 +943,9 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                             {it.status ===
                                                             status
                                                                 ? can_write
-                                                                    ? '●'
+                                                                    ? '✓'
                                                                     : 'x'
-                                                                : can_write
-                                                                  ? '○'
-                                                                  : ''}
+                                                                : ''}
                                                         </td>
                                                     ),
                                                 )}

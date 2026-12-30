@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { applyStyle, buildDocumentHeader, downloadWorkbook, mergeCells, SPECS } from '@/lib/jadwal-excel';
+import { applyStyle, buildDocumentHeader, downloadWorkbook, loadCellPhoto, mergeCells, SPECS } from '@/lib/jadwal-excel';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 
 /**
@@ -25,7 +25,14 @@ export type FormColumn = {
 export type FormSection = { key: string; title: string | null; blank_rows: number; totals: string[] };
 export type FormDefinition = { key: string; title: string; kop: string; description: string; orientation: 'portrait' | 'landscape'; columns: FormColumn[]; sections: FormSection[]; notes: string[] };
 export type FormValue = string | number | null;
-export type FormRow = { section: string; data: Record<string, FormValue>; image_urls: Record<string, string> };
+export type FormRow = {
+    id?: number | null;
+    section: string;
+    data: Record<string, FormValue>;
+    image_urls: Record<string, string>;
+    /** Photos picked and not saved yet, per image column. */
+    files?: Record<string, File>;
+};
 export type FormSummary = { title: string; columns: string[]; rows: (string | number)[][] } | null;
 
 const num = (value: FormValue | undefined): number => {
@@ -192,21 +199,31 @@ export async function downloadLogistikFormWorkbook(form: FormDefinition, unitNam
             r++;
         }
 
-        const sectionRows = rows.filter((row) => row.section === section.key).map((row) => computeRow(columns, row.data));
+        const saved = rows.filter((row) => row.section === section.key);
+        const sectionRows = saved.map((row) => computeRow(columns, row.data));
+        const photos: Record<string, number> = {};
 
-        sectionRows.forEach((data, index) => {
+        for (const [index, data] of sectionRows.entries()) {
             put(worksheet, r, 1, index + 1, { ...CELL, align: 'center' });
-            columns.forEach((column, i) => {
-                const value = excelCellValue(column, data[column.key]);
-                put(worksheet, r, i + 2, value, { ...CELL, align: ALIGN[column.align ?? 'l'] });
-            });
+
+            for (const [i, column] of columns.entries()) {
+                const photo = column.type === 'image' ? await loadCellPhoto(saved[index].image_urls[column.key], saved[index].files?.[column.key]) : null;
+                put(worksheet, r, i + 2, photo ? '' : excelCellValue(column, data[column.key]), { ...CELL, align: ALIGN[column.align ?? 'l'] });
+
+                if (photo) {
+                    worksheet.addImage(workbook.addImage(photo), { tl: { col: i + 1.1, row: r - 1 + 0.1 }, ext: { width: 96, height: 64 } });
+                    worksheet.getRow(r).height = 54;
+                    photos[column.key] = (photos[column.key] ?? 0) + 1;
+                }
+            }
+
             r++;
-        });
+        }
 
         if (section.totals.length > 0) {
             const totals = sectionTotals(section, sectionRows);
             put(worksheet, r, 1, '', CELL);
-            columns.forEach((column, i) => put(worksheet, r, i + 2, i === 0 ? 'Total' : totals[column.key] ?? '', { ...CELL, bold: true, align: 'center' }));
+            columns.forEach((column, i) => put(worksheet, r, i + 2, i === 0 ? 'Total' : photos[column.key] ? `${photos[column.key]} foto` : totals[column.key] ?? '', { ...CELL, bold: true, align: 'center' }));
             r++;
         }
     }

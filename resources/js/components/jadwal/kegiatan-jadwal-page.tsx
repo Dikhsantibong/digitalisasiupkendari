@@ -45,6 +45,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import {
     useCompactLayout,
     useSimplifiedMobileInput,
@@ -168,6 +169,7 @@ export function KegiatanJadwalPage({
     const [rows, setRows] = useState<Row[]>(() => hydrate(initialRows));
     const [nextKey, setNextKey] = useState(initialRows.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     const simplified = useSimplifiedMobileInput();
@@ -587,7 +589,7 @@ export function KegiatanJadwalPage({
                         unit={unit.name}
                         period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
                         dirty={dirty}
-                        hint="Klik kotak tanggal untuk menandai pelaksanaan. Kegiatan yang punya input di sistem tercentang otomatis dari realisasinya, dan tetap bisa diubah manual."
+                        hint="Klik kotak tanggal untuk menandai pelaksanaan, atau tekan lalu geser untuk beberapa kotak sekaligus. Kegiatan yang punya input di sistem tercentang otomatis dari realisasinya, dan tetap bisa diubah manual."
                         actions={
                             <>
                                 {dirty && (
@@ -1023,12 +1025,22 @@ export function KegiatanJadwalPage({
                                                                                     key={
                                                                                         d.day
                                                                                     }
-                                                                                    onClick={() =>
-                                                                                        toggleDay(
-                                                                                            row._key,
-                                                                                            d.day,
-                                                                                        )
-                                                                                    }
+                                                                                    {...dragCell(
+                                                                                        {
+                                                                                            value: isDone,
+                                                                                            next: !isDone,
+                                                                                            locked:
+                                                                                                !isDone &&
+                                                                                                isFuture(
+                                                                                                    d.day,
+                                                                                                ),
+                                                                                            apply: () =>
+                                                                                                toggleDay(
+                                                                                                    row._key,
+                                                                                                    d.day,
+                                                                                                ),
+                                                                                        },
+                                                                                    )}
                                                                                     className={`border border-black text-center font-bold transition-colors select-none ${
                                                                                         d.is_red
                                                                                             ? 'print-red-cell bg-[#ff0000] text-white'

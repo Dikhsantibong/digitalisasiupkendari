@@ -17,6 +17,7 @@ use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Logistik\LogistikShiftAttendance;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
+use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\LogistikJadwal;
@@ -63,13 +64,14 @@ class JadwalSheetController extends Controller
 
         // Each sheet has its own page: resources/js/pages/logistik/{jadwal|input}/{sheet}/index.tsx.
         $menu = LogistikJadwal::sheet($jadwal)['menu'];
+        $columns = LogistikJadwal::columns($jadwal, $month, $year);
 
         return Inertia::render("logistik/{$menu}/{$jadwal}/index", [
-            'sheet' => ['key' => $jadwal, ...LogistikJadwal::sheet($jadwal), 'yearly' => LogistikJadwal::yearly($jadwal), 'evidence' => LogistikJadwal::hasEvidence($jadwal) ? LogistikJadwal::EVIDENCE_PER_ROW : 0],
+            'sheet' => ['key' => $jadwal, ...LogistikJadwal::sheet($jadwal), 'yearly' => LogistikJadwal::yearly($jadwal), 'evidence' => LogistikJadwal::hasEvidence($jadwal) ? LogistikJadwal::EVIDENCE_PER_ROW : 0, 'default_target' => LogistikJadwal::defaultTarget($jadwal, count($columns))],
             'sections' => LogistikJadwal::sections($jadwal),
             'codes' => LogistikJadwal::codes($jadwal),
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'day' => $this->activeDay($request, $month, $year)],
             'options' => [
                 ...$this->logistikFilterOptions($units),
                 'employees' => Employee::query()
@@ -79,7 +81,7 @@ class JadwalSheetController extends Controller
                     ->get(['id', 'name', 'position'])
                     ->all(),
             ],
-            'columns' => LogistikJadwal::columns($jadwal, $month, $year),
+            'columns' => $columns,
             'rows' => $this->rows($jadwal, $unit, $month, $year),
             'has_saved' => $jadwal === 'shift'
                 ? $this->shiftAttendance->hasData($unit, $month, $year)
@@ -387,6 +389,24 @@ class JadwalSheetController extends Controller
             'orientation' => LogistikJadwal::orientation($jadwal),
             ...JadwalPdf::logos(),
         ]];
+    }
+
+    /**
+     * The date an Inspeksi 5S5R opens on: the one of the link (?day=), else
+     * today in the current month, else the 1st.
+     */
+    private function activeDay(Request $request, int $month, int $year): int
+    {
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        $requested = $request->integer('day');
+
+        if ($requested >= 1 && $requested <= $daysInMonth) {
+            return $requested;
+        }
+
+        $now = Carbon::now(PresenceRecorder::TIMEZONE);
+
+        return $now->month === $month && $now->year === $year ? $now->day : 1;
     }
 
     private function ensureSheet(string $jadwal): void

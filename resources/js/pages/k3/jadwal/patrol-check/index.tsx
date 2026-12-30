@@ -39,12 +39,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { rowsReadyToSave } from '@/lib/inline-rows';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import patrolCheck from '@/routes/k3/jadwal/patrol-check';
@@ -128,6 +130,7 @@ export default function K3PatrolCheckPage({
     const [rows, setRows] = useState<Row[]>(() => hydrate(initialRows));
     const [nextKey, setNextKey] = useState(initialRows.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone (user, 2026-12-03): no PDF in the bar inside the shell — print from desktop.
@@ -431,15 +434,21 @@ export default function K3PatrolCheckPage({
             return (
                 <td
                     key={`${category}-${d.day}`}
-                    onClick={() => toggleCell(row._key, category, d.day)}
+                    {...dragCell({
+                        value: on,
+                        next: !on,
+                        group: category,
+                        locked: fromInput,
+                        apply: () => toggleCell(row._key, category, d.day),
+                    })}
                     className={`border border-black text-center text-[11px] font-bold transition-colors select-none ${color || 'hover:bg-muted/40'} ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                     title={
                         fromInput
                             ? `Tanggal ${d.day} (${d.dow}) — Otomatis terealisasi dari input`
-                            : `Tanggal ${d.day} (${d.dow}) — ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'batalkan' : 'tandai (1)'}`
+                            : `Tanggal ${d.day} (${d.dow}) — ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'batalkan' : 'tandai'}`
                     }
                 >
-                    {fromInput ? '✓' : on ? '1' : ''}
+                    {!on ? '' : DONE_MARK}
                 </td>
             );
         });
@@ -626,7 +635,7 @@ export default function K3PatrolCheckPage({
                         unit={unit.name}
                         period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
                         dirty={dirty}
-                        hint="Klik kotak tanggal pada baris RENC / REAL — otomatis terisi 1. Target = jumlah rencana, persentase = realisasi ÷ target."
+                        hint="Klik kotak tanggal pada baris RENC / REAL, atau tekan lalu geser untuk beberapa tanggal sekaligus. Target = jumlah rencana, persentase = realisasi ÷ target."
                         actions={
                             <>
                                 {dirty && (

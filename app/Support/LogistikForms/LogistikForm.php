@@ -11,6 +11,7 @@ namespace App\Support\LogistikForms;
  * subclass to {@see LogistikForms::ALL}.
  *
  * Column: key, label, type (text|textarea|number|select|date|check|image|computed),
+ * where every image column is a foto eviden, required on each filled row;
  * options (select), group (header spanning adjacent columns), width (px),
  * align (l|c|r), default (value of a new row), exclusive (check columns of one
  * group allow one tick per row, stored as 1, e.g. Open / Close), computed:
@@ -54,6 +55,12 @@ abstract class LogistikForm
     public function compact(): bool
     {
         return false;
+    }
+
+    /** What one row is, in the messages about its foto eviden ("PTW no. 3"). */
+    public function entryName(): string
+    {
+        return 'Baris';
     }
 
     /** Minimum PDF row height (px); taller for forms holding photos. */
@@ -108,6 +115,16 @@ abstract class LogistikForm
         }
 
         return $data;
+    }
+
+    /**
+     * Keys of the photo columns.
+     *
+     * @return list<string>
+     */
+    public function imageKeys(): array
+    {
+        return array_column(array_filter($this->columns(), fn (array $column): bool => $column['type'] === 'image'), 'key');
     }
 
     /**

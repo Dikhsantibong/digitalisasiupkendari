@@ -39,6 +39,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -51,6 +52,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
@@ -215,6 +217,7 @@ export default function JadwalCommissioningTestIndex({
     const [mobileEditing, setMobileEditing] = useState(false);
     const [initialMonth] = useState(() => new Date().getMonth() + 1);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
 
     // Dialog state for adding machine from Master Data Mesin or custom name
@@ -1165,13 +1168,12 @@ export default function JadwalCommissioningTestIndex({
                                                                         return (
                                                                             <td
                                                                                 key={`50-${key}`}
-                                                                                onClick={() =>
-                                                                                    handleToggleCell(
-                                                                                        rIdx,
-                                                                                        '50',
-                                                                                        key,
-                                                                                    )
-                                                                                }
+                                                                                {...dragCell({
+                                                                                    value: isMarked,
+                                                                                    next: !isMarked,
+                                                                                    group: '50',
+                                                                                    apply: () => handleToggleCell(rIdx, '50', key),
+                                                                                })}
                                                                                 className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                                     isMarked
                                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1180,7 +1182,7 @@ export default function JadwalCommissioningTestIndex({
                                                                                 title={`Klik untuk ubah 50% Bln ${mIdx + 1}`}
                                                                             >
                                                                                 {isMarked
-                                                                                    ? '1'
+                                                                                    ? DONE_MARK
                                                                                     : ''}
                                                                             </td>
                                                                         );
@@ -1229,13 +1231,12 @@ export default function JadwalCommissioningTestIndex({
                                                                         return (
                                                                             <td
                                                                                 key={`75-${key}`}
-                                                                                onClick={() =>
-                                                                                    handleToggleCell(
-                                                                                        rIdx,
-                                                                                        '75',
-                                                                                        key,
-                                                                                    )
-                                                                                }
+                                                                                {...dragCell({
+                                                                                    value: isMarked,
+                                                                                    next: !isMarked,
+                                                                                    group: '75',
+                                                                                    apply: () => handleToggleCell(rIdx, '75', key),
+                                                                                })}
                                                                                 className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                                     isMarked
                                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1244,7 +1245,7 @@ export default function JadwalCommissioningTestIndex({
                                                                                 title={`Klik untuk ubah 75% Bln ${mIdx + 1}`}
                                                                             >
                                                                                 {isMarked
-                                                                                    ? '1'
+                                                                                    ? DONE_MARK
                                                                                     : ''}
                                                                             </td>
                                                                         );
@@ -1273,13 +1274,12 @@ export default function JadwalCommissioningTestIndex({
                                                                         return (
                                                                             <td
                                                                                 key={`100-${key}`}
-                                                                                onClick={() =>
-                                                                                    handleToggleCell(
-                                                                                        rIdx,
-                                                                                        '100',
-                                                                                        key,
-                                                                                    )
-                                                                                }
+                                                                                {...dragCell({
+                                                                                    value: isMarked,
+                                                                                    next: !isMarked,
+                                                                                    group: '100',
+                                                                                    apply: () => handleToggleCell(rIdx, '100', key),
+                                                                                })}
                                                                                 className={`cursor-pointer border border-black px-0.5 py-1 text-center font-bold transition-colors dark:border-white ${
                                                                                     isMarked
                                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1288,7 +1288,7 @@ export default function JadwalCommissioningTestIndex({
                                                                                 title={`Klik untuk ubah 100% Bln ${mIdx + 1}`}
                                                                             >
                                                                                 {isMarked
-                                                                                    ? '1'
+                                                                                    ? DONE_MARK
                                                                                     : ''}
                                                                             </td>
                                                                         );

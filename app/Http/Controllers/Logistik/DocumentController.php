@@ -45,8 +45,11 @@ class DocumentController extends Controller
      *      table embedded from its own PDF view.
      * v3 = adds the Laporan Permit To Work Pembangkit input form and the Jadwal
      *      Pemeliharaan & Jadwal Piket Patrol Check sheets.
+     * v5 = Eviden Foto column in the Laporan Permit To Work (2026-12-31).
+     * v6 = Inspeksi 5S5R over the dates of the month; a blue cell instead of 1 for a
+     *      rencana in the Jadwal Kegiatan & Pembuatan IK (2026-12-31).
      */
-    private const BODY_VERSION = 4;
+    private const BODY_VERSION = 6;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN LOGISTIK & GUDANG PEMBANGKIT';
 

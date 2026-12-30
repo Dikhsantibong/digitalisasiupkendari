@@ -10,15 +10,16 @@ import {
 } from '@/components/mobile/entry-screen';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
+import { dayLabel } from '@/lib/logistik-jadwal-excel';
 import { REQUIRED_BOX, needsEvidence } from '@/lib/required-mark';
 
 /**
  * Phone layout of the Laporan Inspeksi Checklist 5S5R Logistik & Gudang
  * (layout `checklist`), copying the operator Program 5S 5R entry flow (user,
- * 2026-12-03): a list of the filled pelaksanaan → a form screen per
- * pelaksanaan with the slot strip, a header card with "Isi Standar", one card
- * per 5S5R section (Ringkas … Rajin) with a tick per item and the item's
- * eviden photos. Data & save stay in LogistikJadwalSheetPage (code `D` per slot).
+ * 2026-12-03): a list of the filled dates → a form screen per date with the
+ * date strip, a header card with "Isi Standar", one card per 5S5R section
+ * (Ringkas … Rajin) with a tick per item and the item's eviden photos. Data &
+ * save stay in LogistikJadwalSheetPage (code `D` per date, user 2026-12-31).
  */
 export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
     const {
@@ -26,28 +27,27 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
         sections,
         columns,
         rows,
+        filters,
         periodLabel,
         canWrite,
         dirty,
         saving,
         uploads,
     } = props;
-    const [formOpen, setFormOpen] = useState(
-        () =>
-            typeof window !== 'undefined' &&
-            new URLSearchParams(window.location.search).get('form') === '1',
-    );
+    // A to-do link (?day=) opens that date's form, as on the other 5S5R pages.
+    const [formOpen, setFormOpen] = useState(() => {
+        if (typeof window === 'undefined') {
+            return false;
+        }
+
+        const link = new URLSearchParams(window.location.search);
+
+        return link.has('day') || link.get('form') === '1';
+    });
     const filledSlots = columns.filter((c) =>
         rows.some((row) => !!row.days[String(c.col)]),
     );
-    const firstEmpty =
-        columns.find((c) => !rows.some((row) => !!row.days[String(c.col)]))
-            ?.col ??
-        columns[columns.length - 1]?.col ??
-        1;
-    const [selected, setSelected] = useState(() =>
-        filledSlots.length > 0 ? firstEmpty : (columns[0]?.col ?? 1),
-    );
+    const [selected, setSelected] = useState(filters.day);
 
     const slot = columns.find((c) => c.col === selected) ?? columns[0];
     const isDone = (index: number, col: number) =>
@@ -88,10 +88,10 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
             <MobileEntryList
                 heading={`Inspeksi 5S5R ${periodLabel}`}
                 count={filledSlots.length}
-                empty={`Belum ada Inspeksi 5S5R ${periodLabel}. Tekan Tambah untuk mengisi pelaksanaan.`}
+                empty={`Belum ada Inspeksi 5S5R ${periodLabel}. Tekan Tambah untuk mengisi.`}
                 canWrite={canWrite}
                 onAdd={() => {
-                    setSelected(firstEmpty);
+                    setSelected(filters.day);
                     setFormOpen(true);
                 }}
                 onSave={() => props.onSave()}
@@ -104,8 +104,7 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
                     return (
                         <MobileEntryCard
                             key={c.col}
-                            title={`Pelaksanaan ke-${c.col}`}
-                            subtitle={periodLabel}
+                            title={`${dayLabel(c)} ${periodLabel}`}
                             badge={
                                 <EntryBadge
                                     tone={done >= itemCount ? 'done' : 'open'}
@@ -113,7 +112,9 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
                                     {done}/{itemCount} terisi
                                 </EntryBadge>
                             }
-                            meta={[['Foto eviden', `${photoCount} foto`]]}
+                            meta={[
+                                ['Foto eviden bulan ini', `${photoCount} foto`],
+                            ]}
                             onClick={() => {
                                 setSelected(c.col);
                                 setFormOpen(true);
@@ -127,7 +128,7 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
 
     return (
         <MobileFormScreen
-            title={slot ? `Pelaksanaan ke-${slot.col}` : 'Inspeksi 5S5R'}
+            title={slot ? `${dayLabel(slot)} ${periodLabel}` : 'Inspeksi 5S5R'}
             subtitle="Inspeksi Checklist 5S5R"
             onBack={() => setFormOpen(false)}
             canWrite={canWrite}
@@ -139,7 +140,8 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
                 items={columns.map((c) => ({
                     key: String(c.col),
                     label: String(c.col),
-                    sub: 'ke',
+                    sub: c.dow,
+                    isRed: c.is_red,
                     done: rows.some((row) => !!row.days[String(c.col)]),
                 }))}
                 value={String(slot?.col ?? '')}
@@ -150,7 +152,7 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
                     <div className="min-w-0">
                         <p className="text-[13px] font-semibold text-foreground">
-                            Pelaksanaan ke-{slot.col} · {periodLabel}
+                            {dayLabel(slot)} {periodLabel}
                         </p>
                         <p className="truncate text-[11px] text-muted-foreground">
                             {doneCount(slot.col)}/{itemCount} item dilaksanakan

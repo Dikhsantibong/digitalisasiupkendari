@@ -31,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmDelete } from '@/lib/confirm-dialog';
 import { markRealisasiDays, normalizeJadwalRows, toDayList, realisasiDays, toggleRealisasiDay } from '@/lib/day-list';
@@ -157,6 +158,7 @@ export default function PdmJadwalHarianIndex({
     const [meta, setMeta] = useState<DocumentMeta>(initialMeta);
     const [isSaving, setIsSaving] = useState(false);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -986,7 +988,12 @@ return { ...SPECS.cellLeft, fill: baseBg };
                                             return (
                                                 <td
                                                     key={d.day}
-                                                    onClick={() => handleToggleDay(rIdx, d.day)}
+                                                    {...dragCell({
+                                                        value: isMarked,
+                                                        next: !isMarked,
+                                                        locked: !isMarked && isFuture(d.day),
+                                                        apply: () => handleToggleDay(rIdx, d.day),
+                                                    })}
                                                     className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
                                                         isRed
                                                             ? 'bg-[#ff0000] text-white'

@@ -10,6 +10,7 @@ import type { EmployeeOption } from '@/components/jadwal/employee-picker';
 import { LogistikChecklist5s5rMobile } from '@/components/logistik/checklist-5s5r-mobile';
 import { LogistikSheetMobile } from '@/components/logistik/jadwal-sheet-mobile';
 import { LogistikPatrolCheckMobile } from '@/components/logistik/patrol-check-mobile';
+import { DaySelect } from '@/components/operasi/day-select';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -17,15 +18,19 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
+import { DONE_MARK, DRAG_HINT } from '@/lib/jadwal-mark';
 import {
     dailyProgress,
+    dayLabel,
     downloadLogistikJadwalWorkbook,
     jadwalProgress,
     maturityLevel,
@@ -46,7 +51,8 @@ import logistikJadwal from '@/routes/logistik/jadwal';
 import jadwalSheet from '@/routes/logistik/jadwal/sheet';
 import type { IdName } from '@/types';
 
-type Filters = { unit_id: number; month: number; year: number };
+/** `day`: the date the Inspeksi 5S5R opens on. */
+type Filters = { unit_id: number; month: number; year: number; day: number };
 
 export type LogistikJadwalSheetPageProps = {
     sheet: JadwalSheetDef;
@@ -101,6 +107,44 @@ const blankRow = (section: string | null = null): JadwalRow => ({
     evidence_urls: [],
 });
 
+/** One cell set by hand, with the realisasi of the inputs kept next to it. */
+const withCode = (row: JadwalRow, col: number, nextCode: string): JadwalRow => {
+    let synced = row.synced_days ?? [];
+    let off = row.jadwal_off ?? [];
+    const manual = { ...(row.days_manual ?? row.days) };
+
+    if (off.includes(col) && nextCode === 'D') {
+        // The input counts again; a rencana typed there stays.
+        synced = [...synced, col];
+        off = off.filter((d) => d !== col);
+    } else {
+        if (synced.includes(col)) {
+            // Jadwal Kegiatan: a realisasi from the input can be taken off by hand.
+            synced = synced.filter((d) => d !== col);
+            off = [...off, col];
+        }
+
+        if (nextCode === '') {
+            delete manual[String(col)];
+        } else {
+            manual[String(col)] = nextCode;
+        }
+    }
+
+    const days = { ...manual };
+    synced.forEach((d) => {
+        days[String(d)] = 'D';
+    });
+
+    return {
+        ...row,
+        days_manual: manual,
+        days,
+        synced_days: synced,
+        jadwal_off: off,
+    };
+};
+
 /** Sheets with the Isi Otomatis (Senin & Jumat) button — JadwalSheetController::AUTO_FILL_SHEETS. */
 const AUTO_FILL_SHEETS = ['5s5r', 'piket-patrol-check', 'piket'];
 
@@ -139,9 +183,12 @@ export function LogistikJadwalSheetPage({
     const [saving, setSaving] = useState(false);
     const [autoFilling, setAutoFilling] = useState(false);
     const [exporting, setExporting] = useState(false);
+    // Inspeksi 5S5R: the date being filled in (user, 2026-12-31).
+    const [selectedDay, setSelectedDay] = useState(filters.day);
     const compact = useCompactLayout();
     const isAutoShift = sheet.layout === 'shift';
     const editable = can_write && !isAutoShift;
+    const dragCell = useDragCells(can_write);
     const hasAutoFill = AUTO_FILL_SHEETS.includes(sheet.key);
 
     const routes = sheet.menu === 'input' ? inputSheet : jadwalSheet;
@@ -186,7 +233,7 @@ export function LogistikJadwalSheetPage({
 
         router.get(
             routes.index(sheet.key).url,
-            { ...filters, ...patch },
+            { ...query, ...patch },
             { preserveScroll: true },
         );
     };
@@ -206,46 +253,21 @@ export function LogistikJadwalSheetPage({
 
     const canAdjustInput = sheet.key === 'kegiatan';
 
+    // Works on the current rows: a drag sets several cells between two renders.
     const setCode = (index: number, col: number, nextCode: string) => {
-        const targetRow = rows[index];
-
-        let synced = targetRow.synced_days ?? [];
-        let off = targetRow.jadwal_off ?? [];
-        const restored = off.includes(col) && nextCode === 'D';
-        const manual = { ...(targetRow.days_manual ?? targetRow.days) };
-
-        if (synced.includes(col)) {
-            // Jadwal Kegiatan: a realisasi from the input can be taken off by hand.
-            if (!canAdjustInput || nextCode === 'D') {
-                return;
-            }
-
-            synced = synced.filter((d) => d !== col);
-            off = [...off, col];
-        } else if (restored) {
-            synced = [...synced, col];
-            off = off.filter((d) => d !== col);
+        if (
+            (rows[index].synced_days ?? []).includes(col) &&
+            (!canAdjustInput || nextCode === 'D')
+        ) {
+            return;
         }
 
-        if (restored) {
-            // The input counts again; a rencana typed there stays.
-        } else if (nextCode === '') {
-            delete manual[String(col)];
-        } else {
-            manual[String(col)] = nextCode;
-        }
-
-        const days = { ...manual };
-        synced.forEach((d) => {
-            days[String(d)] = 'D';
-        });
-
-        updateRow(index, {
-            days_manual: manual,
-            days,
-            synced_days: synced,
-            jadwal_off: off,
-        });
+        setRows((current) =>
+            current.map((row, i) =>
+                i === index ? withCode(row, col, nextCode) : row,
+            ),
+        );
+        setDirty(true);
     };
 
     const code = (row: JadwalRow, col: number) => row.days[String(col)] ?? '';
@@ -525,15 +547,21 @@ export function LogistikJadwalSheetPage({
     ) => (
         <td
             key={column.col}
-            onClick={() =>
-                can_write &&
-                (!fromInput || canAdjustInput) &&
-                setCode(
-                    index,
-                    column.col,
-                    NEXT_CODE[cycle][code(rows[index], column.col)] ?? '',
-                )
-            }
+            {...dragCell<string>({
+                value: code(rows[index], column.col),
+                next: NEXT_CODE[cycle][code(rows[index], column.col)] ?? '',
+                locked: fromInput && !canAdjustInput,
+                apply: (next) => {
+                    // The first mark of the cycle (rencana, normal) only fills
+                    // empty cells: dragging it never undoes a realisasi or a T.
+                    if (
+                        next !== NEXT_CODE[cycle][''] ||
+                        code(rows[index], column.col) === ''
+                    ) {
+                        setCode(index, column.col, next);
+                    }
+                },
+            })}
             className={`${td} h-7 w-7 text-center text-[11px] font-semibold select-none ${can_write && (!fromInput || canAdjustInput) ? 'cursor-pointer' : ''} ${className}`}
             title={
                 fromInput
@@ -545,7 +573,7 @@ export function LogistikJadwalSheetPage({
         </td>
     );
 
-    /** Kegiatan & IK: one line per row; 1 = rencana, ✓ = realisasi. */
+    /** Kegiatan & IK: one line per row; blue = rencana, ✓ = realisasi. */
     const rdCell = (index: number, column: JadwalColumn) => {
         const value = code(rows[index], column.col);
         const fromInput = (rows[index].synced_days ?? []).includes(column.col);
@@ -553,17 +581,17 @@ export function LogistikJadwalSheetPage({
             ? 'bg-emerald-500/25 text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100 font-bold'
             : value === 'D'
               ? 'bg-emerald-200 dark:bg-emerald-900'
-              : column.is_red
-                ? 'bg-red-500/80 text-white'
-                : value === 'R'
-                  ? 'bg-sky-100 dark:bg-sky-950'
+              : value === 'R'
+                ? 'bg-sky-100 dark:bg-sky-950'
+                : column.is_red
+                  ? 'bg-red-500/80 text-white'
                   : 'hover:bg-muted';
 
         return toggleCell(
             index,
             column,
             'rd',
-            value === 'D' ? '✓' : value === 'R' ? '1' : '',
+            value === 'D' ? DONE_MARK : '',
             tone,
             fromInput,
         );
@@ -828,18 +856,21 @@ export function LogistikJadwalSheetPage({
                                     return (
                                         <td
                                             key={column.col}
-                                            onClick={() =>
-                                                can_write &&
-                                                setCode(
-                                                    index,
-                                                    column.col,
-                                                    planned ? '' : 'R',
-                                                )
-                                            }
+                                            {...dragCell({
+                                                value: planned,
+                                                next: !planned,
+                                                group: 'rencana',
+                                                apply: (on) =>
+                                                    setCode(
+                                                        index,
+                                                        column.col,
+                                                        on ? 'R' : '',
+                                                    ),
+                                            })}
                                             className={`${td} h-7 w-7 cursor-pointer text-center text-[11px] font-semibold select-none ${planned ? 'bg-sky-100 dark:bg-sky-950' : column.is_red ? 'bg-red-50 dark:bg-red-950/40' : 'hover:bg-muted'}`}
                                             title={`Rencana tanggal ${column.col}`}
                                         >
-                                            {planned ? '1' : ''}
+                                            {planned ? DONE_MARK : ''}
                                         </td>
                                     );
                                 })}
@@ -896,15 +927,18 @@ export function LogistikJadwalSheetPage({
                                     return (
                                         <td
                                             key={column.col}
-                                            onClick={() =>
-                                                can_write &&
-                                                !fromInput &&
-                                                setCode(
-                                                    index,
-                                                    column.col,
-                                                    done ? 'R' : 'D',
-                                                )
-                                            }
+                                            {...dragCell({
+                                                value: done,
+                                                next: !done,
+                                                group: 'realisasi',
+                                                locked: fromInput,
+                                                apply: (on) =>
+                                                    setCode(
+                                                        index,
+                                                        column.col,
+                                                        on ? 'D' : 'R',
+                                                    ),
+                                            })}
                                             className={`${td} h-7 w-7 text-center text-[11px] font-semibold select-none ${can_write && !fromInput ? 'cursor-pointer' : ''} ${
                                                 fromInput
                                                     ? 'bg-emerald-500/25 font-bold text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100'
@@ -920,7 +954,7 @@ export function LogistikJadwalSheetPage({
                                                     : `Realisasi tanggal ${column.col}`
                                             }
                                         >
-                                            {fromInput ? '✓' : done ? '1' : ''}
+                                            {done ? DONE_MARK : ''}
                                         </td>
                                     );
                                 })}
@@ -1393,7 +1427,7 @@ export function LogistikJadwalSheetPage({
             </thead>
             <tbody>
                 {rows.map((row, index) => {
-                    const p = dailyProgress(row, columns.length);
+                    const p = dailyProgress(row, sheet.default_target);
 
                     return (
                         <tr key={index}>
@@ -1425,20 +1459,22 @@ export function LogistikJadwalSheetPage({
         </table>
     );
 
-    /** A 1/empty toggle cell (aplikasi & checklist). */
+    /** A ✓/empty toggle cell (aplikasi). */
     const doneCell = (index: number, column: JadwalColumn) => {
         const done = code(rows[index], column.col) === 'D';
 
         return (
             <td
                 key={column.col}
-                onClick={() =>
-                    can_write && setCode(index, column.col, done ? '' : 'D')
-                }
+                {...dragCell({
+                    value: done,
+                    next: !done,
+                    apply: (on) => setCode(index, column.col, on ? 'D' : ''),
+                })}
                 className={`${td} h-7 w-7 cursor-pointer text-center text-[11px] font-semibold select-none ${done ? 'bg-emerald-200 dark:bg-emerald-900' : column.is_red ? 'bg-red-50 dark:bg-red-950/40' : 'hover:bg-muted'}`}
                 title={`Kolom ${column.label}`}
             >
-                {done ? '1' : ''}
+                {done ? DONE_MARK : ''}
             </td>
         );
     };
@@ -1536,7 +1572,7 @@ export function LogistikJadwalSheetPage({
         const totals = sections.map((section) => {
             const list = rows
                 .filter((row) => row.section === section.key)
-                .map((row) => dailyProgress(row, columns.length));
+                .map((row) => dailyProgress(row, sheet.default_target));
 
             return {
                 section,
@@ -1546,6 +1582,11 @@ export function LogistikJadwalSheetPage({
         });
         const pct = (done: number, of: number) =>
             of > 0 ? `${Math.round((done / of) * 100)}%` : '0%';
+        const column = columns.find((c) => c.col === selectedDay) ?? columns[0];
+        const items = rows.filter((row) => row.nama.trim() !== '');
+        const doneOn = (list: JadwalRow[], col: number) =>
+            list.filter((row) => code(row, col) === 'D').length;
+        const filledDays = columns.filter((c) => doneOn(rows, c.col) > 0);
 
         return (
             <div className="flex flex-col gap-4 p-3">
@@ -1600,7 +1641,7 @@ export function LogistikJadwalSheetPage({
                                 </Button>
                             )}
                         </div>
-                        <table className="excel-sheet w-full min-w-[1300px] border-collapse text-xs">
+                        <table className="excel-sheet w-full min-w-[860px] border-collapse text-xs">
                             <thead className="bg-yellow-200 text-center text-[11px] font-semibold text-slate-900">
                                 <tr>
                                     <th rowSpan={2} className={`${th} w-10`}>
@@ -1612,7 +1653,7 @@ export function LogistikJadwalSheetPage({
                                     >
                                         {sheet.row_label}
                                     </th>
-                                    <th colSpan={columns.length} className={th}>
+                                    <th className={`${th} w-44`}>
                                         TANGGAL PELAKSANAAN
                                     </th>
                                     <th rowSpan={2} className={`${th} w-16`}>
@@ -1628,7 +1669,8 @@ export function LogistikJadwalSheetPage({
                                         rowSpan={2}
                                         className={`${th} min-w-52`}
                                     >
-                                        EVIDEN (maks. {sheet.evidence} foto)
+                                        EVIDEN BULAN INI (maks. {sheet.evidence}{' '}
+                                        foto)
                                     </th>
                                     {can_write && (
                                         <th
@@ -1637,7 +1679,13 @@ export function LogistikJadwalSheetPage({
                                         />
                                     )}
                                 </tr>
-                                {dayHeaders(false)}
+                                <tr>
+                                    <th
+                                        className={`${th} ${column.is_red ? 'text-red-600' : ''}`}
+                                    >
+                                        {dayLabel(column)} {periodLabel}
+                                    </th>
+                                </tr>
                             </thead>
                             <tbody>
                                 {rows.map((row, index) => {
@@ -1645,9 +1693,10 @@ export function LogistikJadwalSheetPage({
                                         return null;
                                     }
 
+                                    const done = code(row, column.col) === 'D';
                                     const p = dailyProgress(
                                         row,
-                                        columns.length,
+                                        sheet.default_target,
                                     );
                                     const number = rows
                                         .slice(0, index + 1)
@@ -1665,13 +1714,32 @@ export function LogistikJadwalSheetPage({
                                             <td className={`${td} p-0`}>
                                                 {namaInput(index)}
                                             </td>
-                                            {columns.map((column) =>
-                                                doneCell(index, column),
-                                            )}
+                                            <td
+                                                className={`${td} p-0 ${done ? 'bg-emerald-200 dark:bg-emerald-900' : ''}`}
+                                            >
+                                                <label className="flex h-8 cursor-pointer items-center justify-center gap-2 has-disabled:cursor-default">
+                                                    <Checkbox
+                                                        checked={done}
+                                                        disabled={!can_write}
+                                                        onCheckedChange={(
+                                                            checked,
+                                                        ) =>
+                                                            setCode(
+                                                                index,
+                                                                column.col,
+                                                                checked === true
+                                                                    ? 'D'
+                                                                    : '',
+                                                            )
+                                                        }
+                                                    />
+                                                    Dilaksanakan
+                                                </label>
+                                            </td>
                                             <td className={`${td} p-0`}>
                                                 {targetInput(
                                                     index,
-                                                    columns.length,
+                                                    sheet.default_target,
                                                 )}
                                             </td>
                                             <td
@@ -1694,58 +1762,147 @@ export function LogistikJadwalSheetPage({
                     </div>
                 ))}
 
-                <table className="excel-sheet w-[28rem] border-collapse text-xs">
-                    <thead className="bg-yellow-200 text-[11px] font-semibold text-slate-900">
-                        <tr>
-                            <th className={th}>AKUMULATIF</th>
-                            <th className={`${th} w-20`}>RENCANA</th>
-                            <th className={`${th} w-20`}>REALISASI</th>
-                            <th className={`${th} w-20`}>A. KINERJA</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {totals.map(({ section, rencana, realisasi }) => (
-                            <tr key={section.key}>
-                                <td className={`${td} p-1`}>
-                                    {section.title.split(' ')[0]}
-                                </td>
-                                <td className={`${td} p-1 text-center`}>
-                                    {rencana}
-                                </td>
-                                <td className={`${td} p-1 text-center`}>
-                                    {realisasi}
-                                </td>
-                                <td className={`${td} p-1 text-center`}>
-                                    {pct(realisasi, rencana)}
-                                </td>
+                <div className="flex flex-wrap items-start gap-4">
+                    <table className="excel-sheet w-[28rem] border-collapse text-xs">
+                        <thead className="bg-yellow-200 text-[11px] font-semibold text-slate-900">
+                            <tr>
+                                <th className={th}>AKUMULATIF</th>
+                                <th className={`${th} w-20`}>RENCANA</th>
+                                <th className={`${th} w-20`}>REALISASI</th>
+                                <th className={`${th} w-20`}>A. KINERJA</th>
                             </tr>
-                        ))}
-                        <tr className="font-semibold">
-                            <td className={`${td} p-1`}>TOTAL</td>
-                            <td className={`${td} p-1 text-center`}>
-                                {totals.reduce((sum, t) => sum + t.rencana, 0)}
-                            </td>
-                            <td className={`${td} p-1 text-center`}>
-                                {totals.reduce(
-                                    (sum, t) => sum + t.realisasi,
-                                    0,
-                                )}
-                            </td>
-                            <td className={`${td} p-1 text-center`}>
-                                {pct(
-                                    totals.reduce(
-                                        (sum, t) => sum + t.realisasi,
-                                        0,
-                                    ),
-                                    totals.reduce(
+                        </thead>
+                        <tbody>
+                            {totals.map(({ section, rencana, realisasi }) => (
+                                <tr key={section.key}>
+                                    <td className={`${td} p-1`}>
+                                        {section.title.split(' ')[0]}
+                                    </td>
+                                    <td className={`${td} p-1 text-center`}>
+                                        {rencana}
+                                    </td>
+                                    <td className={`${td} p-1 text-center`}>
+                                        {realisasi}
+                                    </td>
+                                    <td className={`${td} p-1 text-center`}>
+                                        {pct(realisasi, rencana)}
+                                    </td>
+                                </tr>
+                            ))}
+                            <tr className="font-semibold">
+                                <td className={`${td} p-1`}>TOTAL</td>
+                                <td className={`${td} p-1 text-center`}>
+                                    {totals.reduce(
                                         (sum, t) => sum + t.rencana,
                                         0,
-                                    ),
-                                )}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                                    )}
+                                </td>
+                                <td className={`${td} p-1 text-center`}>
+                                    {totals.reduce(
+                                        (sum, t) => sum + t.realisasi,
+                                        0,
+                                    )}
+                                </td>
+                                <td className={`${td} p-1 text-center`}>
+                                    {pct(
+                                        totals.reduce(
+                                            (sum, t) => sum + t.realisasi,
+                                            0,
+                                        ),
+                                        totals.reduce(
+                                            (sum, t) => sum + t.rencana,
+                                            0,
+                                        ),
+                                    )}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <table className="excel-sheet min-w-[34rem] flex-1 border-collapse text-xs">
+                        <thead className="bg-yellow-200 text-[11px] font-semibold text-slate-900">
+                            <tr>
+                                <th className={th}>
+                                    REKAP PELAKSANAAN BULAN INI
+                                </th>
+                                {sections.map((section) => (
+                                    <th
+                                        key={section.key}
+                                        className={`${th} w-16`}
+                                    >
+                                        {section.title.split(' ')[0]}
+                                    </th>
+                                ))}
+                                <th className={`${th} w-20`}>JUMLAH ITEM</th>
+                                <th className={`${th} w-24`} />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filledDays.length === 0 && (
+                                <tr>
+                                    <td
+                                        colSpan={sections.length + 3}
+                                        className={`${td} p-3 text-center text-muted-foreground`}
+                                    >
+                                        Belum ada tanggal yang diisi pada bulan
+                                        ini.
+                                    </td>
+                                </tr>
+                            )}
+                            {filledDays.map((c) => (
+                                <tr
+                                    key={c.col}
+                                    className={
+                                        c.col === column.col
+                                            ? 'bg-primary/5'
+                                            : ''
+                                    }
+                                >
+                                    <td
+                                        className={`${td} p-1 ${c.is_red ? 'text-red-600' : ''}`}
+                                    >
+                                        {dayLabel(c)} {periodLabel}
+                                    </td>
+                                    {sections.map((section) => (
+                                        <td
+                                            key={section.key}
+                                            className={`${td} p-1 text-center`}
+                                        >
+                                            {doneOn(
+                                                items.filter(
+                                                    (row) =>
+                                                        row.section ===
+                                                        section.key,
+                                                ),
+                                                c.col,
+                                            )}
+                                        </td>
+                                    ))}
+                                    <td
+                                        className={`${td} p-1 text-center font-semibold`}
+                                    >
+                                        {doneOn(items, c.col)}/{items.length}
+                                    </td>
+                                    <td className={`${td} p-1 text-center`}>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-7 text-xs"
+                                            disabled={c.col === column.col}
+                                            onClick={() =>
+                                                setSelectedDay(c.col)
+                                            }
+                                        >
+                                            {c.col === column.col
+                                                ? 'Dibuka'
+                                                : 'Buka'}
+                                        </Button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         );
     };
@@ -1903,20 +2060,17 @@ export function LogistikJadwalSheetPage({
     }
 
     const legend: Record<JadwalSheetDef['layout'], string> = {
-        kegiatan:
-            'Klik sel tanggal: kosong → 1 (rencana) → ✓ (realisasi). Target kosong = jumlah rencana.',
-        pelaksana:
-            'Klik sel baris RENCANA untuk menandai rencana, baris REALISASI untuk menandai terlaksana. Target kosong = jumlah rencana.',
+        kegiatan: `Klik sel tanggal: kosong → biru (rencana) → ${DONE_MARK} (realisasi). ${DRAG_HINT} Target kosong = jumlah rencana.`,
+        pelaksana: `Klik sel baris RENCANA untuk menandai rencana, baris REALISASI untuk menandai terlaksana. ${DRAG_HINT} Target kosong = jumlah rencana.`,
         shift: `Data ditarik otomatis dari absensi & jadwal kerja personil Logistik pada unit ini (tidak diinput manual). ${Object.entries(
             codes,
         )
             .map(([key, label]) => `${key} = ${label}`)
             .join(' · ')}.`,
-        ik: 'Klik sel bulan: kosong → 1 (rencana) → ✓ (realisasi). Rencana = IK yang dijadwalkan, Realisasi = IK yang selesai dibuat.',
-        patrol: `Klik sel tanggal: kosong → N (${codes.N ?? 'normal'}) → T (${codes.T ?? 'tidak normal'}). RNC kosong = jumlah hari dalam bulan.`,
-        aplikasi:
-            'Klik sel tanggal untuk menandai data sudah diinput (1). Target kosong = jumlah hari dalam bulan.',
-        checklist: `Klik sel pelaksanaan untuk menandai kegiatan dilaksanakan (1), lampirkan hingga ${sheet.evidence} foto eviden per item. Rencana kosong = ${columns.length}.`,
+        ik: `Klik sel bulan: kosong → biru (rencana) → ${DONE_MARK} (realisasi). ${DRAG_HINT} Rencana = IK yang dijadwalkan, Realisasi = IK yang selesai dibuat.`,
+        patrol: `Klik sel tanggal: kosong → N (${codes.N ?? 'normal'}) → T (${codes.T ?? 'tidak normal'}). ${DRAG_HINT} RNC kosong = jumlah hari dalam bulan.`,
+        aplikasi: `Klik sel tanggal untuk menandai data sudah diinput (${DONE_MARK}). ${DRAG_HINT} Target kosong = jumlah hari dalam bulan.`,
+        checklist: `Pilih tanggal, lalu centang item yang dilaksanakan pada tanggal itu dan lampirkan hingga ${sheet.evidence} foto eviden per item untuk sebulan. Rencana kosong = ${sheet.default_target}. PDF dan Excel memuat semua tanggal.`,
         maturity:
             'Pilih level 0–5 untuk setiap item (klik lagi untuk mengosongkan).',
     };
@@ -1965,6 +2119,19 @@ export function LogistikJadwalSheetPage({
                         }))}
                         className="w-28"
                     />
+                    {sheet.layout === 'checklist' && (
+                        <DaySelect
+                            days={columns.map((column) => ({
+                                day: column.col,
+                                label: dayLabel(column),
+                                filled: rows.some(
+                                    (row) => code(row, column.col) === 'D',
+                                ),
+                            }))}
+                            value={selectedDay}
+                            onChange={setSelectedDay}
+                        />
+                    )}
                     {dirty && (
                         <span className="pb-2 text-[13px] text-amber-600">
                             Ada perubahan belum disimpan.

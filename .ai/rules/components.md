@@ -25,3 +25,11 @@ User: "panel tanggal seperti ini harusnya sudah tidak ada, karena sebelumnya sud
 - Desktop: `components/operasi/day-select.tsx` (`DaySelect`: ‹ Tanggal ›, filled days marked "Terisi") in the filter card, right after Tahun. It takes no row of its own.
 - Phone: the entry list names the day; a month sheet edited day by day uses `components/mobile/day-strip.tsx` (one row, tap = dropdown list).
 - When the user asks to remove something "di seluruh halaman", check the desktop and the phone branch.
+
+## Jadwal cells: `useDragCells` and the one mark of `lib/jadwal-mark`
+User (2026-12-31): "tambahkan fungsi saat geser cursornya, bisa ganti status sekaligus … di jadwal kegiatan harian semua bagian. kemudian harusnya iconsnya konsisten, jangan campur antara angka dan ceklist"; then: "jangan pakai icons bulat, kosongkan saja jika datanya tidak ada". Every cell of a jadwal that changes status on a click gets `{...dragCell({ value, next, apply, group })}` from `hooks/use-drag-cells.ts` in place of `onClick`.
+- `apply` must update the state from its current value (`setRows((rows) => …)`): one drag changes several cells between two renders.
+- One mark: `DONE_MARK` ✓, in a RENCANA row as well as a REALISASI row. No "1", no bare "R", no ○ or ●; a cell without data is empty (no hidden text either: the Excel export reads the cell). Where one cell holds both, a planned day is empty and coloured, and its PDF and Excel do the same with a legend. The stored value ('1', 'R', 'D') stays as it is. `tests/Unit/ScheduleMarkTest.php` guards this.
+- `lib/keep-in-place.ts` holds the table under the cursor: the draft notice of the first change pushes it down about 100 px. Try a drag from a clean page, not only from a dirty one.
+- Only the mouse drags. A finger scrolls the table, so touch taps.
+- Not used where a click opens a menu or a brush is chosen first (P0–P5, the shift rows of the FLM).

@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { normalizeRencRealRows, toDayList } from '@/lib/day-list';
 import {
@@ -53,6 +54,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
@@ -131,6 +133,7 @@ export default function PdmJadwalProgram5s5rIndex({
         normalizeRencRealRows(initialRows),
     );
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -1155,13 +1158,12 @@ export default function PdmJadwalProgram5s5rIndex({
                                                         return (
                                                             <td
                                                                 key={`renc-${d.day}`}
-                                                                onClick={() =>
-                                                                    handleToggleDay(
-                                                                        rIdx,
-                                                                        'rencana',
-                                                                        d.day,
-                                                                    )
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isMarked,
+                                                                    next: !isMarked,
+                                                                    group: 'rencana',
+                                                                    apply: () => handleToggleDay(rIdx, 'rencana', d.day),
+                                                                })}
                                                                 className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
                                                                     isRed
                                                                         ? isMarked
@@ -1175,7 +1177,7 @@ export default function PdmJadwalProgram5s5rIndex({
                                                             >
                                                                 <div className="flex h-6 w-full items-center justify-center">
                                                                     {isMarked
-                                                                        ? '1'
+                                                                        ? DONE_MARK
                                                                         : ''}
                                                                 </div>
                                                             </td>
@@ -1332,13 +1334,13 @@ export default function PdmJadwalProgram5s5rIndex({
                                                         return (
                                                             <td
                                                                 key={`real-${d.day}`}
-                                                                onClick={() =>
-                                                                    handleToggleDay(
-                                                                        rIdx,
-                                                                        'realisasi',
-                                                                        d.day,
-                                                                    )
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isMarked,
+                                                                    next: !isMarked,
+                                                                    group: 'realisasi',
+                                                                    locked: fromInput,
+                                                                    apply: () => handleToggleDay(rIdx, 'realisasi', d.day),
+                                                                })}
                                                                 className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
                                                                     fromInput
                                                                         ? 'bg-emerald-500/30 font-black text-emerald-900 dark:text-emerald-100'
@@ -1357,11 +1359,9 @@ export default function PdmJadwalProgram5s5rIndex({
                                                                 }
                                                             >
                                                                 <div className="flex h-6 w-full items-center justify-center">
-                                                                    {fromInput
-                                                                        ? '✓'
-                                                                        : isMarked
-                                                                          ? '1'
-                                                                          : ''}
+                                                                    {isMarked
+                                                                        ? DONE_MARK
+                                                                        : ''}
                                                                 </div>
                                                             </td>
                                                         );

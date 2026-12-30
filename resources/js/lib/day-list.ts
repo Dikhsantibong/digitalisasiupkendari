@@ -143,3 +143,36 @@ export function markRealisasiDays(row: RealisasiDays, days: number[]) {
         jadwal_off: off.filter((d) => !days.includes(d)),
     });
 }
+
+/** A month of a Pembuatan IK row: planned (R), done (D), both (RD) or neither. */
+export type MonthStatus = '' | 'R' | 'D' | 'RD';
+
+type IkMonths = { rencana_bulan: number[]; realisasi_bulan: number[] };
+
+/** Click on a month: Blank → R → ✓ → R & ✓ → Blank. */
+export const NEXT_MONTH_STATUS: Record<MonthStatus, MonthStatus> = {
+    '': 'R',
+    R: 'D',
+    D: 'RD',
+    RD: '',
+};
+
+export const monthStatus = (row: IkMonths, month: number) =>
+    `${row.rencana_bulan.includes(month) ? 'R' : ''}${row.realisasi_bulan.includes(month) ? 'D' : ''}` as MonthStatus;
+
+export function withMonthStatus<T extends IkMonths>(
+    row: T,
+    month: number,
+    status: MonthStatus,
+): T {
+    const put = (list: number[], on: boolean) =>
+        [...list.filter((m) => m !== month), ...(on ? [month] : [])].sort(
+            (a, b) => a - b,
+        );
+
+    return {
+        ...row,
+        rencana_bulan: put(row.rencana_bulan, status.includes('R')),
+        realisasi_bulan: put(row.realisasi_bulan, status.includes('D')),
+    };
+}

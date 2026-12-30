@@ -1,7 +1,7 @@
 @php
     /**
      * PDF of the Logistik "Jadwal Pembuatan Instruksi Kerja (IK)": one IK per
-     * row with a mark per month (1 = rencana, ✓ = realisasi), jumlah, total IK
+     * row with a mark per month (blue = rencana, ✓ = realisasi), jumlah, total IK
      * and the rencana / realisasi recap.
      *
      * @var array{title: string, kop: string} $sheet
@@ -55,7 +55,7 @@
                     <td>{{ $row['pic'] }}</td>
                     @foreach($columns as $column)
                         @php $code = $row['days']->{$column['col']} ?? null; @endphp
-                        <td class="c {{ $code === 'D' ? 'done' : '' }}">{{ $code === 'D' ? '✓' : ($code === 'R' ? '1' : '') }}</td>
+                        <td class="c {{ $code === 'D' ? 'done' : ($code === 'R' ? 'plan' : '') }}">{{ $code === 'D' ? '✓' : '' }}</td>
                     @endforeach
                     <td class="c b">{{ $row['summary']['rencana'] }}</td>
                 </tr>
@@ -69,8 +69,8 @@
 
     <table class="recap">
         <tr><th style="width: 20px;">A.</th><th>IK</th><th style="width: 50px;">NILAI</th><th style="width: 50px;">A. DATA</th></tr>
-        <tr><td class="c">1</td><td>RENCANA</td><td class="c">{{ $planned }}</td><td rowspan="2" class="c b">{{ $planned > 0 ? round($done / $planned * 100).'%' : '0%' }}</td></tr>
-        <tr><td class="c">2</td><td>REALISASI</td><td class="c">{{ $done }}</td></tr>
+        <tr><td class="c">1</td><td class="plan">RENCANA</td><td class="c">{{ $planned }}</td><td rowspan="2" class="c b">{{ $planned > 0 ? round($done / $planned * 100).'%' : '0%' }}</td></tr>
+        <tr><td class="c">2</td><td>REALISASI (✓)</td><td class="c">{{ $done }}</td></tr>
     </table>
     @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>

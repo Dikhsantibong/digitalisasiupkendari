@@ -27,6 +27,7 @@ import {
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -39,6 +40,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
 import program5s5r from '@/routes/har/jadwal/program-5s-5r';
@@ -150,6 +152,7 @@ export default function HarJadwalProgram5s5rPage({
 }: Props) {
     const [rows, setRows] = useState<Program5s5rRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
@@ -825,11 +828,11 @@ export default function HarJadwalProgram5s5rPage({
                             <div className="flex items-center gap-2">
                                 <Info className="size-4 text-[#ed7d31]" />
                                 <span>
-                                    <strong>Petunjuk:</strong> Klik pada sel
-                                    tanggal untuk menandai jadwal 5S 5R (toggle
-                                    antara <strong>0</strong> dan{' '}
-                                    <strong>1</strong>). Target bulanan dapat
-                                    diubah langsung pada kolom Target.
+                                    <strong>Petunjuk:</strong> Klik sel tanggal
+                                    untuk menandai jadwal 5S 5R, atau tekan lalu
+                                    geser untuk beberapa tanggal sekaligus.
+                                    Target bulanan dapat diubah langsung pada
+                                    kolom Target.
                                 </span>
                             </div>
                         </div>
@@ -1111,13 +1114,17 @@ export default function HarJadwalProgram5s5rPage({
                                                     return (
                                                         <td
                                                             key={day.day}
-                                                            onClick={() =>
-                                                                toggleCell(
-                                                                    rIndex,
-                                                                    'rencana',
-                                                                    day.day,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: isFilled,
+                                                                next: !isFilled,
+                                                                group: 'rencana',
+                                                                apply: () =>
+                                                                    toggleCell(
+                                                                        rIndex,
+                                                                        'rencana',
+                                                                        day.day,
+                                                                    ),
+                                                            })}
                                                             className={`border-r border-border p-1 text-center font-semibold transition-colors select-none ${
                                                                 isFilled
                                                                     ? 'bg-amber-100 font-bold text-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
@@ -1126,12 +1133,14 @@ export default function HarJadwalProgram5s5rPage({
                                                             title={
                                                                 can_write
                                                                     ? isFilled
-                                                                        ? 'Klik untuk mengubah menjadi 0'
-                                                                        : 'Klik untuk menjadwalkan 5S 5R (1)'
+                                                                        ? 'Klik untuk membatalkan'
+                                                                        : 'Klik untuk menjadwalkan 5S 5R'
                                                                     : undefined
                                                             }
                                                         >
-                                                            {val}
+                                                            {isFilled
+                                                                ? DONE_MARK
+                                                                : ''}
                                                         </td>
                                                     );
                                                 })}
@@ -1220,13 +1229,18 @@ export default function HarJadwalProgram5s5rPage({
                                                     return (
                                                         <td
                                                             key={day.day}
-                                                            onClick={() =>
-                                                                toggleCell(
-                                                                    rIndex,
-                                                                    'realisasi',
-                                                                    day.day,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: isFilled,
+                                                                next: !isFilled,
+                                                                group: 'realisasi',
+                                                                locked: fromInput,
+                                                                apply: () =>
+                                                                    toggleCell(
+                                                                        rIndex,
+                                                                        'realisasi',
+                                                                        day.day,
+                                                                    ),
+                                                            })}
                                                             className={`border-r border-border p-1 text-center font-semibold transition-colors select-none ${
                                                                 fromInput
                                                                     ? 'bg-emerald-500/20 font-bold text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
@@ -1239,14 +1253,14 @@ export default function HarJadwalProgram5s5rPage({
                                                                     ? 'Otomatis dari Input Program 5S 5R Pemeliharaan'
                                                                     : can_write
                                                                       ? isFilled
-                                                                          ? 'Klik untuk mengubah menjadi 0'
-                                                                          : 'Klik untuk menetapkan realisasi 5S 5R (1)'
+                                                                          ? 'Klik untuk membatalkan'
+                                                                          : 'Klik untuk menetapkan realisasi 5S 5R'
                                                                       : undefined
                                                             }
                                                         >
-                                                            {fromInput
-                                                                ? '✓'
-                                                                : val}
+                                                            {isFilled
+                                                                ? DONE_MARK
+                                                                : ''}
                                                         </td>
                                                     );
                                                 })}

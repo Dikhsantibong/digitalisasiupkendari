@@ -24,6 +24,7 @@ import {
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -36,6 +37,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
 import inventaris from '@/routes/operasi/jadwal/inventarisasi-tools';
@@ -94,6 +96,7 @@ export default function InventarisPage({
     );
     const [nextKey, setNextKey] = useState(initial.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
 
     const sig = `${filters.unit_id}-${filters.month}-${filters.year}`;
@@ -379,7 +382,13 @@ export default function InventarisPage({
             return (
                 <td
                     key={`${cat}-${d}`}
-                    onClick={() => toggle(r._key, cat, d)}
+                    {...dragCell({
+                        value: on,
+                        next: !on,
+                        group: cat,
+                        locked: fromInput,
+                        apply: () => toggle(r._key, cat, d),
+                    })}
                     title={
                         fromInput
                             ? 'Otomatis dari input Material & Peralatan Operasi'
@@ -395,7 +404,7 @@ export default function InventarisPage({
                               : 'hover:bg-muted/40'
                     } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                 >
-                    {fromInput ? '✓' : on ? '1' : ''}
+                    {!on ? '' : DONE_MARK}
                 </td>
             );
         });
@@ -430,7 +439,7 @@ export default function InventarisPage({
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Klik sel RENCANA / REALISASI untuk mengisi 1.
+                                Klik atau geser pada sel RENCANA / REALISASI.
                                 Kinerja = realisasi ÷ target.
                             </p>
                         </div>

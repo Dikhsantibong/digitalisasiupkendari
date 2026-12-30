@@ -29,6 +29,7 @@ import {
 import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { PageFillBadge } from '@/components/pengusahaan/menu-fill';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
 import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
@@ -256,6 +257,7 @@ export function RencanaRealisasiPage({
     const [tabKey, setTabKey] = useState<string>(tabs[0].key);
     const [scopes, setScopes] = useState(() => normalize(initialScopes));
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     // Phone: one machine's sheet on its own screen (the list shows every machine as a card).
     const [editingEngine, setEditingEngine] = useState<number | null>(null);
@@ -424,17 +426,20 @@ export function RencanaRealisasiPage({
         return (
             <td
                 key={day.day}
-                onClick={
-                    editable && can_write
-                        ? () =>
+                {...(editable
+                    ? dragCell({
+                          value: on,
+                          next: !on,
+                          group: plan,
+                          apply: (mark) =>
                               setDay(
                                   row.engine_id,
                                   'days',
                                   day.day,
-                                  on ? '' : 'v',
-                              )
-                        : undefined
-                }
+                                  mark ? 'v' : '',
+                              ),
+                      })
+                    : {})}
                 className={cn(
                     cell,
                     'h-7 min-w-7 text-[12px] font-bold select-none',

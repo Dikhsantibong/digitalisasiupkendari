@@ -24,6 +24,7 @@
     .red { background: #ff0000; color: #fff; }
     .off { background: #ffc000; color: #c00000; font-weight: bold; }
     .done { background: #bbf7d0; color: #14532d; font-weight: bold; font-size: 9px; line-height: 1; }
+    .plan { background: #ddebf7; }
     .section td { background: #70ad47; font-weight: bold; font-style: italic; }
     .gap td { background: #92d050; height: 4px; padding: 0; }
     th.day { width: 13px; font-size: 6px; }

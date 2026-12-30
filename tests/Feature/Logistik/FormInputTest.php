@@ -4,8 +4,10 @@ namespace Tests\Feature\Logistik;
 
 use App\Enums\RoleName;
 use App\Http\Controllers\Logistik\FormController;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\LogistikFormRow;
 use App\Models\Unit;
+use App\Services\Logistik\LogistikDocumentBuilder;
 use App\Support\LogistikForms\InventarisLainnyaForm;
 use App\Support\LogistikForms\KondisiStokForm;
 use App\Support\LogistikForms\LogistikForms;
@@ -13,6 +15,8 @@ use App\Support\LogistikForms\PendukungForm;
 use App\Support\LogistikForms\PermitToWorkForm;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -26,7 +30,16 @@ class FormInputTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('public');
         $this->seedAccessControl();
+    }
+
+    /**
+     * @return array{eviden: UploadedFile}
+     */
+    private function photo(string $name = 'ptw.jpg'): array
+    {
+        return ['eviden' => UploadedFile::fake()->image($name, 320, 240)];
     }
 
     public function test_every_form_opens_with_its_default_rows_and_prints_a_pdf(): void
@@ -225,10 +238,10 @@ class FormInputTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => [
-                ['section' => 'ptw', 'data' => ['uraian' => 'Penggantian filter oli', 'tanggal' => '2026-08-03', 'open' => 1]],
-                ['section' => 'ptw', 'data' => ['uraian' => 'Perbaikan pompa', 'tanggal' => '2026-08-05', 'close' => 1]],
-                ['section' => 'ptw', 'data' => ['uraian' => 'Pengelasan pipa', 'tanggal' => '2026-08-07', 'open' => 1, 'close' => 1]],
-                ['section' => 'ptw', 'data' => ['uraian' => 'Pembersihan panel']],
+                ['section' => 'ptw', 'data' => ['uraian' => 'Penggantian filter oli', 'tanggal' => '2026-08-03', 'open' => 1], 'files' => $this->photo()],
+                ['section' => 'ptw', 'data' => ['uraian' => 'Perbaikan pompa', 'tanggal' => '2026-08-05', 'close' => 1], 'files' => $this->photo()],
+                ['section' => 'ptw', 'data' => ['uraian' => 'Pengelasan pipa', 'tanggal' => '2026-08-07', 'open' => 1, 'close' => 1], 'files' => $this->photo()],
+                ['section' => 'ptw', 'data' => ['uraian' => 'Pembersihan panel'], 'files' => $this->photo()],
                 ['section' => 'ptw', 'data' => ['uraian' => '', 'tanggal' => null]],
             ]])
             ->assertRedirect()
@@ -254,6 +267,9 @@ class FormInputTest extends TestCase
         $this->assertStringContainsString('LAPORAN PTW PEMBANGKIT', $html);
         $this->assertStringContainsString('03/08/2026', $html);
         $this->assertStringContainsString('✓', $html);
+        $this->assertStringContainsString('EVIDEN FOTO', $html);
+        $this->assertSame(4, preg_match_all('#<img src="data:image/jpeg;base64,[^"]+" alt="EVIDEN FOTO">#', $html));
+        $this->assertStringContainsString('4 foto', $html);
         $this->assertSame(['open' => 2, 'close' => 1], (new PermitToWorkForm)->totals('ptw', $saved->pluck('data')->all()));
 
         $pdf = $this->actingAs($user)->get(route('logistik.input.form.pdf', ['form' => 'permit-to-work', ...$period]));
@@ -261,6 +277,49 @@ class FormInputTest extends TestCase
         $reader = new Fpdi;
         $reader->setSourceFile(StreamReader::createByString((string) $pdf->getContent()));
         $this->assertSame('P', $reader->getTemplateSize($reader->importPage(1))['orientation']);
+    }
+
+    public function test_the_eviden_of_a_permit_to_work_opens_and_follows_its_row(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $save = fn (array ...$rows) => $this->actingAs($user)
+            ->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => array_map(fn (array $row): array => ['section' => 'ptw'] + $row, $rows)]);
+
+        $save(
+            ['data' => ['uraian' => 'Dihapus', 'tanggal' => '2026-08-03', 'open' => 1], 'files' => $this->photo()],
+            ['data' => ['uraian' => 'Disimpan', 'tanggal' => '2026-08-05', 'close' => 1], 'files' => $this->photo()],
+        )->assertSessionHasNoErrors();
+        [$removed, $kept] = LogistikFormRow::query()->orderBy('sort_order')->get()->all();
+        $url = PublicMediaController::url($kept->data['eviden']);
+
+        $this->actingAs($user)->get(route('logistik.input.form.index', ['form' => 'permit-to-work', ...$period]))
+            ->assertInertia(fn ($page) => $page->where('rows.1.id', $kept->id)->where('rows.1.image_urls.eviden', $url)->where('rows.2.id', null));
+        $this->get($url)->assertOk()->assertHeader('content-type', 'image/jpeg');
+
+        // The Laporan Logistik holds the photo as a link; only its PDF embeds it.
+        $part = collect(app(LogistikDocumentBuilder::class)->build($unit, 8, 2026)['parts'])->firstWhere('key', 'form-permit-to-work');
+        $this->assertStringContainsString('src="'.$url.'"', $part['body']);
+
+        // As the page sends it: the first row was cleared, the second keeps its photo.
+        $save(
+            ['id' => $removed->id, 'data' => ['uraian' => null, 'tanggal' => null, 'open' => null, 'close' => null, 'eviden' => null]],
+            ['id' => $kept->id, 'data' => $kept->data],
+        )->assertSessionHasNoErrors();
+        $row = LogistikFormRow::query()->sole();
+        $this->assertSame($kept->data, $row->data);
+        Storage::disk('public')->assertMissing($removed->data['eviden']);
+        Storage::disk('public')->assertExists($kept->data['eviden']);
+
+        // A new photo takes the place of the old one; a file that is no photo is refused.
+        $save(['id' => $row->id, 'data' => $row->data, 'files' => ['eviden' => UploadedFile::fake()->create('dokumen.pdf', 20, 'application/pdf')]])
+            ->assertSessionHasErrors(['rows.0.files.eviden' => 'Eviden PTW harus berupa foto.']);
+        $save(['id' => $row->id, 'data' => $row->data, 'files' => $this->photo('baru.jpg')])->assertSessionHasNoErrors();
+        $replaced = LogistikFormRow::query()->sole()->data['eviden'];
+        $this->assertNotSame($kept->data['eviden'], $replaced);
+        Storage::disk('public')->assertMissing($kept->data['eviden']);
+        Storage::disk('public')->assertExists($replaced);
     }
 
     public function test_permit_to_work_rejects_a_bad_date_or_tick(): void

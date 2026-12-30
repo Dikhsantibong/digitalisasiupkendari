@@ -7,6 +7,7 @@ import {
     SPECS,
 } from '@/lib/jadwal-excel';
 import type { StyleSpec } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 
 /**
  * The Logistik & Gudang jadwal sheets (App\Support\LogistikJadwal): shared
@@ -33,6 +34,8 @@ export type JadwalSheetDef = {
     description: string;
     yearly: boolean;
     evidence: number;
+    /** Rencana of a row that sets none: every column, or 15 for the Inspeksi 5S5R. */
+    default_target: number;
 };
 export type JadwalColumn = {
     col: number;
@@ -102,9 +105,23 @@ export const rekapAbsensi = (row: JadwalRow) => {
     };
 };
 
-/** Target (default every column), realisasi (D) and kinerja of an aplikasi / checklist row. */
-export const dailyProgress = (row: JadwalRow, columnCount: number) => {
-    const target = row.target ?? columnCount;
+const WEEKDAY: Record<string, string> = {
+    MG: 'Min',
+    SN: 'Sen',
+    SL: 'Sel',
+    RB: 'Rab',
+    KM: 'Kam',
+    JM: 'Jum',
+    SB: 'Sab',
+};
+
+/** A date of the month with its day name, e.g. "Sen, 28". */
+export const dayLabel = (column: JadwalColumn) =>
+    `${WEEKDAY[column.dow] ?? column.dow}, ${column.col}`;
+
+/** Target (default `sheet.default_target`), realisasi (D) and kinerja of an aplikasi / checklist row. */
+export const dailyProgress = (row: JadwalRow, defaultTarget: number) => {
+    const target = row.target ?? defaultTarget;
     const realisasi = Object.values(row.days).filter(
         (code) => code === 'D',
     ).length;
@@ -158,6 +175,7 @@ const BOLD: StyleSpec = { ...CELL, bold: true };
 const RED: StyleSpec = { ...CELL, fill: 'FF0000', color: 'FFFFFF' };
 const OFF: StyleSpec = { ...CELL, fill: 'FFC000', color: 'C00000', bold: true };
 const DONE: StyleSpec = { ...CELL, fill: 'C6EFCE' };
+const PLAN: StyleSpec = { ...CELL, fill: 'DDEBF7' };
 const FINDING: StyleSpec = { ...CELL, fill: 'FFC7CE', bold: true };
 const SECTION: StyleSpec = {
     ...CELL_LEFT,
@@ -349,8 +367,15 @@ export async function downloadLogistikJadwalWorkbook(
                 value = code === 'D' ? 1 : '';
                 spec = code === 'D' ? DONE : CELL;
             } else {
-                value = code === 'D' ? '✓' : code === 'R' ? 1 : '';
-                spec = column.is_red ? RED : code === 'D' ? DONE : CELL;
+                value = code === 'D' ? DONE_MARK : '';
+                spec =
+                    code === 'R'
+                        ? PLAN
+                        : column.is_red
+                          ? RED
+                          : code === 'D'
+                            ? DONE
+                            : CELL;
             }
 
             put(worksheet, r, lead + i + 1, value, spec);
@@ -370,7 +395,7 @@ export async function downloadLogistikJadwalWorkbook(
 
     if (sheet.layout === 'aplikasi') {
         rows.forEach((row, index) => {
-            const p = dailyProgress(row, columns.length);
+            const p = dailyProgress(row, sheet.default_target);
             put(worksheet, r, 1, index + 1, CELL);
             put(worksheet, r, 2, row.nama, CELL_LEFT);
             writeDays(row, 'single');
@@ -408,7 +433,7 @@ export async function downloadLogistikJadwalWorkbook(
                     writeDays(row, 'single');
 
                     if (sheet.layout === 'checklist') {
-                        const p = dailyProgress(row, columns.length);
+                        const p = dailyProgress(row, sheet.default_target);
                         rencana = Math.max(rencana, p.target);
                         realisasi += p.realisasi;
                         writeTail([p.target, p.realisasi, p.kinerja]);

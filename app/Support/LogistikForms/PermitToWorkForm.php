@@ -3,9 +3,10 @@
 namespace App\Support\LogistikForms;
 
 /**
- * Laporan Permit To Work Pembangkit: per izin kerja the uraian, tanggal and
- * its status Open or Close (one tick per row), with the TOTAL of Open and
- * Close under the table — 30 numbered rows like the official sheet.
+ * Laporan Permit To Work Pembangkit: per izin kerja the uraian, tanggal, its
+ * status Open or Close (one tick per row) and foto eviden, with the TOTAL of
+ * Open and Close under the table — 30 numbered rows like the official sheet.
+ * The page is the one of Permit to Work Operasi (user, 2026-12-31).
  */
 class PermitToWorkForm extends LogistikForm
 {
@@ -28,12 +29,17 @@ class PermitToWorkForm extends LogistikForm
 
     public function description(): string
     {
-        return 'Pencatatan izin kerja (Permit To Work) di area pembangkit: uraian pekerjaan, tanggal, dan status Open/Close dengan total per status.';
+        return 'Pencatatan izin kerja (Permit To Work) di area pembangkit: uraian pekerjaan, tanggal, status Open/Close, dan foto eviden dengan total per status.';
     }
 
     public function orientation(): string
     {
         return 'portrait';
+    }
+
+    public function entryName(): string
+    {
+        return 'PTW';
     }
 
     public function columns(): array
@@ -45,6 +51,7 @@ class PermitToWorkForm extends LogistikForm
             self::col('tanggal', 'TANGGAL', 'date', ['align' => 'c', 'width' => 110]),
             $status('open', 'OPEN'),
             $status('close', 'CLOSE'),
+            self::col('eviden', 'EVIDEN FOTO', 'image', ['align' => 'c', 'width' => 105]),
         ];
     }
 

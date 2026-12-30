@@ -36,12 +36,14 @@ import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
@@ -229,6 +231,9 @@ export function HarLembarPage({
     const multiLine = lembar.lines.length > 1;
     const pair = lembar.cell_type === 'pair';
     const codes = lembar.codes.map((c) => c.code);
+    /** The code as the cells show it: a mark is stored as 1 and shown as a tick. */
+    const shownCode = (code: string) =>
+        lembar.cell_type === 'mark' ? DONE_MARK : code;
     const hasGroups = lembar.grid.some((c) => c.group);
     const hasSub = lembar.grid.some((c) => c.sub);
     const headRows =
@@ -335,6 +340,8 @@ export function HarLembarPage({
         );
         touch();
     };
+
+    const dragCell = useDragCells(can_write);
 
     const setCell = (
         index: number,
@@ -861,15 +868,18 @@ export function HarLembarPage({
         return (
             <button
                 type="button"
-                onClick={() =>
-                    setCell(index, line, column.key, value === '1' ? '' : '1')
-                }
+                {...dragCell({
+                    value,
+                    next: value === '1' ? '' : '1',
+                    apply: (status) => setCell(index, line, column.key, status),
+                    group: line,
+                })}
                 disabled={!can_write}
                 aria-pressed={value === '1'}
                 aria-label={`Minggu ${column.label} ${column.group ?? ''}`}
                 className={`h-7 w-full text-xs font-bold transition-colors disabled:cursor-not-allowed ${value === '1' ? 'bg-primary/15 text-primary' : 'text-transparent hover:bg-muted hover:text-muted-foreground'}`}
             >
-                1
+                {value === '1' ? DONE_MARK : ''}
             </button>
         );
     };
@@ -1387,7 +1397,7 @@ export function HarLembarPage({
                         </span>
                         {lembar.codes.map((c) => (
                             <span key={c.code}>
-                                <strong>{c.code}</strong> = {c.label}
+                                <strong>{shownCode(c.code)}</strong> = {c.label}
                             </span>
                         ))}
                     </p>
@@ -1782,7 +1792,7 @@ export function HarLembarPage({
                     </span>
                     {lembar.codes.map((c) => (
                         <span key={c.code}>
-                            <strong>{c.code}</strong> = {c.label}
+                            <strong>{shownCode(c.code)}</strong> = {c.label}
                         </span>
                     ))}
                     {lembar.grid.some((c) => c.is_red) && (

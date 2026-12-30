@@ -11,6 +11,8 @@ use App\Support\LogistikForms\InventarisLainnyaForm;
 use App\Support\LogistikForms\LogistikForms;
 use App\Support\LogistikJadwal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -84,6 +86,7 @@ class LaporanLogistikTest extends TestCase
 
     public function test_data_saved_in_the_new_jadwal_and_input_pages_reaches_the_document(): void
     {
+        Storage::fake('public');
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
         $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
@@ -101,7 +104,7 @@ class LaporanLogistikTest extends TestCase
             ['section' => 'inventaris', 'data' => ['uraian' => 'PRINTER GUDANG UJI', 'merek' => 'Epson', 'jumlah' => 2, 'satuan' => 'Unit', 'target' => 4, 'd1_n' => 1, 'd2_t' => 1]],
         ]])->assertSessionHasNoErrors();
         $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => [
-            ['section' => 'ptw', 'data' => ['uraian' => 'PTW PENGELASAN TANGKI UJI', 'tanggal' => '2026-08-12', 'open' => 1]],
+            ['section' => 'ptw', 'data' => ['uraian' => 'PTW PENGELASAN TANGKI UJI', 'tanggal' => '2026-08-12', 'open' => 1], 'files' => ['eviden' => UploadedFile::fake()->image('ptw.jpg')]],
         ]])->assertSessionHasNoErrors();
 
         $props = [];

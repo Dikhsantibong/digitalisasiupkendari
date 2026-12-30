@@ -42,7 +42,7 @@ import { REQUIRED_BOX, needsEvidence } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
 
-type Filters = { unit_id: number; month: number; year: number };
+type Filters = { unit_id: number; month: number; year: number; day: number };
 
 export type LogistikSheetMobileProps = {
     sheet: JadwalSheetDef;
@@ -201,7 +201,7 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
             default:
                 return {
                     options: ['R', 'D'],
-                    labels: { R: '1 · Rencana', D: '✓ Realisasi' },
+                    labels: { R: 'Rencana', D: '✓ Realisasi' },
                     tone: RD_TONE,
                 };
         }
@@ -223,7 +223,7 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
 
             case 'aplikasi':
             case 'checklist': {
-                const r = dailyProgress(row, columns.length);
+                const r = dailyProgress(row, sheet.default_target);
 
                 return `Target ${r.target} · Realisasi ${r.realisasi} · Kinerja ${r.kinerja}`;
             }

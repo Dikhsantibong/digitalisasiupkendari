@@ -48,6 +48,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { normalizeJadwalRows, toDayList } from '@/lib/day-list';
 import {
@@ -60,6 +61,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
@@ -232,6 +234,7 @@ export default function PdmJadwalPatrolCheckIndex({
     );
     const [meta, setMeta] = useState<MetaState>(initialMeta);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -1459,12 +1462,11 @@ export default function PdmJadwalPatrolCheckIndex({
                                                     return (
                                                         <td
                                                             key={d.day}
-                                                            onClick={() =>
-                                                                handleToggleDay(
-                                                                    rIdx,
-                                                                    d.day,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: isMarked,
+                                                                next: !isMarked,
+                                                                apply: () => handleToggleDay(rIdx, d.day),
+                                                            })}
                                                             className={`w-7 min-w-7 border-r border-border p-0 text-center font-bold transition-colors ${
                                                                 isRed
                                                                     ? 'bg-[#ff0000] text-white'
@@ -1476,7 +1478,7 @@ export default function PdmJadwalPatrolCheckIndex({
                                                         >
                                                             <div className="flex h-7 w-7 min-w-7 items-center justify-center">
                                                                 {isMarked
-                                                                    ? '1'
+                                                                    ? DONE_MARK
                                                                     : ''}
                                                             </div>
                                                         </td>

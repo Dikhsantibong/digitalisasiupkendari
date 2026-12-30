@@ -34,6 +34,7 @@ import {
     DropdownMenuContent,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -46,6 +47,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
@@ -271,6 +273,7 @@ export default function Program5s5rPage({
     );
     const [nextKey, setNextKey] = useState(initial.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const [autoFilling, setAutoFilling] = useState(false);
 
@@ -669,7 +672,13 @@ export default function Program5s5rPage({
             return (
                 <td
                     key={`${cat}-${d}`}
-                    onClick={() => toggle(r._key, cat, d)}
+                    {...dragCell({
+                        value: on,
+                        next: !on,
+                        group: cat,
+                        locked: fromInput,
+                        apply: () => toggle(r._key, cat, d),
+                    })}
                     title={
                         fromInput
                             ? 'Otomatis dari input Program 5S 5R Operasi'
@@ -685,7 +694,7 @@ export default function Program5s5rPage({
                               : 'hover:bg-muted/40'
                     } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                 >
-                    {fromInput ? '✓' : on ? '1' : ''}
+                    {!on ? '' : DONE_MARK}
                 </td>
             );
         });
@@ -724,8 +733,8 @@ export default function Program5s5rPage({
                             <p className="text-xs text-muted-foreground">
                                 Pelaksana otomatis ditarik dari operator per
                                 shift (1 kali sehari di Shift Pagi sesuai Jadwal
-                                Shift) dan dapat di-custom. Klik sel RENCANA /
-                                REALISASI untuk mengisi 1. Tanda ✓ hijau pada
+                                Shift) dan dapat di-custom. Klik atau geser pada
+                                sel RENCANA / REALISASI. Tanda ✓ hijau pada
                                 baris REALISASI terisi otomatis dari input
                                 pelaksanaan 5S5R.
                             </p>

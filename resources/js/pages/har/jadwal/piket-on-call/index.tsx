@@ -32,6 +32,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -44,6 +45,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import jadwal from '@/routes/har/jadwal';
 import piketOnCall from '@/routes/har/jadwal/piket-on-call';
 import type { IdName } from '@/types';
@@ -180,6 +182,7 @@ export default function HarJadwalPiketOnCallPage({
 }: Props) {
     const [rows, setRows] = useState<PiketRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
@@ -1073,12 +1076,11 @@ return;
                                                                             className={
                                                                                 cellClass
                                                                             }
-                                                                            onClick={() =>
-                                                                                togglePiket(
-                                                                                    originalIndex,
-                                                                                    d.day,
-                                                                                )
-                                                                            }
+                                                                            {...dragCell({
+                                                                                value: isPiket,
+                                                                                next: !isPiket,
+                                                                                apply: () => togglePiket(originalIndex, d.day),
+                                                                            })}
                                                                             title={`Tanggal ${d.day} (${d.dow})${
                                                                                 d.holiday
                                                                                     ? ` - ${d.holiday}`
@@ -1090,7 +1092,7 @@ return;
                                                                             }`}
                                                                         >
                                                                             {isPiket
-                                                                                ? '1'
+                                                                                ? DONE_MARK
                                                                                 : ''}
                                                                         </td>
                                                                     );
@@ -1182,7 +1184,7 @@ return;
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="size-3.5 rounded-xs border border-border bg-zinc-200 dark:bg-zinc-700" />
-                                    <span>Piket Hari Kerja (1)</span>
+                                    <span>Piket Hari Kerja</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="font-semibold text-foreground">

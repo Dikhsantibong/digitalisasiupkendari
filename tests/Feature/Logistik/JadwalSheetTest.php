@@ -469,6 +469,45 @@ class JadwalSheetTest extends TestCase
         }
     }
 
+    /** User (2026-12-31): "tambahkan filter tanggal di halaman inspeksi 5s5r bagian logistik". */
+    public function test_the_5s5r_inspection_is_filled_in_per_date(): void
+    {
+        Storage::fake('public');
+        $this->travelTo(Carbon::parse('2026-08-21 09:00', PresenceRecorder::TIMEZONE));
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $opensOn = fn (array $query): int => $this->actingAs($user)->get($this->routeFor('inspeksi-5s5r', 'index', $query))->assertOk()->inertiaProps('filters.day');
+
+        // Today, the date of the link, and the 1st in another month or for a date that does not exist.
+        $this->assertSame(21, $opensOn($period));
+        $this->assertSame(9, $opensOn([...$period, 'day' => 9]));
+        $this->assertSame(1, $opensOn([...$period, 'month' => 2]));
+        $this->assertSame(1, $opensOn([...$period, 'month' => 2, 'day' => 30]));
+
+        $this->actingAs($user)
+            ->post($this->routeFor('inspeksi-5s5r', 'store'), [
+                ...$period,
+                'rows' => [[
+                    'section' => 'ringkas',
+                    'nama' => 'Alat rusak dipisahkan',
+                    'days' => ['3' => 'D', '20' => 'D', '31' => 'D'],
+                    'evidence_files' => [UploadedFile::fake()->image('a.jpg')],
+                ]],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        // Every date of the month; the rencana stays 15 however long the month is.
+        $this->actingAs($user)
+            ->get($this->routeFor('inspeksi-5s5r', 'index', $period))
+            ->assertInertia(fn ($page) => $page
+                ->has('columns', 31)
+                ->where('sheet.default_target', 15)
+                ->where('rows.0.days', ['3' => 'D', '20' => 'D', '31' => 'D']));
+        $this->actingAs($user)->get($this->routeFor('inspeksi-5s5r', 'pdf', $period))->assertOk();
+    }
+
     public function test_a_role_without_logistik_input_cannot_save(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
@@ -612,6 +651,27 @@ class JadwalSheetTest extends TestCase
         $html = view($view, $data)->render();
         $this->assertStringContainsString('KETERANGAN TIDAK NORMAL', $html);
         $this->assertStringContainsString('Tekanan APAR di bawah batas', $html);
+    }
+
+    /** User (2026-12-31): "jangan pakai icons bulat, kosongkan saja jika datanya tidak ada". */
+    public function test_a_planned_day_is_an_empty_coloured_cell_in_the_pdf(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+
+        // 5 December 2026 is a Saturday: the rencana shows through the red.
+        $this->actingAs($user)
+            ->post($this->routeFor('kegiatan', 'store'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'rows' => [
+                ['section' => 'mesin', 'nama' => 'Absensi', 'days' => ['3' => 'R', '4' => 'D', '5' => 'R'], 'target' => 3],
+            ]])
+            ->assertSessionHasNoErrors();
+
+        [$view, $data] = app(JadwalSheetController::class)->pdfView('kegiatan', $unit, 12, 2026);
+        $html = view($view, $data)->render();
+
+        $this->assertSame(2, substr_count($html, '<td class="c plan"></td>'));
+        $this->assertSame(1, substr_count($html, '<td class="c done">✓</td>'));
+        $this->assertStringNotContainsString('○', $html);
     }
 
     public function test_auto_fill_is_not_offered_on_the_other_sheets(): void

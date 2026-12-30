@@ -1,7 +1,7 @@
 @php
     /**
      * PDF of the Logistik "Jadwal Kegiatan Logistik & Gudang": activities per
-     * section with a mark per day (1 = rencana, ✓ = realisasi), target,
+     * section with a mark per day (blue = rencana, ✓ = realisasi), target,
      * rencana, realisasi, kinerja and keterangan.
      *
      * @var array{title: string, kop: string} $sheet
@@ -52,7 +52,7 @@
                         <td>{{ $row['nama'] }}</td>
                         @foreach($columns as $column)
                             @php $code = $row['days']->{$column['col']} ?? null; @endphp
-                            <td class="c {{ $column['is_red'] ? 'red' : ($code === 'D' ? 'done' : '') }}">{{ $code === 'D' ? '✓' : ($code === 'R' ? '1' : '') }}</td>
+                            <td class="c {{ $code === 'R' ? 'plan' : ($column['is_red'] ? 'red' : ($code === 'D' ? 'done' : '')) }}">{{ $code === 'D' ? '✓' : '' }}</td>
                         @endforeach
                         <td class="c b">{{ $row['summary']['target'] }}</td>
                         <td class="c b">{{ $row['summary']['rencana'] }}</td>
@@ -65,7 +65,7 @@
         </tbody>
     </table>
     <table class="legend">
-        <tr><td>1 = Rencana</td><td>✓ = Realisasi</td><td class="red">Sabtu, Minggu &amp; Hari Libur Nasional</td></tr>
+        <tr><td class="plan">Rencana</td><td>✓ = Realisasi</td><td class="red">Sabtu, Minggu &amp; Hari Libur Nasional</td></tr>
     </table>
     @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>

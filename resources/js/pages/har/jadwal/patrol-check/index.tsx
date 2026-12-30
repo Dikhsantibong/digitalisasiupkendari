@@ -20,6 +20,7 @@ import {
 } from '@/components/operasi/filter-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -32,6 +33,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
@@ -186,6 +188,7 @@ export function PetugasJadwalSheet({
 }: Props & { meta?: PetugasJadwalMeta }) {
     const [rows, setRows] = useState<OperatorRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
@@ -1063,13 +1066,17 @@ export function PetugasJadwalSheet({
                                                         return (
                                                             <td
                                                                 key={day.day}
-                                                                onClick={() =>
-                                                                    toggleCell(
-                                                                        row.employee_id,
-                                                                        'rencana',
-                                                                        day.day,
-                                                                    )
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isPiket,
+                                                                    next: !isPiket,
+                                                                    group: 'rencana',
+                                                                    apply: () =>
+                                                                        toggleCell(
+                                                                            row.employee_id,
+                                                                            'rencana',
+                                                                            day.day,
+                                                                        ),
+                                                                })}
                                                                 className={`border-r border-border p-1 text-center font-bold transition-colors select-none ${
                                                                     isPiket
                                                                         ? 'print-piket-cell bg-[#00b0f0] text-black'
@@ -1084,7 +1091,7 @@ export function PetugasJadwalSheet({
                                                                 }
                                                             >
                                                                 {isPiket
-                                                                    ? '1'
+                                                                    ? DONE_MARK
                                                                     : ''}
                                                             </td>
                                                         );
@@ -1186,13 +1193,18 @@ export function PetugasJadwalSheet({
                                                         return (
                                                             <td
                                                                 key={day.day}
-                                                                onClick={() =>
-                                                                    toggleCell(
-                                                                        row.employee_id,
-                                                                        'realisasi',
-                                                                        day.day,
-                                                                    )
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isPiket,
+                                                                    next: !isPiket,
+                                                                    group: 'realisasi',
+                                                                    locked: fromInput,
+                                                                    apply: () =>
+                                                                        toggleCell(
+                                                                            row.employee_id,
+                                                                            'realisasi',
+                                                                            day.day,
+                                                                        ),
+                                                                })}
                                                                 className={`border-r border-border p-1 text-center font-bold transition-colors select-none ${
                                                                     fromInput
                                                                         ? 'print-piket-cell bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
@@ -1210,11 +1222,9 @@ export function PetugasJadwalSheet({
                                                                           : undefined
                                                                 }
                                                             >
-                                                                {fromInput
-                                                                    ? '✓'
-                                                                    : isPiket
-                                                                      ? '1'
-                                                                      : ''}
+                                                                {isPiket
+                                                                    ? DONE_MARK
+                                                                    : ''}
                                                             </td>
                                                         );
                                                     })}

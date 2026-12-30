@@ -6,9 +6,11 @@ import { OperasiSelect } from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import { buildDocumentHeader, createSheet, downloadWorkbook, paintSheet, setColWidths, SPECS, XLSX_COLORS } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
 import dataTeknis from '@/routes/operasi/jadwal/pembuatan-data-teknis';
@@ -36,6 +38,7 @@ export default function DataTeknisPage({ unit, filters, options, rows: initial, 
     const [currentMonth] = useState(() => new Date().getMonth() + 1);
     const [nextKey, setNextKey] = useState(initial.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
 
     const sig = `${filters.unit_id}-${filters.year}`;
@@ -130,7 +133,7 @@ return H[r]?.[c] === 1 ? done : SPECS.cell;
                 <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
                         <Button variant="outline" size="icon" onClick={() => router.get(jadwal.index().url)}><ArrowLeft className="size-4" /></Button>
-                        <div><div className="flex items-center gap-2"><h1 className="text-xl font-bold text-foreground">Jadwal Pembuatan Data Teknis Pembangkit</h1><Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">{unit.name}</Badge></div><p className="text-xs text-muted-foreground">Klik sel bulan untuk menandai target pembuatan dokumen (1). JUMLAH = total bulan terisi.</p></div>
+                        <div><div className="flex items-center gap-2"><h1 className="text-xl font-bold text-foreground">Jadwal Pembuatan Data Teknis Pembangkit</h1><Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">{unit.name}</Badge></div><p className="text-xs text-muted-foreground">Klik atau geser pada sel bulan untuk menandai target pembuatan dokumen. JUMLAH = total bulan terisi.</p></div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {dirty && <Button variant="outline" size="sm" onClick={reset} disabled={saving} className="gap-1.5 text-xs text-muted-foreground"><RotateCcw className="size-3.5" />Reset</Button>}
@@ -220,7 +223,12 @@ return H[r]?.[c] === 1 ? done : SPECS.cell;
                                     {MONTHS.map((_, mi) => {
  const m = mi + 1; const on = !!r.months[String(m)];
 
- return <td key={m} onClick={() => toggle(r._key, m)} className={`border border-black text-center text-[11px] font-bold select-none ${on ? 'p-done bg-slate-300 dark:bg-slate-600' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}>{on ? '1' : ''}</td>; 
+ return <td key={m} {...dragCell({
+                                            value: on,
+                                            next: !on,
+                                            group: 'rencana',
+                                            apply: () => toggle(r._key, m),
+                                        })} className={`border border-black text-center text-[11px] font-bold select-none ${on ? 'p-done bg-slate-300 dark:bg-slate-600' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}>{on ? DONE_MARK : ''}</td>; 
 })}
                                     <td className="border border-black p-1 text-center font-extrabold">{jumlahOf(r)}</td>
                                     {can_write && <td rowSpan={2} className="no-print border border-black p-0 text-center"><Button variant="ghost" size="icon" className="size-6 text-muted-foreground hover:text-destructive" onClick={() => remove(r._key)}><Trash2 className="size-3.5" /></Button></td>}
@@ -231,7 +239,12 @@ return H[r]?.[c] === 1 ? done : SPECS.cell;
                                         const m = mi + 1;
                                         const onReal = !!(r.realisasi ?? {})[String(m)];
 
-                                        return <td key={`real-${m}`} onClick={() => toggle(r._key, m, 'realisasi')} className={`border border-black text-center text-[11px] font-bold select-none ${onReal ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-100' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}>{onReal ? '1' : ''}</td>;
+                                        return <td key={`real-${m}`} {...dragCell({
+                                            value: onReal,
+                                            next: !onReal,
+                                            group: 'realisasi',
+                                            apply: () => toggle(r._key, m, 'realisasi'),
+                                        })} className={`border border-black text-center text-[11px] font-bold select-none ${onReal ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-100' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}>{onReal ? DONE_MARK : ''}</td>;
                                     })}
                                     <td className="border border-black bg-emerald-50/70 p-1 text-center font-extrabold text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">{jumlahOf(r, 'realisasi')}</td>
                                 </tr>

@@ -36,7 +36,18 @@ class PdmInputKopTest extends TestCase
         ];
     }
 
-    #[DataProvider('customInputs')]
+    /**
+     * Permit to Work has no kop on its page: it is the page of Permit to Work
+     * Operasi (user, 2026-12-31). Its PDF & Excel keep the kop.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function pagesWithKop(): array
+    {
+        return array_diff_key(self::customInputs(), ['permit to work' => true]);
+    }
+
+    #[DataProvider('pagesWithKop')]
     public function test_the_input_page_shows_the_same_kop_as_its_pdf(string $input): void
     {
         $unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Poasia']);

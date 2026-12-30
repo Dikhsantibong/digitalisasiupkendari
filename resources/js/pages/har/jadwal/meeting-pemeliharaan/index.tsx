@@ -29,6 +29,7 @@ import {
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -41,6 +42,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
 import meetingPemeliharaan from '@/routes/har/jadwal/meeting-pemeliharaan';
@@ -149,6 +151,7 @@ export default function HarJadwalMeetingPemeliharaanPage({
 }: Props) {
     const [rows, setRows] = useState<MeetingRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
@@ -796,11 +799,11 @@ export default function HarJadwalMeetingPemeliharaanPage({
                             <div className="flex items-center gap-2">
                                 <Info className="size-4 text-[#ed7d31]" />
                                 <span>
-                                    <strong>Petunjuk:</strong> Klik pada sel
-                                    tanggal untuk menandai jadwal meeting
-                                    (toggle antara <strong>0</strong> dan{' '}
-                                    <strong>1</strong>). Target bulanan dapat
-                                    diubah langsung pada kolom Target.
+                                    <strong>Petunjuk:</strong> Klik sel tanggal
+                                    untuk menandai jadwal meeting, atau tekan
+                                    lalu geser untuk beberapa tanggal sekaligus.
+                                    Target bulanan dapat diubah langsung pada
+                                    kolom Target.
                                 </span>
                             </div>
                         </div>
@@ -1080,13 +1083,12 @@ export default function HarJadwalMeetingPemeliharaanPage({
                                                     return (
                                                         <td
                                                             key={day.day}
-                                                            onClick={() =>
-                                                                toggleCell(
-                                                                    rIndex,
-                                                                    'rencana',
-                                                                    day.day,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: isFilled,
+                                                                next: !isFilled,
+                                                                group: 'rencana',
+                                                                apply: () => toggleCell(rIndex, 'rencana', day.day),
+                                                            })}
                                                             className={`border-r border-border p-1 text-center font-semibold transition-colors select-none ${
                                                                 isFilled
                                                                     ? 'bg-amber-100 font-bold text-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
@@ -1095,12 +1097,14 @@ export default function HarJadwalMeetingPemeliharaanPage({
                                                             title={
                                                                 can_write
                                                                     ? isFilled
-                                                                        ? 'Klik untuk mengubah menjadi 0'
-                                                                        : 'Klik untuk menjadwalkan meeting (1)'
+                                                                        ? 'Klik untuk membatalkan'
+                                                                        : 'Klik untuk menjadwalkan meeting'
                                                                     : undefined
                                                             }
                                                         >
-                                                            {val}
+                                                            {isFilled
+                                                                ? DONE_MARK
+                                                                : ''}
                                                         </td>
                                                     );
                                                 })}
@@ -1189,13 +1193,13 @@ export default function HarJadwalMeetingPemeliharaanPage({
                                                     return (
                                                         <td
                                                             key={day.day}
-                                                            onClick={() =>
-                                                                toggleCell(
-                                                                    rIndex,
-                                                                    'realisasi',
-                                                                    day.day,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: isFilled,
+                                                                next: !isFilled,
+                                                                group: 'realisasi',
+                                                                locked: fromInput,
+                                                                apply: () => toggleCell(rIndex, 'realisasi', day.day),
+                                                            })}
                                                             className={`border-r border-border p-1 text-center font-semibold transition-colors select-none ${
                                                                 fromInput
                                                                     ? 'bg-emerald-500/20 font-bold text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
@@ -1208,14 +1212,14 @@ export default function HarJadwalMeetingPemeliharaanPage({
                                                                     ? 'Otomatis dari input Daily Meeting Pemeliharaan'
                                                                     : can_write
                                                                       ? isFilled
-                                                                          ? 'Klik untuk mengubah menjadi 0'
-                                                                          : 'Klik untuk menetapkan realisasi meeting (1)'
+                                                                          ? 'Klik untuk membatalkan'
+                                                                          : 'Klik untuk menetapkan realisasi meeting'
                                                                       : undefined
                                                             }
                                                         >
-                                                            {fromInput
-                                                                ? '✓'
-                                                                : val}
+                                                            {isFilled
+                                                                ? DONE_MARK
+                                                                : ''}
                                                         </td>
                                                     );
                                                 })}

@@ -1,0 +1,1 @@
+var e=`Tekan lalu geser untuk mengisi beberapa sel sekaligus.`;export{e as t};

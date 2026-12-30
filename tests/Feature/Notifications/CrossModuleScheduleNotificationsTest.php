@@ -145,6 +145,9 @@ class CrossModuleScheduleNotificationsTest extends TestCase
         $this->assertContains('jadwal-pribadi:logistik:jadwal-pelaksanaan-5s5r-logistik-gudang:2026-10-05', $this->keysOf($assignee));
         $this->assertContains('jadwal-pribadi:logistik:jadwal-pelaksanaan-5s5r-logistik-gudang:2026-10-05:r1', $this->keysOf($assignee));
 
+        // The task opens the sheet on its own date.
+        $this->assertStringContainsString('day=5', (string) $tasks[0]['url']);
+
         // Saving Inspeksi 5S5R input marks the task completed and stops further repeats.
         LogistikJadwalRow::query()->create([
             'unit_id' => $this->unit->id,

@@ -7,7 +7,7 @@
      * @var \App\Support\LogistikForms\LogistikForm $form
      * @var \App\Models\Unit $unit
      * @var string $periodLabel
-     * @var list<array{section: string, data: array<string, mixed>, image_urls: array<string, string>}> $rows
+     * @var list<array{id: int|null, section: string, data: array<string, mixed>, image_urls: array<string, string>}> $rows
      * @var array{title: string, columns: list<string>, rows: list<list<string|int|float>>}|null $summary
      * @var string|null $logoLeft
      * @var string|null $logoRight
@@ -138,7 +138,13 @@
                     </tr>
                 @endforeach
                 @if($section['totals'] !== [])
-                    @php $totals = $form->totals($section['key'], $sectionRows->pluck('data')->all()); @endphp
+                    @php
+                        $totals = $form->totals($section['key'], $sectionRows->pluck('data')->all());
+                        foreach ($form->imageKeys() as $imageKey) {
+                            $photoCount = $sectionRows->filter(fn (array $row): bool => isset($row['image_urls'][$imageKey]))->count();
+                            $totals[$imageKey] = $photoCount > 0 ? $photoCount.' foto' : '';
+                        }
+                    @endphp
                     <tr class="total" style="height: 14px;">
                         <td></td>
                         @foreach($columns as $column)

@@ -39,6 +39,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -50,6 +51,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK } from '@/lib/jadwal-mark';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
 import meeting from '@/routes/operasi/jadwal/meeting-shift';
@@ -108,6 +110,7 @@ export default function MeetingShiftPage({
     );
     const [nextKey, setNextKey] = useState(initial.length);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [form, setForm] = useState<{
@@ -405,9 +408,9 @@ export default function MeetingShiftPage({
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Klik sel baris kegiatan untuk mengisi 1; baris
-                                shift diisi huruf (A/B/C/D). Realisasi &amp;
-                                kinerja otomatis.
+                                Klik atau geser pada sel baris kegiatan untuk
+                                memberi ✓; baris shift diisi huruf (A/B/C/D).
+                                Realisasi &amp; kinerja otomatis.
                             </p>
                         </div>
                     </div>
@@ -779,12 +782,16 @@ export default function MeetingShiftPage({
                                                     return (
                                                         <td
                                                             key={d}
-                                                            onClick={() =>
-                                                                toggleMark(
-                                                                    r._key,
-                                                                    d,
-                                                                )
-                                                            }
+                                                            {...dragCell({
+                                                                value: on,
+                                                                next: !on,
+                                                                locked: fromInput,
+                                                                apply: () =>
+                                                                    toggleMark(
+                                                                        r._key,
+                                                                        d,
+                                                                    ),
+                                                            })}
                                                             title={
                                                                 fromInput
                                                                     ? 'Otomatis dari Lembar Mutasi Operator'
@@ -800,11 +807,9 @@ export default function MeetingShiftPage({
                                                                       : 'hover:bg-muted/40'
                                                             } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                                                         >
-                                                            {fromInput
-                                                                ? '✓'
-                                                                : on
-                                                                  ? '1'
-                                                                  : ''}
+                                                            {on
+                                                                ? DONE_MARK
+                                                                : ''}
                                                         </td>
                                                     );
                                                 })}
@@ -890,7 +895,7 @@ export default function MeetingShiftPage({
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="mark">
-                                        Kegiatan (klik isi 1)
+                                        Kegiatan (klik isi ✓)
                                     </SelectItem>
                                     <SelectItem value="shift">
                                         Jadwal shift (huruf)

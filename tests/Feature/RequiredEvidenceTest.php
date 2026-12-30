@@ -8,10 +8,12 @@ use App\Models\K3CctvList;
 use App\Models\K3FireAlarmInspection;
 use App\Models\K3HydrantInspection;
 use App\Models\KondisiAbnormal;
+use App\Models\LogistikFormRow;
 use App\Models\Machine;
 use App\Models\OperasiPatrolCheckMesin;
 use App\Models\OperasiPermitToWork;
 use App\Models\PdmLaporanKegiatan;
+use App\Models\PdmPermitToWork;
 use App\Models\Unit;
 use App\Support\RequiredEvidence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,6 +141,54 @@ class RequiredEvidenceTest extends TestCase
     }
 
     /** The per-shift checklist: a TN item needs its foto, a Normal one does not. */
+    public function test_a_permit_to_work_of_pdm_needs_its_foto_eviden(): void
+    {
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
+        $row = ['uraian' => 'Ambil sample oli', 'tanggal' => '2026-08-05', 'status' => 'open'];
+        $save = fn (array ...$rows) => $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), $this->period + ['rows' => $rows]);
+
+        // The empty lines of the form are not entries.
+        $save($row, ['uraian' => '', 'tanggal' => null, 'status' => 'open'])
+            ->assertSessionHasErrors(['rows.0.eviden' => 'Foto eviden wajib diunggah: PTW no. 1.'])->assertSessionDoesntHaveErrors('rows.1.eviden');
+        $save($row + ['eviden_file' => $this->photo()])->assertSessionHasNoErrors();
+        $saved = PdmPermitToWork::query()->sole();
+        $save(['id' => $saved->id, 'eviden' => null] + $row)->assertSessionHasErrors('rows.0.eviden');
+        $this->assertSame($saved->eviden, PdmPermitToWork::query()->sole()->eviden);
+
+        // Saved before the photo column existed: still savable, a new row beside it is not.
+        $saved->update(['eviden' => null]);
+        $save(['id' => $saved->id, 'eviden' => null, 'status' => 'close'] + $row, $row)
+            ->assertSessionHasErrors('rows.1.eviden')->assertSessionDoesntHaveErrors('rows.0.eviden');
+        $save(['id' => $saved->id, 'eviden' => null, 'status' => 'close'] + $row)->assertSessionHasNoErrors();
+        $this->assertSame('close', PdmPermitToWork::query()->sole()->status);
+    }
+
+    public function test_a_permit_to_work_of_logistik_needs_its_foto_eviden(): void
+    {
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $this->unit);
+        $data = ['uraian' => 'Muat material', 'tanggal' => '2026-08-05', 'open' => 1];
+        $save = fn (array ...$rows) => $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $this->period + [
+            'rows' => array_map(fn (array $row): array => ['section' => 'ptw'] + $row, $rows),
+        ]);
+
+        // The empty lines of the form are not entries.
+        $save(['data' => $data], ['data' => ['uraian' => null, 'tanggal' => null]])
+            ->assertSessionHasErrors(['rows.0.data.eviden' => 'Foto eviden wajib diunggah: PTW no. 1.'])->assertSessionDoesntHaveErrors('rows.1.data.eviden');
+        // A path that is no photo of this month's permits does not count.
+        $save(['data' => $data + ['eviden' => "logistik/form/permit-to-work/{$this->unit->id}/lain.jpg"]])->assertSessionHasErrors('rows.0.data.eviden');
+        $save(['data' => $data, 'files' => ['eviden' => $this->photo()]])->assertSessionHasNoErrors();
+        $saved = LogistikFormRow::query()->sole();
+        $save(['id' => $saved->id, 'data' => ['eviden' => null] + $saved->data])->assertSessionHasErrors('rows.0.data.eviden');
+        $this->assertSame($saved->data, LogistikFormRow::query()->sole()->data);
+
+        // Saved before the photo column existed: still savable, a new row beside it is not.
+        $saved->update(['data' => $data]);
+        $save(['id' => $saved->id, 'data' => ['open' => null, 'close' => 1] + $data], ['data' => $data])
+            ->assertSessionHasErrors('rows.1.data.eviden')->assertSessionDoesntHaveErrors('rows.0.data.eviden');
+        $save(['id' => $saved->id, 'data' => ['open' => null, 'close' => 1] + $data])->assertSessionHasNoErrors();
+        $this->assertSame(1, LogistikFormRow::query()->sole()->data['close']);
+    }
+
     public function test_a_tn_item_of_the_patrol_checklist_needs_its_foto_eviden(): void
     {
         $machine = Machine::factory()->forUnit($this->unit)->create(['is_active' => true]);

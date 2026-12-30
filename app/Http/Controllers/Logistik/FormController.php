@@ -82,17 +82,18 @@ class FormController extends Controller
     }
 
     /**
-     * The PDF view and its data — reusable by the Laporan Logistik.
+     * The PDF view and its data — reusable by the Laporan Logistik, which keeps
+     * the photos as links (`embedImages: false`) until it is printed.
      *
      * @return array{0: string, 1: array<string, mixed>}
      */
-    public function pdfView(LogistikForm $definition, Unit $unit, int $month, int $year): array
+    public function pdfView(LogistikForm $definition, Unit $unit, int $month, int $year, bool $embedImages = true): array
     {
         return ['logistik.input.form-pdf', [
             'form' => $definition,
             'unit' => $unit,
             'periodLabel' => Indonesian::monthName($month).' Tahun '.$year,
-            'rows' => $this->formRows->rows($definition, $unit, $month, $year, embedImages: true),
+            'rows' => $this->formRows->rows($definition, $unit, $month, $year, $embedImages),
             'summary' => $this->formRows->summary($definition, $unit, $month, $year),
             ...JadwalPdf::logos(),
         ]];

@@ -162,7 +162,7 @@ class LogistikDocumentBuilder
                 'title' => $form->title(),
                 'orientation' => $form->orientation(),
                 'saved' => LogistikFormRow::query()->where('unit_id', $unit->id)->where('form', $form->key())->where('year', $year)->where('month', $month)->exists(),
-                'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year),
+                'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, embedImages: false),
             ], LogistikForms::all()),
             ...$this->instruksiKerjaSources($unit, $month, $year),
         ];

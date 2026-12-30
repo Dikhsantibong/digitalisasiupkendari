@@ -836,6 +836,12 @@ PLTD Wua-Wua, dan PLTD Langara**; hanya unit itu yang terbuka. Unit lain dibuka 
 
 ## 8. Kebutuhan Fungsional — Modul Kerja
 
+**Jadwal di semua bidang** (2026-12-31): klik satu sel mengganti statusnya; tekan lalu geser memberi status yang sama
+ke semua sel yang dilewati (tetikus; di layar sentuh tetap ketuk supaya tabel bisa digulir). Satu-satunya tanda di layar
+adalah **✓**, di baris RENCANA maupun REALISASI; sel tanpa data **kosong**, tanpa angka 1 dan tanpa tanda bulat. Di jadwal
+satu baris (Kegiatan Logistik, Pembuatan IK) tanggal yang baru direncanakan kosong berwarna (biru / kuning) dan menjadi ✓
+setelah terlaksana. Kode shift, P0–P5, dan menit tetap seperti semula.
+
 Pola umum setiap halaman jadwal/input:
 - Filter **Unit / Bulan / Tahun** (desktop), hanya unit yang boleh diakses.
 - Tabel ala-Excel; simpan, dan tombol **PDF** & **Excel**.
@@ -1516,11 +1522,11 @@ digeser ke hari kerja berikutnya).
 **Input (11):** Instruksi Kerja (IK) Logistik & Gudang (editor visual §9.2; template Penerimaan
 Material, Stok Opname; Dibuat Koordinator Logistik, Disetujui TL Pemeliharaan) ·
 Rekomendasi Logistik & Gudang · Kegiatan Patrol Check · Inspeksi
-Checklist 5S5R (15 pelaksanaan, 3 foto eviden/item) · Input Data Aplikasi
+Checklist 5S5R (per tanggal, 3 foto eviden/item) · Input Data Aplikasi
 Pembangkit · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainnya
 (N/T per tanggal, target, realisasi, kinerja) · Peralatan, Material dan Tools
 (4 pelaksanaan × baik/rusak/hilang) · Kondisi Stok Tools dan Material (stok akhir
-& ROP dihitung) · Laporan Pendukung · Permit To Work Pembangkit (status OPEN/CLOSE, total).
+& ROP dihitung) · Laporan Pendukung · Permit To Work Pembangkit (status OPEN/CLOSE, foto eviden, total).
 
 - Jadwal & input matriks = sheet terdaftar di `LogistikJadwal::SHEETS`; input tabel
   bebas = form di `LogistikForms::ALL`. Tambah halaman lewat definisi, bukan
@@ -1548,9 +1554,15 @@ Pembangkit · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainn
 - **Layout HP** (2026-12-03): **Patrol Checklist** & **Inventaris Lainnya** memakai alur Patrol Check
   operator (daftar tanggal terisi → layar form per tanggal, pemilih tanggal satu baris, *Semua Normal*, satu baris
   per item dengan pilihan N / T; detail item Inventaris dilipat di bawah namanya); **Inspeksi 5S5R**
-  meniru Program 5S 5R operator (daftar pelaksanaan → layar per pelaksanaan, kartu ringkas + *Isi
+  meniru Program 5S 5R operator (daftar tanggal terisi → layar per tanggal, kartu ringkas + *Isi
   Standar*, satu kartu per Ringkas/Rapi/Resik/Rawat/Rajin dengan centang per item & foto eviden).
   Desktop tidak berubah.
+- **Inspeksi 5S5R per tanggal** (2026-12-31): filter **Tanggal** di sebelah Tahun (HP: strip tanggal)
+  memilih hari yang dinilai; rekap di bawahnya berkolom tanggal sebulan. Rencana bawaan 15 per item
+  (`LogistikJadwal::CHECKLIST_RENCANA`), foto eviden per item untuk sebulan. Isian lama nomor 1–15
+  terbaca sebagai tanggal 1–15.
+- **Permit To Work** (2026-12-31): tampilan sama dengan PTW Operasi (`PermitToWorkPage`), foto eviden
+  wajib tiap baris terisi. Baris lama tanpa status dibaca OPEN.
 
 ### 8.9 PdM & Maturity Level
 
@@ -1564,7 +1576,7 @@ sesuai Jadwal Shift tanpa mengubah realisasi) · Meeting PdM KIT.
 Vibrasi, Sampel Pelumas; Dibuat Koordinator PDM, Disetujui TL Pemeliharaan) ·
 Kesiapan APD Bagian PdM · Monitoring Pemeriksaan &
 Pengiriman Sample PdM (A pengiriman, B hasil, C rekap otomatis, D temuan) · Permit
-to Work (min. 30 baris, total Open/Close) · Inspeksi Checklist 5S5R PdM · Pengukuran
+to Work (tampilan sama dengan PTW Operasi, foto eviden wajib tiap baris, total Open/Close) · Inspeksi Checklist 5S5R PdM · Pengukuran
 Kualitas Air Pendingin · Pengukuran Kualitas Pelumas (per mesin) · Pengukuran
 Vibrasi Mesin & Generator (per mesin) · Kontrol Material, Peralatan & Tools PdM ·
 Realisasi Pemeliharaan Prediktif Bulanan (target/realisasi/kinerja; Sabtu/Minggu/
@@ -2161,12 +2173,13 @@ editable di dalam dokumen.
 - Halaman tunggu kini menampilkan **progres** ("Bagian x dari y selesai" / "Menggabungkan halaman…") dan memeriksa status tiap 0,7 detik lewat tautan bertanda tangan (`report-pdf.status`, `report-pdf.show`), sehingga laporan tidak dibangun ulang hanya untuk menanyakan status atau mengambil PDF yang sudah jadi.
 - Laporan Operasi: hasil render yang jumlah halamannya lebih sedikit dari jumlah bagian dianggap gagal dan tidak disimpan.
 - Saklar `config('reports.pdf_background')` (`REPORT_PDF_BACKGROUND`, bawaan aktif; dimatikan saat pengujian → render langsung tanpa penyimpanan, seperti perilaku lama).
-- **Render per bagian, cache per isi, paralel** (sejak 2026-12-09, `App\Services\Reports\SectionPdfRenderer`): setiap poin Daftar Isi (`.op-section`, `.har-section`, `.k3-section`, `.lg-section`, `.pdm-section`, `.op-p-section`, `.ul-section`) dirender sebagai dokumen dompdf sendiri dan disimpan di `storage/app/private/report-pdf-parts` menurut hash isinya (CSS + HTML). Perubahan data satu poin hanya merender ulang poin itu; bagian yang belum ada dirender **bersamaan** oleh beberapa proses `php artisan reports:render-pdf-parts` (`REPORT_PDF_WORKERS`, `auto` = jumlah CPU maks. 8). Bila worker gagal (mis. PHP CLI tidak ditemukan → isi `REPORT_PDF_PHP_BINARY`), bagian dirender di proses utama dan hasilnya tetap sama. Bagian yang tidak dipakai 21 hari dihapus otomatis.
+- **Render per bagian, cache per isi, paralel** (sejak 2026-12-09, `App\Services\Reports\SectionPdfRenderer`): setiap poin Daftar Isi (`.op-section`, `.har-section`, `.k3-section`, `.lg-section`, `.pdm-section`, `.op-p-section`, `.ul-section`) dirender sebagai dokumen dompdf sendiri dan disimpan di `storage/app/private/report-pdf-parts` menurut hash isinya (CSS + HTML). Perubahan data satu poin hanya merender ulang poin itu; bagian yang belum ada dirender **bersamaan** oleh beberapa proses `php artisan reports:render-pdf-parts` (`REPORT_PDF_WORKERS`, `auto` = menurut banyaknya kerja, maks. jumlah CPU dan 8; proses utama ikut merender). Bila worker gagal (mis. PHP CLI tidak ditemukan → isi `REPORT_PDF_PHP_BINARY`), bagian dirender di proses utama dan hasilnya tetap sama. Bagian yang tidak dipakai 21 hari dihapus otomatis.
 - **Font subsetting** aktif (huruf laporan dipakai bersama, lihat di bawah) dan logo PLN untuk PDF diperkecil ke 600 px (transparansi tetap, `storage/app/pdf-assets`). Logo ukuran penuh beralpha diproses dompdf piksel per piksel.
 - Hasil ukur Laporan Operasi Bulanan PLTD Poasia Nov 2026 (35 halaman, lokal): render pertama **37 → 17,6 detik** (4 worker; 13,6 detik dengan 8), render setelah perubahan sebagian **±2–5 detik**, ukuran PDF **5,1 → 2,3 MB**. Nomor halaman Daftar Isi tetap dihitung dari halaman nyata.
 - **Percepatan lanjutan** (sejak 2026-12-21): tiap bagian hanya membawa aturan CSS yang dipakainya (`SectionStyles`), logo kop dicetak sebagai gambar tanpa transparansi (`PrintLogo`), gambar yang sama disimpan sekali dalam berkas gabungan, dan PDF yang tidak berubah tidak dikirim ulang ke browser yang sama (ETag/304). Hasil ukur lokal PLTD Poasia: render pertama Des 14,2 → 7,8 detik dan Nov 16,7 → 7,6 detik; penggabungan ulang 557 → 256 ms dan 702 → 386 ms; ukuran 2,01 → 0,79 MB dan 2,95 → 1,15 MB.
 - **Huruf laporan dipakai bersama** (sejak 2026-12-30, `App\Support\PdfFonts`, `PdfWriter`, `PdfCanvas`): dompdf dulu membongkar ±5.800 bentuk huruf tiap gaya DejaVu (biasa, tebal, miring) di **setiap** bagian hanya untuk mengambil beberapa puluh huruf; pada Laporan Project Operasi 186 bagian ini menghabiskan lebih dari separuh waktu satu lembar biasa. Kini huruf diperkecil **sekali** ke daftar huruf & simbol laporan (Latin, satuan, panah, ✓ ☐ ⚠ dst.), disimpan di `storage/app/pdf-assets/fonts` (`reports.pdf_font_cache`, aman dihapus) dan disematkan apa adanya. Dokumen yang memakai karakter di luar daftar, atau server yang foldernya tidak bisa ditulis, otomatis memakai cara lama, sehingga **tidak ada karakter yang hilang**.
 - **Bagian disimpan begitu selesai** (sejak 2026-12-30), tidak lagi menunggu semua proses rampung: render yang terputus di server melanjutkan dari bagian yang sudah jadi. Pembagian kerja antar proses memakai jumlah elemen halaman, bukan panjang berkas (yang sebagian besar isinya logo dan foto).
+- **Jumlah proses mengikuti kerja** (sejak 2026-12-31): menyalakan satu proses memakan ±0,8 detik CPU, dan jumlah CPU yang terbaca di hosting bersama bukan jatah akun. Proses tambahan hanya dinyalakan bila kerjanya sepadan (±2 detik), proses utama ikut merender, dan semua mengambil bagian dari satu antrean. Tiruan server CPU kecil, 31 bagian Laporan Project Pemeliharaan dari nol: **11,5 → 8,4 detik**. Render di atas 15 detik mencatat jumlah proses dan lima bagian terlama di `storage/logs/laravel.log` (*Report PDF render took long*).
 - Hasil ukur lokal (8 proses, tiruan 186 bagian dari data PLTD Poasia, 195 halaman): render pertama **40,8 → 21,9 detik**, dibuka ulang setelah sebagian kecil berubah **±4 detik**, ukuran 3,6 → 2,9 MB. 72 halaman laporan Poasia Nov & Des 2026 dibandingkan dengan cara lama: gambar tiap piksel dan teksnya sama persis.
 
 **Lampiran / Dokumen Pendukung (Merge PDF Otomatis)** — sejak 2026-12-08:
@@ -2401,7 +2414,7 @@ Diperiksa di server (`App\Support\RequiredEvidence`) sebelum foto apa pun disimp
 |---|---|
 | Monitoring FLM | Kondisi awal tiap temuan; kondisi akhir bila statusnya Close |
 | Patrol Check Mesin (Operasi) dan Patrol Check Pemeliharaan | Tiap **Tidak Normal** (T / TN); lembar Pemeliharaan juga foto bulanannya |
-| Kondisi Abnormal & Gangguan (Operasi, Pemeliharaan), Permit to Work Operasi | Tiap laporan / tiap baris terisi |
+| Kondisi Abnormal & Gangguan (Operasi, Pemeliharaan), Permit to Work (Operasi, PdM, Logistik) | Tiap laporan / tiap baris terisi |
 | Program 5S 5R (Operasi, Pemeliharaan, K3) | Tiap hari dan shift yang programnya diisi |
 | Laporan Kegiatan (Pemeliharaan, PdM) | Tiap kegiatan |
 | Daily Meeting | Begitu ada peserta, dan sebelum absensi ditutup |
@@ -3052,6 +3065,10 @@ Aturan data:
 | 2026-12-31 | **Barcode QR Audit Aktivitas Sudut Kanan Bawah Hanya pada Logsheet Operator** (`app/Http/Middleware/StampDocumentAuditQr.php`, `tests/Feature/Reports/DocumentAuditQrTest.php`). Membatasi stempel barcode QR audit aktivitas (`DOC-...` / `verifikasi-dokumen/`) di sudut kanan bawah halaman hanya untuk PDF Logsheet Operator (`operator.logsheet.pdf`). Laporan Project, Laporan Pengusahaan, Laporan UL, Formulir, Lembar Mutasi, dan seluruh laporan PDF lain tidak lagi diberi barcode sudut kanan bawah tersebut. Tautan verifikasi publik `DOC-...` lama maupun seluruh QR tanda tangan elektronik (`verifikasi-ttd/{ref}/{token}`) tetap aktif dan tidak berubah. Tes `Reports\DocumentAuditQrTest` |
 | 2026-12-31 | **Checklist 5S5R, Patrol Check PdM & Checklist Patrol Check PdM Per Tanggal, Tata Letak Program 5S 5R & Mobile (`BODY_VERSION = 14`)** (`PdmForm::perDay()`, `dateField()`, `dayOf()`, `dayRecapMeta()`, `Checklist5s5rForm`, `PatrolCheckPdmForm`, `ChecklistPatrolCheckPdmForm`, `PdmFormDocuments`, `FormInputController`, `routes/pdm.php`, `PdmDocumentBuilder`, `Pdm\DocumentController::BODY_VERSION = 14`, `K3DivisionFeed`, `JadwalRealisasiSync`, `ScheduleTaskTracker`, `{checklist-5s5r,patrol-check-pdm,checklist-patrol-check}-pdf.blade.php`, `components/pdm/checklist-5s5r-mobile.tsx`, `components/pdm/form-input-page.tsx`, `lib/pdm-input-excel.ts`). Tanpa migrasi baru, penyimpanan `checklist-5s5r`, `patrol-check-pdm`, dan `checklist-patrol-check` ditingkatkan menjadi satu dokumen per tanggal memakai kolom `pdm_form_documents.subject` berformat `'YYYY-MM-DD'` (dokumen lama `subject = ''` tetap terbaca dan otomatis diupgrade saat disimpan ulang). Ketiga halaman di desktop diselaraskan dengan tata letak *Program 5S 5R*: filter `Unit | Bulan | Tahun | Tanggal` (`DaySelect` `< [Jum, 25 Terisi] >`), badge status terisi di kanan, pill tanggal aktif & tombol cepat (**Isi Semua Standar** / **Isi Semua Ya (Normal)** / **Isi Semua OK**), kalkulasi rekap langsung di layar, sinkronisasi kolom tanggal identitas (`tanggal` / `tanggal_patroli`) dengan pemilih tanggal, serta tabel **Rekap Pelaksanaan Bulan Ini** di bagian bawah (`Buka` / `Sedang Dibuka` & `Hapus` dengan pembersihan foto `DELETE /pdm/input/forms/{form}`). Pada tampilan **mobile**, ketiga form memakai alur `MobileEntryList` → `MobileFormScreen` lengkap dengan pemilih tanggal `DaySelect`, tombol hapus tanggal, `PdmChecklist5s5rMobile` (5 kartu S yang dapat dilipat, centang `Standar` sekali ketuk, unggah foto per baris), `PdmPatrolCheckMobile`, dan `MobileCompactRows` (ketiganya langsung menampilkan checklist di HP tanpa blok *Identitas formulir/patrol*, data header otomatis tetap tersimpan) beserta rekap langsung. PDF bulanan tanpa `?day=` mencetak seluruh tanggal tersimpan (dengan jeda halaman per tanggal), `?day=` mencetak satu tanggal; Laporan PdM menampilkan tiap tanggal tersimpan, sementara `Jadwal PdM`, `K3DivisionFeed`, dan `ScheduleTaskTracker` membaca seluruh tanggal. Tes `Pdm\PdmFormInputTest` |
 | 2026-12-31 | **Foto eviden PTW Operasi 403 diperbaiki**: folder `operasi-ptw/` belum terdaftar di `PublicMediaController::ALLOWED_PREFIXES`, sehingga setiap foto PTW ditolak (403) di halaman PTW Operasi, di desktop maupun HP. Foto yang sudah diunggah tetap tersimpan dan langsung tampil; PDF tidak terpengaruh (foto ditanam dari berkas). Tes `Operasi\PermitToWorkEvidenceTest` kini membuka fotonya, tidak hanya memeriksa alamatnya |
+| 2026-12-31 | **Render PDF laporan lebih cepat di server hosting** (`SectionPdfRenderer`, `RenderReportPdfParts`, `config/reports.php`): keluhan Laporan Project Pemeliharaan lama di *Bagian 39 dari 40*. Penyebabnya bukan satu bagian yang macet: delapan proses selalu dinyalakan walau jatah CPU hosting kecil, sehingga waktu habis untuk menyalakannya. Kini jumlah proses mengikuti banyaknya kerja, proses utama ikut merender, dan semua mengambil dari satu antrean. Tiruan server CPU kecil, 31 bagian dari nol: 11,5 → 8,4 detik. Render di atas 15 detik mencatat bagian terlamanya di log. Cetakan, simpanan bagian, dan `BODY_VERSION` tidak berubah. Sekalian `StampDocumentAuditQr`: alamat asal yang tidak dikenal tidak lagi membuat berkas PDF 404 (§9) |
+| 2026-12-31 | **Geser kursor di semua jadwal & tanda seragam** (`hooks/use-drag-cells.ts`, `lib/jadwal-mark.ts`): di jadwal Logistik, PdM, Operasi, Pemeliharaan, K3, dan UP Kendari, tekan lalu geser mengubah status beberapa sel sekaligus seperti Absensi; sel yang terlewati gerakan cepat ikut terisi, dan tabel tidak bergeser dari kursor saat pemberitahuan draf muncul (`lib/keep-in-place.ts`). Hanya ada satu tanda, **✓**: angka 1 dan tanda bulat tidak dipakai, sel tanpa data kosong, rencana di jadwal satu baris cukup berwarna. PDF & Excel Kegiatan dan IK Logistik serta Pembuatan IK Pemeliharaan, K3, PdM mengikuti. Lembar Inspeksi Tempat Kerja K3 juga memakai ✓ / kosong. Dijaga tes `ScheduleMarkTest` (§8) |
+| 2026-12-31 | **Inspeksi Checklist 5S5R Logistik per tanggal** (`LogistikJadwal`, `JadwalSheetController`, `checklist-5s5r-mobile.tsx`, `Logistik\DocumentController::BODY_VERSION = 6`): filter **Tanggal** di desktop dan HP menggantikan 15 nomor pelaksanaan; kolom rekap = tanggal bulan itu, rencana bawaan tetap 15 per item. Isian lama nomor 1–15 terbaca sebagai tanggal 1–15. Tautan tugas membuka tanggalnya. Foto tetap per item per bulan (§8.8) |
+| 2026-12-31 | **PTW PdM & Logistik sama dengan PTW Operasi, dengan foto eviden** (`components/operasi/permit-to-work-page.tsx`, `Pdm\PermitToWorkController`, `PermitToWorkForm`, `LogistikFormRows`, migrasi `2026_12_30_184246_add_eviden_to_pdm_permit_to_works_table`, `Pdm\DocumentController::BODY_VERSION = 15`): kolom **Eviden** dengan unggah foto wajib di tiap baris terisi, tercetak di PDF, Excel, dan laporan bidangnya. PTW Logistik lama tanpa status dibaca OPEN (§8.8, §8.9, §10.6) |
 
 ## 17. Standar Teknis
 

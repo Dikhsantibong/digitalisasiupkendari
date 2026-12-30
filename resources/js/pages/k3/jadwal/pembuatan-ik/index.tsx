@@ -45,10 +45,17 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { SheetKop } from '@/components/up-kendari/sheet-page-header';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import {
+    monthStatus,
+    NEXT_MONTH_STATUS,
+    withMonthStatus,
+} from '@/lib/day-list';
+import type { MonthStatus } from '@/lib/day-list';
 import { rowsReadyToSave } from '@/lib/inline-rows';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -61,6 +68,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DONE_MARK, DRAG_HINT } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
@@ -180,6 +188,7 @@ export default function K3JadwalPembuatanIk({
 }: Props) {
     const [rows, setRows] = useState<IkRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
+    const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     // Phone (user, 2026-12-03): no PDF in the bar inside the shell — print from desktop.
@@ -210,46 +219,19 @@ export default function K3JadwalPembuatanIk({
         );
     };
 
-    // Cycle month cell: Blank -> R -> ✓ -> R & ✓ -> Blank
-    const toggleMonthCell = (rowIndex: number, month: number) => {
+    const setMonthStatus = (
+        rowIndex: number,
+        month: number,
+        status: MonthStatus,
+    ) => {
         if (!can_write) {
             return;
         }
 
         setRows((prev) =>
-            prev.map((r, idx) => {
-                if (idx !== rowIndex) {
-                    return r;
-                }
-
-                const inRencana = r.rencana_bulan.includes(month);
-                const inRealisasi = r.realisasi_bulan.includes(month);
-
-                let nextRencana = [...r.rencana_bulan];
-                let nextRealisasi = [...r.realisasi_bulan];
-
-                if (!inRencana && !inRealisasi) {
-                    // Blank -> R (Rencana)
-                    nextRencana.push(month);
-                } else if (inRencana && !inRealisasi) {
-                    // R -> ✓ (Realisasi)
-                    nextRencana = nextRencana.filter((m) => m !== month);
-                    nextRealisasi.push(month);
-                } else if (!inRencana && inRealisasi) {
-                    // ✓ -> R & ✓ (Keduanya)
-                    nextRencana.push(month);
-                } else {
-                    // R & ✓ -> Blank
-                    nextRencana = nextRencana.filter((m) => m !== month);
-                    nextRealisasi = nextRealisasi.filter((m) => m !== month);
-                }
-
-                return {
-                    ...r,
-                    rencana_bulan: nextRencana.sort((a, b) => a - b),
-                    realisasi_bulan: nextRealisasi.sort((a, b) => a - b),
-                };
-            }),
+            prev.map((r, idx) =>
+                idx === rowIndex ? withMonthStatus(r, month, status) : r,
+            ),
         );
         setDirty(true);
     };
@@ -494,18 +476,9 @@ export default function K3JadwalPembuatanIk({
             ];
 
             for (let m = 1; m <= 12; m++) {
-                const inRencana = r.rencana_bulan.includes(m);
                 const inRealisasi = r.realisasi_bulan.includes(m);
 
-                if (inRencana && inRealisasi) {
-                    rowData.push('R & ✓');
-                } else if (inRencana) {
-                    rowData.push('R');
-                } else if (inRealisasi) {
-                    rowData.push('✓');
-                } else {
-                    rowData.push('');
-                }
+                rowData.push(inRealisasi ? DONE_MARK : '');
             }
 
             rowData.push(uniqueMonths.size);
@@ -582,17 +555,20 @@ export default function K3JadwalPembuatanIk({
                 }
 
                 if (c >= monthStart && c <= monthEnd) {
-                    const value = String(headerRows[r]?.[c] ?? '');
+                    const status = monthStatus(
+                        rows[r - dataStart],
+                        c - monthStart + 1,
+                    );
 
-                    if (value === 'R') {
+                    if (status === 'R') {
                         return amberCell;
                     }
 
-                    if (value === '✓') {
+                    if (status === 'D') {
                         return emeraldCell;
                     }
 
-                    if (value === 'R & ✓') {
+                    if (status === 'RD') {
                         return tealCell;
                     }
 
@@ -1156,21 +1132,19 @@ export default function K3JadwalPembuatanIk({
                                                                 inRealisasi
                                                             ) {
                                                                 cellContent =
-                                                                    'R & ✓';
+                                                                    DONE_MARK;
                                                                 cellClass +=
-                                                                    'bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-200 print-month-both ';
+                                                                    'bg-amber-100 dark:bg-amber-950 text-emerald-800 dark:text-emerald-200 print-month-both ';
                                                             } else if (
                                                                 inRencana
                                                             ) {
-                                                                cellContent =
-                                                                    'R';
                                                                 cellClass +=
                                                                     'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 print-month-rencana ';
                                                             } else if (
                                                                 inRealisasi
                                                             ) {
                                                                 cellContent =
-                                                                    '✓';
+                                                                    DONE_MARK;
                                                                 cellClass +=
                                                                     'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 print-month-realisasi ';
                                                             }
@@ -1186,13 +1160,29 @@ export default function K3JadwalPembuatanIk({
                                                                     className={
                                                                         cellClass
                                                                     }
-                                                                    onClick={() =>
-                                                                        toggleMonthCell(
-                                                                            idx,
-                                                                            m,
-                                                                        )
-                                                                    }
-                                                                    title={`Bulan ${MONTH_LABELS[mIdx]}: Klik untuk ubah (Kosong -> R -> ✓ -> R & ✓)`}
+                                                                    {...dragCell(
+                                                                        {
+                                                                            value: monthStatus(
+                                                                                row,
+                                                                                m,
+                                                                            ),
+                                                                            next: NEXT_MONTH_STATUS[
+                                                                                monthStatus(
+                                                                                    row,
+                                                                                    m,
+                                                                                )
+                                                                            ],
+                                                                            apply: (
+                                                                                status,
+                                                                            ) =>
+                                                                                setMonthStatus(
+                                                                                    idx,
+                                                                                    m,
+                                                                                    status,
+                                                                                ),
+                                                                        },
+                                                                    )}
+                                                                    title={`Bulan ${MONTH_LABELS[mIdx]}: Klik untuk ubah (kosong → kuning = rencana → ${DONE_MARK} hijau = realisasi → ${DONE_MARK} kuning = keduanya)`}
                                                                 >
                                                                     {
                                                                         cellContent
@@ -1327,28 +1317,27 @@ export default function K3JadwalPembuatanIk({
                                 </div>
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                     <div className="flex items-center gap-1.5">
-                                        <span className="rounded-xs border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                                            R
-                                        </span>
+                                        <span className="h-5 w-7 rounded-xs border border-amber-300 bg-amber-100" />
                                         <span>Rencana Pembuatan</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <span className="rounded-xs border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
-                                            ✓
+                                            {DONE_MARK}
                                         </span>
                                         <span>Realisasi Selesai</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
-                                        <span className="rounded-xs border border-teal-300 bg-teal-100 px-2 py-0.5 text-xs font-bold text-teal-800">
-                                            R &amp; ✓
+                                        <span className="rounded-xs border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                                            {DONE_MARK}
                                         </span>
                                         <span>Selesai Sesuai Rencana</span>
                                     </div>
                                 </div>
                                 <p className="text-[11px] italic">
                                     Klik langsung pada sel bulan untuk mengganti
-                                    status. Perhitungan JUMLAH, TOTAL IK, dan
-                                    Rekap A.DATA dihitung otomatis.
+                                    status. {DRAG_HINT} Perhitungan JUMLAH,
+                                    TOTAL IK, dan Rekap A.DATA dihitung
+                                    otomatis.
                                 </p>
                             </div>
                         </div>

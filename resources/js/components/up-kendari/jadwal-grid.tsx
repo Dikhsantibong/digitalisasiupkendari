@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { SheetKop } from '@/components/up-kendari/sheet-page-header';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import {
     DOCUMENT_LABELS,
     groupRows,
@@ -23,7 +24,7 @@ const fill = (hex: string | null) =>
 
 /**
  * The desktop sheet of a yearly UP Kendari jadwal, drawn like the Excel of the
- * user: click a Rencana / Realisasi cell to fill or empty it, click a week
+ * user: click (or drag over) Rencana / Realisasi cells to fill or empty them, click a week
  * title to mark it red.
  */
 export function JadwalGrid({
@@ -44,6 +45,7 @@ export function JadwalGrid({
     onTravel: (unitId: number, value: string) => void;
 }) {
     const { colors } = definition;
+    const dragCell = useDragCells(canWrite);
     const weeks = jadwalWeeks(settings.five_week_months);
     const labelCols =
         1 +
@@ -178,6 +180,7 @@ export function JadwalGrid({
                                             : 0
                                     }
                                     canWrite={canWrite}
+                                    dragCell={dragCell}
                                     onToggle={onToggle}
                                     onTravel={onTravel}
                                 />
@@ -225,6 +228,7 @@ const UnitRows = memo(function UnitRows({
     settings,
     activityRows,
     canWrite,
+    dragCell,
     onToggle,
     onTravel,
 }: {
@@ -235,6 +239,8 @@ const UnitRows = memo(function UnitRows({
     /** On the first unit: how many rows a kegiatan column covers. */
     activityRows: number;
     canWrite: boolean;
+    /** Shared by the units, so a drag runs on from one to the next. */
+    dragCell: ReturnType<typeof useDragCells>;
     onToggle: (unitId: number, status: JadwalStatus, week: string) => void;
     onTravel: (unitId: number, value: string) => void;
 }) {
@@ -329,9 +335,13 @@ const UnitRows = memo(function UnitRows({
                                 aria-label={label}
                                 title={label}
                                 className="block size-full min-h-[21px] hover:bg-primary/20 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                                onClick={() =>
-                                    onToggle(row.unit_id, status, week.key)
-                                }
+                                {...dragCell({
+                                    value: on,
+                                    next: !on,
+                                    group: status,
+                                    apply: () =>
+                                        onToggle(row.unit_id, status, week.key),
+                                })}
                             />
                         ) : (
                             on && <span className="sr-only">{label}</span>

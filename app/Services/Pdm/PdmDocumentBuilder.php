@@ -365,7 +365,7 @@ class PdmDocumentBuilder
             ['group' => 'jadwal', 'key' => 'jadwal-pembuatan-ik', 'title' => 'Jadwal Pembuatan IK PdM', 'orientation' => 'landscape', 'saved' => PdmJadwalPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)->exists(), 'view' => $view(JadwalPembuatanIkController::class)],
             ['group' => 'input', 'key' => 'kesiapan-apd', 'title' => 'Kesiapan APD Bagian PdM Pembangkit', 'orientation' => 'landscape', 'saved' => $saved(PdmKesiapanApd::class), 'view' => $view(KesiapanApdController::class)],
             ['group' => 'input', 'key' => 'sample-monitoring', 'title' => 'Form Monitoring Pemeriksaan & Pengiriman Sample PdM', 'orientation' => 'landscape', 'saved' => $saved(PdmSampleMonitoring::class), 'view' => $view(SampleMonitoringController::class)],
-            ['group' => 'input', 'key' => 'permit-to-work', 'title' => 'Laporan Permit to Work (PTW) Pembangkit', 'orientation' => 'portrait', 'saved' => $saved(PdmPermitToWork::class), 'view' => $view(PermitToWorkController::class)],
+            ['group' => 'input', 'key' => 'permit-to-work', 'title' => 'Laporan Permit to Work (PTW) Pembangkit', 'orientation' => 'portrait', 'saved' => $saved(PdmPermitToWork::class), 'view' => fn (): array => app(PermitToWorkController::class)->pdfView($unit, $month, $year, embedImages: false)],
         ];
 
         $forms = app(FormInputController::class);

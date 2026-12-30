@@ -11,6 +11,7 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 /**
@@ -91,7 +92,13 @@ class StampDocumentAuditQr
         }
 
         $report = Request::create($from);
-        $route = Route::getRoutes()->match($report);
+        try {
+            $route = Route::getRoutes()->match($report);
+        } catch (HttpExceptionInterface) {
+            // No page of the app: nothing to audit, and the PDF itself is fine.
+            return $request;
+        }
+
         $report->setRouteResolver(fn (): RoutingRoute => $route);
         $report->setUserResolver($request->getUserResolver());
 

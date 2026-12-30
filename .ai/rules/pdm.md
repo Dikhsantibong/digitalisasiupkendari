@@ -55,3 +55,6 @@ User (2026-12-11): `Checklist5s5rForm` (`checklist-5s5r`) follows the PdM Excel:
 
 ## Laporan Pemeliharaan embeds one Vibrasi / Pelumas PdM recap (2026-12-22)
 Since 2026-12-11 `PdmDocumentBuilder` emits Vibrasi and Pelumas (forms with `recapOf()`) as one part keyed by the form (`pdm-part-vibrasi`, `pdm-part-pelumas`) built from the month's Formulir PdM (HarVibration / HarLubeQuality via `PdmFormulirRecap`), not one part per machine from `pdm_form_documents`. Tests must expect the recap id, not `pdm-part-vibrasi-{machine}`.
+
+## PTW PdM = the PTW Operasi page (user, 2026-12-31)
+"samakan tampilan ptw nya dengan halaman ptw operasi": the page is `components/operasi/permit-to-work-page.tsx` with its own `division` prop, and every filled row needs its foto eviden (`pdm_permit_to_works.eviden`, folder `pdm/`). Change the look in the shared page, not in `pages/pdm`.
