@@ -1916,7 +1916,7 @@ function PdmFormInputPageInner({
                                             }));
                                             touch();
                                         }}
-                                        header={headerFold}
+                                        header={null}
                                         footer={
                                             <>
                                                 {liveSummaryCard}
@@ -1932,7 +1932,7 @@ function PdmFormInputPageInner({
                                     canWrite={can_write}
                                     keptRowImages={keptRowImages}
                                     rowUploads={rowUploads}
-                                    header={headerFold}
+                                    header={null}
                                     summary={liveSummaryCard}
                                     footer={fieldBlock('footer')}
                                     onFillAllStandar={fillQuickStandar}
@@ -1958,7 +1958,6 @@ function PdmFormInputPageInner({
                                 />
                             ) : (
                                 <>
-                                    {headerFold}
                                     {can_write && (
                                         <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
                                             <p className="text-[12.5px] font-semibold text-foreground">
@@ -2133,7 +2132,7 @@ function PdmFormInputPageInner({
                                 }));
                                 touch();
                             }}
-                            header={headerFold}
+                            header={null}
                             footer={fieldBlock('footer')}
                         />
                     ) : (

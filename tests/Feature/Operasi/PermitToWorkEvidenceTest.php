@@ -4,6 +4,7 @@ namespace Tests\Feature\Operasi;
 
 use App\Enums\RoleName;
 use App\Http\Controllers\Operasi\PermitToWorkController;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,6 +69,12 @@ class PermitToWorkEvidenceTest extends TestCase
                 ->where('rows.0.eviden_url', fn ($url) => is_string($url) && $url !== '')
                 ->where('summary.total_open', 1),
             );
+
+        // The photo itself opens (2026-12-31: `operasi-ptw/` was missing from the allowed folders, so every photo was a 403).
+        $this->actingAs($user)
+            ->get(PublicMediaController::url($record->eviden))
+            ->assertOk()
+            ->assertHeader('content-type', 'image/jpeg');
 
         [, $pdfData] = app(PermitToWorkController::class)->pdfView($unit, 12, 2026);
         $this->assertSame(1, $pdfData['totalEviden']);

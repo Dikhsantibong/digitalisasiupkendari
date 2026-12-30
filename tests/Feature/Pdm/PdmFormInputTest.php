@@ -766,12 +766,12 @@ class PdmFormInputTest extends TestCase
         $this->assertStringContainsString('id="part-checklist-5s5r"', $reportHtml);
         $this->assertStringContainsString('id="part-checklist-5s5r-22"', $reportHtml);
 
-        $feed = app(K3DivisionFeed::class)->programs($unit, 12, 2026);
+        $feed = app(K3DivisionFeed::class)->program5s5r($unit, 12, 2026);
         $pdmProgram = collect($feed)->firstWhere('key', 'pdm');
         $this->assertNotNull($pdmProgram);
         $this->assertSame(3, $pdmProgram['rows'][0]['rencana']);
         $this->assertSame(2, $pdmProgram['rows'][0]['realisasi']);
-        $this->assertSame(2, $pdmProgram['evidence_count']);
+        $this->assertSame(2, $pdmProgram['eviden']);
 
         // Monthly PDF contains both dates with page break; single-day PDF contains only that day.
         [$allView, $allData] = app(FormInputController::class)->pdfView(new Checklist5s5rForm, $unit, 12, 2026, null);
