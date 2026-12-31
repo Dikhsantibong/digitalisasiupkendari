@@ -4,6 +4,7 @@ namespace Tests\Feature\Har;
 
 use App\Enums\RoleName;
 use App\Http\Controllers\Har\DailyMeetingController;
+use App\Http\Controllers\Har\DocumentController;
 use App\Http\Controllers\Har\LembarController;
 use App\Http\Controllers\Har\Program5s5rController;
 use App\Models\HarDailyMeeting;
@@ -12,10 +13,12 @@ use App\Models\HarLaporanGangguan;
 use App\Models\HarLogbookMutasi;
 use App\Models\HarProgram5s5rEvidence;
 use App\Models\HarProgram5s5rItem;
+use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
+use App\Services\Reports\SectionPdfRenderer;
 use App\Support\HarLembar\HarLembars;
 use App\Support\PdfPhoto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -217,6 +220,52 @@ class LaporanPemeliharaanPartsTest extends TestCase
         $response = $this->actingAs($user)
             ->get(route('har.laporan.document.pdf', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]));
         $response->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    /**
+     * User (2026-12-31): the PDF waited minutes on "Bagian 40 dari 41", one table holding the whole month.
+     */
+    public function test_a_long_month_prints_as_several_sheets_but_stays_one_table_in_the_document(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        KondisiAbnormal::query()->insert(array_map(fn (int $number): array => [
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'no_urut' => $number,
+            'uraian_kondisi' => sprintf('Temuan uji %03d', $number), 'tanggal' => '2026-08-10', 'is_abnormal' => 1,
+        ], range(1, 85)));
+
+        $data = app(HarDocumentBuilder::class)->build($unit, 8, 2026);
+        $limits = (new \ReflectionClassConstant(DocumentController::class, 'ROWS_PER_SHEET'))->getValue();
+        // A renamed view would silently print as one table again.
+        $this->assertSame([], array_diff(array_keys($limits), array_column($data['parts'], 'scope')));
+        $this->assertCount(1, array_filter($data['parts'], fn (array $part): bool => str_contains($part['body'], 'Temuan uji')));
+
+        $printed = [];
+        $recorder = new class($printed) extends SectionPdfRenderer
+        {
+            /** @param  list<string>  $printed */
+            public function __construct(private array &$printed) {}
+
+            public function renderMany(string $styles, array $parts): array
+            {
+                array_push($this->printed, ...array_column($parts, 'html'));
+
+                return parent::renderMany($styles, $parts);
+            }
+        };
+        $this->app->instance(SectionPdfRenderer::class, $recorder);
+
+        $this->actingAs($user)
+            ->get(route('har.laporan.document.pdf', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        $sheets = array_values(array_filter($printed, fn (string $html): bool => str_contains($html, 'Temuan uji')));
+        $this->assertCount(2, $sheets);
+        preg_match_all('/Temuan uji (\d+)/', implode('', $sheets), $rows);
+        $this->assertSame(range(1, 85), array_map(intval(...), $rows[1]));
+        $this->assertStringContainsString('id="part-tabel-abnormal-gangguan"', $sheets[0]);
+        $this->assertStringNotContainsString('id="part-tabel-abnormal-gangguan"', $sheets[1]);
+        $this->assertStringContainsString('TOTAL', $sheets[1]);
     }
 
     public function test_har_photos_are_resized_and_daily_meeting_signatures_are_flattened(): void

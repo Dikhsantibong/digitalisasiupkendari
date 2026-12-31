@@ -60,6 +60,11 @@ class OrientationPdfMerger
      * linked element starts on. The first `$unnumberedPages` pages (e.g. the
      * cover) carry no footer and are not counted. A body without sections is
      * rendered whole in portrait.
+     *
+     * A section holding one of the `$rowsPerSheet` classes prints its long table
+     * as sheets of at most about that many rows (LongTableSheets).
+     *
+     * @param  array<string, int>  $rowsPerSheet  class in the section => rows per sheet
      */
     public function renderSections(
         string $stylesCss,
@@ -68,6 +73,7 @@ class OrientationPdfMerger
         string $landscapeClass,
         string $footerLabel,
         int $unnumberedPages = 0,
+        array $rowsPerSheet = [],
     ): string {
         $this->ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
 
@@ -77,7 +83,7 @@ class OrientationPdfMerger
         [$bodyHtml, $imageFiles] = $this->externalizeLargeImages($bodyHtml, $imageDirectory);
 
         try {
-            return $this->renderSectionGroups($stylesCss, $bodyHtml, $sectionClass, $landscapeClass, $footerLabel, $unnumberedPages);
+            return $this->renderSectionGroups($stylesCss, $bodyHtml, $sectionClass, $landscapeClass, $footerLabel, $unnumberedPages, $rowsPerSheet);
         } finally {
             self::removeImageFiles($imageFiles, $imageDirectory);
         }
@@ -138,6 +144,9 @@ class OrientationPdfMerger
         }
     }
 
+    /**
+     * @param  array<string, int>  $rowsPerSheet
+     */
     private function renderSectionGroups(
         string $stylesCss,
         string $bodyHtml,
@@ -145,6 +154,7 @@ class OrientationPdfMerger
         string $landscapeClass,
         string $footerLabel,
         int $unnumberedPages,
+        array $rowsPerSheet,
     ): string {
         $styles = SafeRegex::replace('#</?style[^>]*>#i', '', $stylesCss);
 
@@ -152,6 +162,7 @@ class OrientationPdfMerger
         if ($sections === []) {
             $sections = [['orientation' => 'portrait', 'html' => $bodyHtml]];
         }
+        $sections = $this->splitLongTables($sections, $rowsPerSheet);
 
         preg_match_all('/href=(["\'])[^"\']*#([A-Za-z][\w-]*)\1/', $bodyHtml, $matches);
         $linkedIds = array_values(array_unique($matches[2]));
@@ -368,6 +379,31 @@ class OrientationPdfMerger
         }
 
         return $sections;
+    }
+
+    /**
+     * @param  list<array{orientation: string, html: string}>  $sections
+     * @param  array<string, int>  $rowsPerSheet
+     * @return list<array{orientation: string, html: string}>
+     */
+    private function splitLongTables(array $sections, array $rowsPerSheet): array
+    {
+        $sheets = [];
+        foreach ($sections as $section) {
+            $limit = 0;
+            foreach ($rowsPerSheet as $class => $rows) {
+                if (str_contains($section['html'], $class)) {
+                    $limit = $rows;
+                    break;
+                }
+            }
+
+            foreach ($limit > 0 ? LongTableSheets::split($section['html'], $limit) : [$section['html']] as $html) {
+                $sheets[] = ['orientation' => $section['orientation'], 'html' => $html];
+            }
+        }
+
+        return $sheets;
     }
 
     /**

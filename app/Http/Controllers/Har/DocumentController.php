@@ -67,6 +67,17 @@ class DocumentController extends Controller
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN PEMBANGKIT';
 
+    /**
+     * The tables of this report that hold a whole month without an upper limit
+     * (HarDocumentBuilder scope => rows per PDF sheet, LongTableSheets). Daily
+     * Meeting, Logbook, 5S5R and IK are one part per meeting / day already.
+     */
+    private const ROWS_PER_SHEET = [
+        'har-v-operasi-input-kondisi-abnormal-pdf' => 40,
+        'har-v-operasi-input-material-peralatan-pdf' => 100,
+        'har-v-har-tabel-pdf' => 60,
+    ];
+
     public function __construct(
         private readonly HarDocumentBuilder $builder,
         private readonly HarDocumentGridBuilder $gridBuilder,
@@ -151,7 +162,7 @@ class DocumentController extends Controller
             static fn (): string => app(ReportAttachmentMerger::class)->append(
                 $isGrid
                     ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
-                    : $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1),
+                    : $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1, rowsPerSheet: self::ROWS_PER_SHEET),
                 ReportModule::Har, $unit->id, $month, $year,
             ),
             "Laporan-HAR-{$unit->id}-{$month}-{$year}.pdf",
