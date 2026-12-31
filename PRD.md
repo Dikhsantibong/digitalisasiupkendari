@@ -1009,7 +1009,10 @@ Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT.
   sebelumnya; data ganda lama dibaca 100% > 75% > 50%). **Performance Test** (2026-12-28): beban
   50, 75, dan 100% boleh berada di bulan yang sama dan terisi sekaligus dengan satu klik; pilihan
   *Satu beban* untuk mengisi satu kotak saja. Resume dan pengingat tetap menghitung satu mesin satu
-  kali per bulan. Kunci tersimpan berupa nomor bulan `"1".."12"`; data minggu lama (`"8-3"`) otomatis
+  kali per bulan. **Realisasi di Resume dibaca dari baris REAL** (2026-12-31): mencentang beban pada bulan
+  yang sudah berjalan ikut mencentang REAL, dan REAL tetap bisa dihapus bila uji batal. Beban di bulan
+  yang belum berjalan dianggap rencana. Bulan yang bebannya terisi tetapi REAL-nya kosong disebut di
+  atas tabel, dengan tombol *Isi realisasi*. Kunci tersimpan berupa nomor bulan `"1".."12"`; data minggu lama (`"8-3"`) otomatis
   dibaca sebagai bulannya (trait `HasMonthlyLoadPlan`) dan tersimpan sebagai bulan saat disimpan
   ulang. PDF, Excel, HP (strip 12 bulan), Laporan Operasi, Resume Statistik dan pengingat
   (`ScheduleCatalog` match `month`, pengingat tanggal 1) mengikuti.
@@ -1556,7 +1559,10 @@ Pembangkit · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainn
   per item dengan pilihan N / T; detail item Inventaris dilipat di bawah namanya); **Inspeksi 5S5R**
   meniru Program 5S 5R operator (daftar tanggal terisi → layar per tanggal, kartu ringkas + *Isi
   Standar*, satu kartu per Ringkas/Rapi/Resik/Rawat/Rajin dengan centang per item & foto eviden).
-  Desktop tidak berubah.
+- **Inventaris Lainnya di desktop** (2026-12-31): sama seperti Patrol Checklist, satu sel per tanggal
+  (kosong → **N** hijau → **T** merah) lewat klik atau geser, tanpa kotak centang. Hanya tanggal yang ada
+  di bulan itu, dan tabel muat tanpa geser samping di layar 1366 px. Data, PDF, dan Excel tidak berubah
+  (tetap kolom N / T dengan ✓ seperti lembar aslinya).
 - **Inspeksi 5S5R per tanggal** (2026-12-31): filter **Tanggal** di sebelah Tahun (HP: strip tanggal)
   memilih hari yang dinilai; rekap di bawahnya berkolom tanggal sebulan. Rencana bawaan 15 per item
   (`LogistikJadwal::CHECKLIST_RENCANA`), foto eviden per item untuk sebulan. Isian lama nomor 1–15
@@ -3069,6 +3075,8 @@ Aturan data:
 | 2026-12-31 | **Geser kursor di semua jadwal & tanda seragam** (`hooks/use-drag-cells.ts`, `lib/jadwal-mark.ts`): di jadwal Logistik, PdM, Operasi, Pemeliharaan, K3, dan UP Kendari, tekan lalu geser mengubah status beberapa sel sekaligus seperti Absensi; sel yang terlewati gerakan cepat ikut terisi, dan tabel tidak bergeser dari kursor saat pemberitahuan draf muncul (`lib/keep-in-place.ts`). Hanya ada satu tanda, **✓**: angka 1 dan tanda bulat tidak dipakai, sel tanpa data kosong, rencana di jadwal satu baris cukup berwarna. PDF & Excel Kegiatan dan IK Logistik serta Pembuatan IK Pemeliharaan, K3, PdM mengikuti. Lembar Inspeksi Tempat Kerja K3 juga memakai ✓ / kosong. Dijaga tes `ScheduleMarkTest` (§8) |
 | 2026-12-31 | **Inspeksi Checklist 5S5R Logistik per tanggal** (`LogistikJadwal`, `JadwalSheetController`, `checklist-5s5r-mobile.tsx`, `Logistik\DocumentController::BODY_VERSION = 6`): filter **Tanggal** di desktop dan HP menggantikan 15 nomor pelaksanaan; kolom rekap = tanggal bulan itu, rencana bawaan tetap 15 per item. Isian lama nomor 1–15 terbaca sebagai tanggal 1–15. Tautan tugas membuka tanggalnya. Foto tetap per item per bulan (§8.8) |
 | 2026-12-31 | **PTW PdM & Logistik sama dengan PTW Operasi, dengan foto eviden** (`components/operasi/permit-to-work-page.tsx`, `Pdm\PermitToWorkController`, `PermitToWorkForm`, `LogistikFormRows`, migrasi `2026_12_30_184246_add_eviden_to_pdm_permit_to_works_table`, `Pdm\DocumentController::BODY_VERSION = 15`): kolom **Eviden** dengan unggah foto wajib di tiap baris terisi, tercetak di PDF, Excel, dan laporan bidangnya. PTW Logistik lama tanpa status dibaca OPEN (§8.8, §8.9, §10.6) |
+| 2026-12-31 | **Performance Test terhitung di Resume Laporan Project Operasi** (§8.2): keluhan Resume 0/1 padahal beban 50, 75, dan 100% sudah dicentang. Resume membaca baris REAL, yang dulu harus dicentang terpisah. Kini mencentang beban pada bulan yang sudah berjalan ikut mengisi REAL (desktop, geser, dan HP), dan bulan yang REAL-nya masih kosong disebut di atas tabel dengan tombol *Isi realisasi*. Rumus Resume, data tersimpan, PDF, dan Excel tidak berubah. Tes `Operasi\ResumeStatistikDataTest` |
+| 2026-12-31 | **Inventaris Lainnya Logistik memakai tata letak Patrol Check** (§8.8, `components/logistik/form-input-page.tsx`): kotak centang di 62 kolom N / T diganti satu sel per tanggal berisi N atau T, diisi dengan klik atau geser; N tidak menimpa T saat digeser. Warna dan urutan sel dipakai bersama Patrol Checklist (`PATROL_NEXT`, `patrolTone` di `lib/jadwal-mark.ts`). HP, data tersimpan, PDF, dan Excel tidak berubah. Tes `Logistik\FormInputTest` |
 
 ## 17. Standar Teknis
 

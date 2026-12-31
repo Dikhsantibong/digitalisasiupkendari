@@ -10,3 +10,14 @@ export const DONE_MARK = '✓';
 /** Belongs in the hint of a sheet that uses `useDragCells`. */
 export const DRAG_HINT =
     'Tekan lalu geser untuk mengisi beberapa sel sekaligus.';
+
+/** A Patrol Check sheet has one cell per date: empty → N (normal) → T (tidak normal) → empty. */
+export const PATROL_NEXT: Record<string, string> = { '': 'N', N: 'T', T: '' };
+
+/** The colours of such a cell. */
+export const patrolTone = (code: string) =>
+    code === 'N'
+        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+        : code === 'T'
+          ? 'bg-rose-200 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+          : 'hover:bg-muted';

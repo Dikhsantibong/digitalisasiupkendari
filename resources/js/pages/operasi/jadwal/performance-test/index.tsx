@@ -192,6 +192,7 @@ export default function JadwalPerformanceTestIndex({
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [initialMonth] = useState(() => new Date().getMonth() + 1);
+    const [currentYear] = useState(() => new Date().getFullYear());
     const [dirty, setDirty] = useState(false);
     const dragCell = useDragCells(can_write);
     const [saving, setSaving] = useState(false);
@@ -212,6 +213,14 @@ export default function JadwalPerformanceTestIndex({
             { preserveState: false, preserveScroll: true },
         );
     };
+
+    /** Whether the month has begun: a load ticked in a later month is still a plan. */
+    const hasStarted = (monthKey: string) =>
+        filters.year < currentYear ||
+        (filters.year === currentYear && Number(monthKey) <= initialMonth);
+
+    const hasLoad = (row: PerformanceTestRow, monthKey: string) =>
+        LOAD_COLUMNS.some((column) => row[column]?.includes(monthKey));
 
     // Toggle a month for one load, the realisasi, or the three loads together
     const handleToggleCell = (
@@ -247,7 +256,55 @@ export default function JadwalPerformanceTestIndex({
                     updated[column] = filled ? others : [...others, monthKey];
                 });
 
+                // The Resume of the Laporan Operasi counts the REAL row, so the first
+                // load ticked in a month that has begun ticks it too (user, 2026-12-31).
+                // It can still be cleared by hand when the test was not carried out.
+                const tested = hasLoad(updated, monthKey);
+
+                if (type !== 'real' && tested !== hasLoad(row, monthKey)) {
+                    const others = (row.realisasi || []).filter(
+                        (key) => key !== monthKey,
+                    );
+                    updated.realisasi =
+                        tested && hasStarted(monthKey)
+                            ? [...others, monthKey]
+                            : others;
+                }
+
                 return updated;
+            }),
+        );
+        setDirty(true);
+    };
+
+    // Months with a load but an empty REAL row: the Resume does not count them.
+    const uncounted = rows
+        .map((row, index) => ({
+            index,
+            name: row.nama_mesin,
+            months: MONTH_NAMES.map((_, m) => String(m + 1)).filter(
+                (key) =>
+                    hasStarted(key) &&
+                    hasLoad(row, key) &&
+                    !row.realisasi?.includes(key),
+            ),
+        }))
+        .filter((item) => item.months.length > 0);
+
+    const handleFillReal = () => {
+        setRows((prev) =>
+            prev.map((row, index) => {
+                const missing = uncounted.find((item) => item.index === index);
+
+                return missing
+                    ? {
+                          ...row,
+                          realisasi: [
+                              ...(row.realisasi || []),
+                              ...missing.months,
+                          ],
+                      }
+                    : row;
             }),
         );
         setDirty(true);
@@ -834,6 +891,30 @@ return;
                         </div>
                     )}
                 </div>
+
+                {can_write && uncounted.length > 0 && (
+                    <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                        <p className="min-w-0 flex-1 basis-64">
+                            Realisasi (REAL) masih kosong, jadi uji ini belum
+                            dihitung di Resume Laporan Operasi:{' '}
+                            <span className="font-semibold">
+                                {uncounted
+                                    .map(
+                                        (item) =>
+                                            `${item.name} (${item.months.map((key) => MONTH_NAMES[Number(key) - 1].slice(0, 3)).join(', ')})`,
+                                    )
+                                    .join(' · ')}
+                            </span>
+                        </p>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleFillReal}
+                        >
+                            Isi realisasi
+                        </Button>
+                    </div>
+                )}
 
                 {/* Main Schedule Container */}
                 <div className="print-container overflow-hidden rounded-lg border border-border bg-card p-4 shadow-sm">

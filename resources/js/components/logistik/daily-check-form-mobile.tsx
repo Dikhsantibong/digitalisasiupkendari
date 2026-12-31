@@ -19,6 +19,13 @@ const CODE_TONE = (code: string) =>
         ? 'border-emerald-600 bg-emerald-600 text-white'
         : 'border-rose-600 bg-rose-600 text-white';
 
+/** The date and result of an N / T column (`d5_n`), null for any other column. */
+export const dayOfColumn = (column: FormColumn) => {
+    const match = DAY_KEY.exec(column.key);
+
+    return match ? { day: Number(match[1]), code: match[2] } : null;
+};
+
 /** True for a Logistik form with one N / T tick pair per date (Inventaris Lainnya). */
 export const isDailyCheckForm = (columns: FormColumn[]) =>
     columns.some((column) => DAY_KEY.test(column.key));

@@ -182,6 +182,35 @@ class ResumeStatistikDataTest extends TestCase
         $this->assertSame([2, 1, '50%'], [$row['target'], $row['realisasi'], $row['analisa']]);
     }
 
+    /**
+     * The page ticks REAL together with the loads of a month that has begun
+     * (user, 2026-12-31); the resume counts that row, not the plan.
+     */
+    public function test_the_saved_real_row_of_a_performance_test_is_counted_in_the_resume(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $december = ['beban_50' => ['12'], 'beban_75' => ['12'], 'beban_100' => ['12']];
+        $save = function (array $realisasi) use ($unit, $user, $december): array {
+            $this->actingAs($user)->post(route('operasi.jadwal.performance-test.store'), [
+                'unit_id' => $unit->id,
+                'year' => 2026,
+                'rows' => [
+                    ['nama_mesin' => 'CUMMINS #7', 'beban_50' => [], 'beban_75' => [], 'beban_100' => [], 'realisasi' => []],
+                    ['nama_mesin' => 'CUMMINS #8', ...$december, 'realisasi' => $realisasi],
+                ],
+            ])->assertRedirect();
+
+            $row = collect(app(OperasiReportTables::class)->build($unit, 12, 2026, 0)['resume']['rows'])
+                ->keyBy('deskripsi')['Jadwal Pelaksanaan Performance Test Mesin Pembangkit'];
+
+            return [$row['target'], $row['realisasi'], $row['analisa']];
+        };
+
+        $this->assertSame([1, 0, '0%'], $save([]));
+        $this->assertSame([1, 1, '100%'], $save(['12']));
+    }
+
     public function test_controllers_persist_data_teknis_and_performance_test_realisasi_without_mirroring(): void
     {
         $unit = Unit::factory()->create();

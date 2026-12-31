@@ -27,7 +27,12 @@ import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
-import { DONE_MARK, DRAG_HINT } from '@/lib/jadwal-mark';
+import {
+    DONE_MARK,
+    DRAG_HINT,
+    PATROL_NEXT,
+    patrolTone,
+} from '@/lib/jadwal-mark';
 import {
     dailyProgress,
     dayLabel,
@@ -75,7 +80,7 @@ const td = 'border border-black dark:border-white/60';
 /** Kegiatan & IK cells cycle empty → rencana → realisasi; patrol cells cycle empty → N → T. */
 const NEXT_CODE: Record<string, Record<string, string>> = {
     rd: { '': 'R', R: 'D', D: '' },
-    patrol: { '': 'N', N: 'T', T: '' },
+    patrol: PATROL_NEXT,
 };
 
 /** PHP sends an empty `days` map as a JSON array. */
@@ -1321,19 +1326,13 @@ export function LogistikJadwalSheetPage({
                             <td className={`${td} p-0`}>{namaInput(index)}</td>
                             {columns.map((column) => {
                                 const value = code(row, column.col);
-                                const tone =
-                                    value === 'N'
-                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                        : value === 'T'
-                                          ? 'bg-rose-200 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                                          : 'hover:bg-muted';
 
                                 return toggleCell(
                                     index,
                                     column,
                                     'patrol',
                                     value,
-                                    tone,
+                                    patrolTone(value),
                                 );
                             })}
                             <td

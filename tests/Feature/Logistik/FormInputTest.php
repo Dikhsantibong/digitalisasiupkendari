@@ -214,6 +214,18 @@ class FormInputTest extends TestCase
             );
     }
 
+    /** The desktop table and the phone show the N and T column of a date as one cell. */
+    public function test_inventaris_lainnya_gives_every_date_an_n_and_a_t_column(): void
+    {
+        $columns = collect((new InventarisLainnyaForm)->toArray()['columns'])->where('type', 'check')->values();
+
+        $expected = collect(range(1, 31))
+            ->flatMap(fn (int $day): array => [["d{$day}_n", 'N', "d{$day}"], ["d{$day}_t", 'T', "d{$day}"]])
+            ->all();
+
+        $this->assertSame($expected, $columns->map(fn (array $column): array => [$column['key'], $column['label'], $column['exclusive']])->all());
+    }
+
     public function test_permit_to_work_starts_with_thirty_blank_rows_in_portrait(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

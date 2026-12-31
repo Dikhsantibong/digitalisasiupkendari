@@ -13,6 +13,7 @@ import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
 import {
+    dayOfColumn,
     isDailyCheckForm,
     LogistikDailyCheckFormMobile,
 } from '@/components/logistik/daily-check-form-mobile';
@@ -29,8 +30,10 @@ import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmDiscard } from '@/lib/confirm-dialog';
+import { DRAG_HINT, PATROL_NEXT, patrolTone } from '@/lib/jadwal-mark';
 import {
     computeRow,
     downloadLogistikFormWorkbook,
@@ -74,6 +77,28 @@ const cellTextarea =
 const th = 'border border-black p-1 dark:border-white/60';
 const td = 'h-8 border border-black dark:border-white/60';
 const ALIGN = { l: 'text-left', c: 'text-center', r: 'text-right' } as const;
+
+/** A column of the desktop table; `day` = the N / T pair of that date in one cell. */
+type TableColumn = FormColumn & { day?: number };
+
+/** Narrowest width of the other columns beside the dates of a month. */
+const DAILY_WIDTHS: Record<string, number> = {
+    uraian: 110,
+    merek: 60,
+    jumlah: 34,
+    satuan: 50,
+    target: 46,
+    realisasi: 58,
+    kinerja: 52,
+};
+
+/** N, T or empty: the result ticked on a date. */
+const dayCode = (row: FormRow, day: number) =>
+    String(row.data[`d${day}_n`] ?? '') === '1'
+        ? 'N'
+        : String(row.data[`d${day}_t`] ?? '') === '1'
+          ? 'T'
+          : '';
 
 /** PHP sends an empty data map as a JSON array. */
 const normalize = (list: FormRow[]): FormRow[] =>
@@ -119,6 +144,7 @@ export function LogistikFormInputPage({
     const [saving, setSaving] = useState(false);
     const [exporting, setExporting] = useState(false);
     const compact = useCompactLayout();
+    const dragCell = useDragCells(can_write);
     // Phone: the row just added opens in the compact list.
     const [focus, setFocus] = useState<{ index: number; nonce: number } | null>(
         null,
@@ -191,6 +217,24 @@ export function LogistikFormInputPage({
                     },
                 };
             }),
+        );
+        setDirty(true);
+    };
+
+    const setDay = (index: number, day: number, code: string) => {
+        setRows((current) =>
+            current.map((row, i) =>
+                i === index
+                    ? {
+                          ...row,
+                          data: {
+                              ...row.data,
+                              [`d${day}_n`]: code === 'N' ? 1 : null,
+                              [`d${day}_t`]: code === 'T' ? 1 : null,
+                          },
+                      }
+                    : row,
+            ),
         );
         setDirty(true);
     };
@@ -497,6 +541,65 @@ export function LogistikFormInputPage({
         }
     };
 
+    // Desktop: a form ticked N / T per date has one cell per date, like the
+    // Patrol Checklist (user, 2026-12-31: no tick boxes in the date columns).
+    const daily = isDailyCheckForm(columns);
+    const daysInMonth = new Date(filters.year, filters.month, 0).getDate();
+    const tableColumns: TableColumn[] = daily
+        ? columns.flatMap((column): TableColumn[] => {
+              const date = dayOfColumn(column);
+
+              if (!date) {
+                  return [
+                      {
+                          ...column,
+                          width: DAILY_WIDTHS[column.key] ?? column.width,
+                      },
+                  ];
+              }
+
+              // A date outside the month only shows while it still holds a result.
+              return date.code === 'n' &&
+                  (date.day <= daysInMonth ||
+                      rows.some((row) => dayCode(row, date.day) !== ''))
+                  ? [
+                        {
+                            ...column,
+                            label: String(date.day),
+                            group: `TANGGAL PELAKSANAAN — ${periodLabel.toUpperCase()}`,
+                            width: 18,
+                            day: date.day,
+                        },
+                    ]
+                  : [];
+          })
+        : columns;
+
+    /** One date of a row: empty → N → T by click, or dragged over several cells. */
+    const dayCell = (index: number, day: number) => {
+        const value = dayCode(rows[index], day);
+
+        return (
+            <td
+                key={`day-${day}`}
+                {...dragCell<string>({
+                    value,
+                    next: PATROL_NEXT[value],
+                    // N only fills empty cells: dragging it never undoes a T.
+                    apply: (next) => {
+                        if (next !== 'N' || value === '') {
+                            setDay(index, day, next);
+                        }
+                    },
+                })}
+                className={`${td} p-0 text-center text-[11px] font-semibold select-none ${can_write ? 'cursor-pointer' : ''} ${patrolTone(value)}`}
+                title={`Tanggal ${day}`}
+            >
+                {value}
+            </td>
+        );
+    };
+
     // Header row 1: grouped columns share one cell.
     const headerCells: {
         group?: string;
@@ -504,7 +607,7 @@ export function LogistikFormInputPage({
         span: number;
         width?: number;
     }[] = [];
-    columns.forEach((column) => {
+    tableColumns.forEach((column) => {
         const last = headerCells[headerCells.length - 1];
 
         if (column.group && last?.group === column.group) {
@@ -752,8 +855,8 @@ export function LogistikFormInputPage({
     }
 
     const tableWidth =
-        40 +
-        columns.reduce((sum, column) => sum + (column.width ?? 110), 0) +
+        (daily ? 28 : 40) +
+        tableColumns.reduce((sum, column) => sum + (column.width ?? 110), 0) +
         (can_write ? 40 : 0);
 
     return (
@@ -800,6 +903,8 @@ export function LogistikFormInputPage({
                 <p className="text-[13px] text-muted-foreground">
                     {!has_saved &&
                         'Belum ada data tersimpan untuk periode ini — isian bawaan sudah disiapkan. '}
+                    {daily &&
+                        `Klik sel tanggal: kosong → N (normal) → T (tidak normal). ${DRAG_HINT} `}
                     Kolom berwarna tebal dihitung otomatis. Baris yang kosong
                     tidak ikut disimpan.
                 </p>
@@ -813,7 +918,7 @@ export function LogistikFormInputPage({
                             <tr>
                                 <th
                                     rowSpan={hasGroups ? 2 : 1}
-                                    className={`${th} w-10`}
+                                    className={`${th} ${daily ? 'w-7' : 'w-10'}`}
                                 >
                                     NO
                                 </th>
@@ -843,14 +948,17 @@ export function LogistikFormInputPage({
                             </tr>
                             {hasGroups && (
                                 <tr>
-                                    {columns
+                                    {tableColumns
                                         .filter((column) => column.group)
                                         .map((column) => (
                                             <th
                                                 key={column.key}
-                                                className={`${th} text-[10px]`}
+                                                className={`${th} text-[10px] ${column.day ? 'px-0' : ''}`}
                                                 style={{
                                                     minWidth: column.width,
+                                                    width: column.day
+                                                        ? '1.8%'
+                                                        : undefined,
                                                 }}
                                             >
                                                 {column.label}
@@ -879,7 +987,7 @@ export function LogistikFormInputPage({
                                             <tr className="bg-yellow-300 font-semibold text-slate-900 dark:bg-yellow-700 dark:text-white">
                                                 <td
                                                     colSpan={
-                                                        columns.length +
+                                                        tableColumns.length +
                                                         1 +
                                                         (can_write ? 1 : 0)
                                                     }
@@ -917,20 +1025,30 @@ export function LogistikFormInputPage({
                                                     >
                                                         {position + 1}
                                                     </td>
-                                                    {columns.map((column) => (
-                                                        <td
-                                                            key={column.key}
-                                                            className={`${td} p-0 ${column.type === 'computed' ? 'bg-muted/40' : ''}`}
-                                                        >
-                                                            {editor(
-                                                                column,
-                                                                index,
-                                                                computed[
-                                                                    position
-                                                                ],
-                                                            )}
-                                                        </td>
-                                                    ))}
+                                                    {tableColumns.map(
+                                                        (column) =>
+                                                            column.day ? (
+                                                                dayCell(
+                                                                    index,
+                                                                    column.day,
+                                                                )
+                                                            ) : (
+                                                                <td
+                                                                    key={
+                                                                        column.key
+                                                                    }
+                                                                    className={`${td} p-0 ${column.type === 'computed' ? 'bg-muted/40' : ''}`}
+                                                                >
+                                                                    {editor(
+                                                                        column,
+                                                                        index,
+                                                                        computed[
+                                                                            position
+                                                                        ],
+                                                                    )}
+                                                                </td>
+                                                            ),
+                                                    )}
                                                     {can_write && (
                                                         <td
                                                             className={`${td} p-0 text-center`}
@@ -956,18 +1074,20 @@ export function LogistikFormInputPage({
                                         {section.totals.length > 0 && (
                                             <tr className="bg-muted/50 font-semibold">
                                                 <td className={td} />
-                                                {columns.map((column, i) => (
-                                                    <td
-                                                        key={column.key}
-                                                        className={`${td} p-1 text-center`}
-                                                    >
-                                                        {i === 0
-                                                            ? 'Total'
-                                                            : (totals[
-                                                                  column.key
-                                                              ] ?? '')}
-                                                    </td>
-                                                ))}
+                                                {tableColumns.map(
+                                                    (column, i) => (
+                                                        <td
+                                                            key={column.key}
+                                                            className={`${td} p-1 text-center`}
+                                                        >
+                                                            {i === 0
+                                                                ? 'Total'
+                                                                : (totals[
+                                                                      column.key
+                                                                  ] ?? '')}
+                                                        </td>
+                                                    ),
+                                                )}
                                                 {can_write && (
                                                     <td className={td} />
                                                 )}

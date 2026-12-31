@@ -1,0 +1,1 @@
+var e=`Tekan lalu geser untuk mengisi beberapa sel sekaligus.`,t={"":`N`,N:`T`,T:``},n=e=>e===`N`?`bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300`:e===`T`?`bg-rose-200 text-rose-800 dark:bg-rose-950 dark:text-rose-300`:`hover:bg-muted`;export{t as n,n as r,e as t};
