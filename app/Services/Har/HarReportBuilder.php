@@ -166,6 +166,7 @@ class HarReportBuilder
                     'work_group' => $wo->workGroup?->code,
                     'owner_group' => $wo->owner_group,
                     'status' => $wo->status?->code,
+                    'closed' => (bool) ($wo->status?->is_closed ?? false),
                     'cycle' => $wo->cycle?->code,
                     'report_date' => $wo->report_date?->format('Y-m-d'),
                     'sched_start' => $wo->sched_start?->format('Y-m-d'),
@@ -868,6 +869,8 @@ class HarReportBuilder
      * 5. Jadwal Meeting Pemeliharaan
      * 6. Jadwal Pembuatan IK
      *
+     * `saved` tells an input schedule from the default rows a new month shows.
+     *
      * @return array<string, mixed>
      */
     public function buildJadwalSections(Unit $unit, int $month, int $year): array
@@ -1233,16 +1236,20 @@ class HarReportBuilder
             'days' => $days,
             'target_working_days' => $targetWorkingDays,
             'harian' => [
+                'saved' => $harianRecords->isNotEmpty(),
                 'rows' => $harianRows,
                 'groups' => $harianGroups,
             ],
             'p0_p5' => [
+                'saved' => $p0p5Records->isNotEmpty(),
                 'rows' => $p0p5Rows,
             ],
             'piket_on_call' => [
+                'saved' => $piketRecords->isNotEmpty(),
                 'groups' => $piketGroups,
             ],
             'patrol_check' => [
+                'saved' => $patrolRecords->isNotEmpty(),
                 'rows' => $patrolRows,
                 'target_working_days' => $targetWorkingDays,
                 'total_rencana' => $totalRencanaPatrol,
@@ -1250,9 +1257,11 @@ class HarReportBuilder
                 'performance' => $performancePatrol,
             ],
             'meeting_pemeliharaan' => [
+                'saved' => $meetingRecords->isNotEmpty(),
                 'rows' => $meetingRows,
             ],
             'pembuatan_ik' => [
+                'saved' => $ikRecords->isNotEmpty(),
                 'rows' => $ikRows,
                 'month_totals' => $monthTotalsIk,
                 'grand_total' => $grandTotalIk,

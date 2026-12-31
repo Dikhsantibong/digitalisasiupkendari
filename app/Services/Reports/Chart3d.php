@@ -224,7 +224,7 @@ class Chart3d
         $ring = ($w + $innerW) / 4;
         $this->text($image, '0%', 13, $cx - $ring, $cy + $depth + 24, [71, 85, 105], false, 'center');
         $this->text($image, '100%', 13, $cx + $ring, $cy + $depth + 24, [71, 85, 105], false, 'center');
-        $this->text($image, $average === null ? 'Belum ada jadwal bulan ini' : preg_replace('/\s*\(.*/', '', $status['label']), 20, $cx, $cy + 64, [15, 23, 42], true, 'center');
+        $this->text($image, $average === null ? 'Belum ada jadwal bulan ini' : preg_replace('/\s*\(.*/', '', $status['label']), $average === null ? 14 : 20, $cx, $cy + 64, [15, 23, 42], true, 'center');
 
         // How many kegiatan are in each status.
         $counts = array_count_values(array_map(self::capaianStatus(...), $percents));

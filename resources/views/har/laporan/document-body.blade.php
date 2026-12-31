@@ -32,9 +32,7 @@
     $pengesahanDate = 'Kendari, ' . date('d') . ' ' . ($indonesianMonths[$periodMonth] ?? 'Januari') . ' ' . $periodYear;
 
     // Resume Statistik
-    $resumeStatistikData = $report['resume_statistik'] ?? [];
-    $resumeRows = $resumeStatistikData['rows'] ?? [];
-    $resumeTotal = $resumeStatistikData['total'] ?? ['target' => 13.67, 'realisasi' => 13.75, 'analisa_kinerja' => 105];
+    $resumeStatistik = $report['resume_statistik'];
 
     // Schedules (Jadwal)
     $jadwal = $report['jadwal'] ?? [];
@@ -70,8 +68,8 @@
     $ikPerformance = $jadwal['pembuatan_ik']['performance'] ?? 0;
 
     $sections = [
-        ['Lembar Pengesahan', 'sec-2'],
         ['Resume Statistik Pemeliharaan Pembangkit', 'sec-3'],
+        ['Lembar Pengesahan', 'sec-2'],
         ['Daftar Isi', 'sec-4'],
         ['Jadwal Kegiatan Pemeliharaan', 'sec-5'],
         ['Jadwal Pemeliharaan Rutin P0 - P5', 'sec-6'],
@@ -189,7 +187,110 @@
         </table>
     </div>
 </div>
-{{-- 2. LEMBAR PENGESAHAN --}}
+{{-- 2. RESUME STATISTIK (landscape: charts, then table & signatures; before the pengesahan as in the Laporan K3) --}}
+<div class="har-section har-landscape" id="sec-3">
+    <table class="header-table">
+        <tr>
+            <td class="logo-box">
+                <img src="/logo/sidebar-logo.png" alt="PLN Logo">
+            </td>
+            <td class="title-box">
+                <h1>JASA PENDUKUNG TEKNIS - 6 SITE</h1>
+                <h2>PLN NP UP KENDARI - {{ $unitHeaderName }}</h2>
+                <h3>LAPORAN PROJECT</h3>
+                <h3>RESUME STATISTIK PEMELIHARAAN PEMBANGKIT</h3>
+            </td>
+            <td class="logo-box">
+                <img src="/logo/mkp.jpg" alt="MKP Logo">
+            </td>
+        </tr>
+    </table>
+
+    <div class="har-resume-period">UNIT : {{ strtoupper($unitDisplayName) }} &nbsp;&nbsp;|&nbsp;&nbsp; PERIODE : {{ $monthName }}</div>
+    <div class="har-resume-note">{{ $resumeStatistik['kesimpulan'] }}</div>
+
+    <table class="har-resume-charts">
+        <tr>
+            <td style="width: 32.6%;"><img src="{{ $resumeCharts['gauge'] }}" alt="Grafik lingkaran rata-rata kinerja pemeliharaan"></td>
+            <td style="width: 67.4%;">
+                @if($resumeCharts['capaian'])
+                    <img src="{{ $resumeCharts['capaian'] }}" alt="Grafik batang capaian setiap data pemeliharaan">
+                @else
+                    <div class="har-resume-empty">Grafik batang capaian setiap data pemeliharaan: belum ada data pada periode ini.</div>
+                @endif
+            </td>
+        </tr>
+    </table>
+    <table class="har-resume-charts">
+        <tr>
+            @foreach(['kegiatan' => 'Grafik donut realisasi jadwal kegiatan pemeliharaan', 'work_order' => 'Grafik kolom Work Order terbit dan selesai'] as $chart => $alt)
+                <td style="width: 50%;">
+                    @if($resumeCharts[$chart])
+                        <img src="{{ $resumeCharts[$chart] }}" alt="{{ $alt }}">
+                    @else
+                        <div class="har-resume-empty">{{ $alt }}: belum ada data pada periode ini.</div>
+                    @endif
+                </td>
+            @endforeach
+        </tr>
+    </table>
+
+    <table class="har-resume-bottom">
+        <tr>
+            <td style="width: 64%;">
+                <table class="har-resume-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 4%;">NO</th>
+                            <th style="width: 33%;">DESKRIPSI</th>
+                            <th style="width: 8%;">TARGET</th>
+                            <th style="width: 9%;">REALISASI</th>
+                            <th style="width: 9%;">SATUAN</th>
+                            <th style="width: 10%;">KINERJA</th>
+                            <th style="width: 27%;">KETERANGAN</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($resumeStatistik['groups'] as $group)
+                            <tr class="group-row">
+                                <td class="c">{{ $group['roman'] }}</td>
+                                <td colspan="6">{{ $group['title'] }}</td>
+                            </tr>
+                            @foreach($group['rows'] as $row)
+                                <tr>
+                                    <td class="c">{{ $row['no'] }}</td>
+                                    <td>{{ $row['deskripsi'] }}</td>
+                                    <td class="c">{{ $row['target'] ?? '-' }}</td>
+                                    <td class="c">{{ $row['realisasi'] }}</td>
+                                    <td class="c">{{ $row['satuan'] }}</td>
+                                    <td class="c">{{ $row['analisa'] }}</td>
+                                    <td>{{ $row['keterangan'] }}</td>
+                                </tr>
+                            @endforeach
+                        @endforeach
+                        <tr class="group-row">
+                            <td colspan="5">RATA-RATA KINERJA (maksimal 100% per baris)</td>
+                            <td class="c">{{ $resumeStatistik['average'] }}</td>
+                            <td>{{ $resumeStatistik['filled'] }} dari {{ $resumeStatistik['total'] }} data terisi</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </td>
+            <td class="har-resume-side">
+                @foreach(['harian' => 'Grafik kolom kegiatan pemeliharaan per tanggal', 'p0_p5' => 'Grafik kolom P0 - P5 per mesin'] as $chart => $alt)
+                    @if($resumeCharts[$chart])
+                        <img src="{{ $resumeCharts[$chart] }}" alt="{{ $alt }}">
+                    @else
+                        <div class="har-resume-empty">{{ $alt }}: belum ada data pada periode ini.</div>
+                    @endif
+                @endforeach
+                {{-- Tanda tangan laporan: Project Leader & Office Pemeliharaan --}}
+                {!! $signatureBlocks['laporan'] !!}
+            </td>
+        </tr>
+    </table>
+</div>
+{{-- 3. LEMBAR PENGESAHAN --}}
 <div class="har-section har-pengesahan-page" id="sec-2">
     <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:28px;">
         <tr>
@@ -251,74 +352,6 @@
 
         {!! $signatureBlocks['pengesahan'] !!}
     </div>
-</div>
-{{-- 3. RESUME STATISTIK PEMELIHARAAN PEMBANGKIT --}}
-<div class="har-section har-resume-page" id="sec-3">
-    {{-- Header with Logos --}}
-    <table style="width:100%; border-collapse:collapse; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:14px;">
-        <tr>
-            <td style="width:145px; text-align:left; vertical-align:middle;">
-                <img src="/logo/sidebar-logo.png" alt="PLN Nusantara Power" style="max-height:50px; max-width:140px;">
-            </td>
-            <td style="text-align:center; vertical-align:middle; line-height:1.35;">
-                <div style="font-weight:bold; font-size:10.5pt; color:#000; letter-spacing:0.3px;">
-                    JASA PENDUKUNG TEKNIS - 6 SITE KIT
-                </div>
-                <div style="font-weight:bold; font-size:10.5pt; color:#000; letter-spacing:0.3px;">
-                    PLN NP UP KENDARI - {{ $unitHeaderName }}
-                </div>
-                <div style="font-weight:bold; font-size:10.5pt; color:#000; letter-spacing:0.3px;">
-                    LAPORAN PROJECT
-                </div>
-                <div style="font-weight:bold; font-size:11pt; color:#000; letter-spacing:0.5px;">
-                    RESUME STATISTIK PEMELIHARAAN PEMBANGKIT
-                </div>
-            </td>
-            <td style="width:140px; text-align:right; vertical-align:middle;">
-                <div style="text-align:center; display:inline-block;">
-                    <img src="/logo/mkp.jpg" alt="Mitra Karya Prima" style="max-height:44px; max-width:120px;">
-                    <div style="font-size:7pt; font-weight:bold; letter-spacing:0.8px; color:#555; margin-top:2px;">MITRA KARYA PRIMA</div>
-                </div>
-            </td>
-        </tr>
-    </table>
-
-    <div style="font-family:'DejaVu Sans', Arial, sans-serif; font-size:10pt; font-weight:bold; color:#000; margin-bottom:8px; margin-top:16px;">
-        PRIODE &nbsp;&nbsp;: &nbsp;&nbsp;{{ strtoupper($report['period']['label'] ?? '') }}
-    </div>
-
-    {{-- Main Resume Table --}}
-    <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; font-size:9pt; color:#000;">
-        <thead>
-            <tr style="background-color:#c6e0b4; text-align:center; font-weight:bold;">
-                <th style="border:1px solid #000; padding:6px 4px; width:45px;">NO</th>
-                <th style="border:1px solid #000; padding:6px 8px; text-align:center;">DISKRIPSI</th>
-                <th style="border:1px solid #000; padding:6px 6px; width:75px;">TARGET</th>
-                <th style="border:1px solid #000; padding:6px 2px; width:85px; line-height:1.1;">REALISASI</th>
-                <th style="border:1px solid #000; padding:6px 6px; width:90px; line-height:1.1;">ANALISA<br>KINERJA</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($resumeRows as $row)
-                <tr>
-                    <td style="border:1px solid #000; text-align:center; padding:5px 4px;">{{ $row['no'] }}</td>
-                    <td style="border:1px solid #000; text-align:left; padding:5px 8px;">{{ $row['diskripsi'] }}</td>
-                    <td style="border:1px solid #000; text-align:right; padding:5px 12px;">{{ is_float($row['target']) ? number_format($row['target'], 2, '.', '') : $row['target'] }}</td>
-                    <td style="border:1px solid #000; text-align:right; padding:5px 12px;">{{ is_float($row['realisasi']) ? number_format($row['realisasi'], 2, '.', '') : $row['realisasi'] }}</td>
-                    <td style="border:1px solid #000; text-align:right; padding:5px 12px;">{{ $row['analisa_kinerja'] }}%</td>
-                </tr>
-            @endforeach
-            <tr style="background-color:#d9e1f2; font-weight:bold; font-style:italic;">
-                <td colspan="2" style="border:1px solid #000; text-align:right; padding:6px 14px;">TOTAL</td>
-                <td style="border:1px solid #000; text-align:right; padding:6px 12px;">{{ number_format($resumeTotal['target'] ?? 13.67, 2, '.', '') }}</td>
-                <td style="border:1px solid #000; text-align:right; padding:6px 12px;">{{ number_format($resumeTotal['realisasi'] ?? 13.75, 2, '.', '') }}</td>
-                <td style="border:1px solid #000; text-align:right; padding:6px 12px;">{{ $resumeTotal['analisa_kinerja'] ?? 105 }}%</td>
-            </tr>
-        </tbody>
-    </table>
-
-    {{-- Tanda tangan laporan: Project Leader & Office Pemeliharaan --}}
-    <div style="margin-top:60px;">{!! $signatureBlocks['laporan'] !!}</div>
 </div>
 {{-- 4. DAFTAR ISI --}}
 <div class="har-section" id="sec-4">
@@ -400,16 +433,8 @@
                     <td>{{ $row['no_urut'] }}</td>
                     <td class="activity-name">{{ $row['kegiatan'] }}</td>
                     @foreach($days as $day)
-                        @if($day['is_red'])
-                            <td class="td-red" style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal'] ?? []) ? '✓' : '' }}</td>
-                        @else
-                            @php
-                                $isDone = in_array($day['day'], $row['jadwal'] ?? []);
-                            @endphp
-                            <td style="font-weight: bold;">
-                                {{ $isDone ? '✓' : '' }}
-                            </td>
-                        @endif
+                        @php $isDone = in_array($day['day'], $row['jadwal'] ?? []); @endphp
+                        <td class="{{ $isDone ? ($day['is_red'] ? 'cell-check-red' : 'cell-check') : ($day['is_red'] ? 'td-red' : '') }}">{{ $isDone ? '✓' : '' }}</td>
                     @endforeach
                     <td class="stat-cell">{{ $row['target'] }}</td>
                     <td class="stat-cell">{{ $row['rencana_count'] }}</td>
@@ -930,15 +955,7 @@
                             $inRencana = in_array($m, $row['rencana_bulan'] ?? []);
                             $inRealisasi = in_array($m, $row['realisasi_bulan'] ?? []);
                         @endphp
-                        <td class="month-cell">
-                            @if($inRencana && $inRealisasi)
-                                <span class="month-cell-both">R &amp; &#10003;</span>
-                            @elseif($inRencana)
-                                <span class="month-cell-rencana">R</span>
-                            @elseif($inRealisasi)
-                                <span class="month-cell-realisasi">&#10003;</span>
-                            @endif
-                        </td>
+                        <td class="{{ $inRealisasi ? 'cell-check' : ($inRencana ? 'cell-plan' : '') }}">{{ $inRealisasi ? '✓' : '' }}</td>
                     @endfor
                     <td style="font-weight: bold;">{{ $row['jumlah'] }}</td>
                 </tr>
@@ -973,6 +990,16 @@
                 <td style="font-weight: bold;">{{ $ikPerformance }}%</td>
             </tr>
         </tbody>
+    </table>
+
+    <table class="footer-table">
+        <tr>
+            <td style="width: 90px; font-weight: bold;">Keterangan:</td>
+            <td style="width: 28px;"><div class="color-box" style="background-color: #fef3c7;"></div></td>
+            <td style="width: 110px;">: Rencana</td>
+            <td style="width: 28px;"><div class="color-box" style="background-color: #bbf7d0;"></div></td>
+            <td>: Realisasi (✓)</td>
+        </tr>
     </table>
 </div>
 

@@ -49,6 +49,7 @@ class HarDocumentBuilder
         private readonly HarReportBuilder $reports,
         private readonly ReportWorkflowService $workflows,
         private readonly ScopedHtmlFragment $fragments,
+        private readonly HarResumeStatistik $resume,
     ) {}
 
     /**
@@ -59,6 +60,8 @@ class HarDocumentBuilder
         $report = $this->reports->monthly($unit, $month, $year, includeFormulir: false);
         $numbers = (array) config('har.document.numbers', []);
         $signatories = $report['signatories'] ?? $this->reports->resolveSignatories($unit);
+        $parts = $this->parts($unit, $month, $year);
+        $report['resume_statistik'] = $this->resume->build($unit, $report, $parts['parts']);
 
         return [
             'document' => [
@@ -70,7 +73,7 @@ class HarDocumentBuilder
                 'signature_blocks' => $this->workflows->signatureBlocks(ReportModule::Har, $unit, $month, $year),
             ],
             'report' => $report,
-            ...$this->parts($unit, $month, $year),
+            ...$parts,
         ];
     }
 
@@ -111,7 +114,10 @@ class HarDocumentBuilder
      */
     public function bodyHtml(array $data): string
     {
-        return View::make('har.laporan.document-body', ['data' => $data])->render();
+        return View::make('har.laporan.document-body', [
+            'data' => $data,
+            'resumeCharts' => $this->resume->charts($data['report']),
+        ])->render();
     }
 
     public function pengusahaanBodyHtml(array $data): string

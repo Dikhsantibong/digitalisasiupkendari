@@ -20,8 +20,11 @@
         .hadir th { font-weight: bold; text-align: center; background: #163a5f; color: #ffffff; }
         .hadir td { height: 22px; }
         .c { text-align: center; }
-        .ttd-no { font-size: 7px; vertical-align: top; padding: 1px 4px !important; }
-        .ttd-no img { max-height: 24px; max-width: 110px; }
+        .hadir .ttd-no { font-size: 7px; text-align: left; vertical-align: middle; padding: 1px 4px; }
+        .hadir .ttd-genap { padding-left: 84px; }
+        .ttd-no span { vertical-align: middle; }
+        /* top, not middle: dompdf lifts a middle or baseline picture out of its row, over the line above. */
+        .ttd-no img { display: inline-block; vertical-align: top; max-height: 24px; max-width: 66px; }
         .sign { width: 100%; margin-top: 26px; }
         .sign td { width: 50%; text-align: center; vertical-align: top; }
         .sign .space { height: 60px; }
@@ -67,8 +70,8 @@
                         <td class="c">{{ $peserta['asal'] ?? '' }}</td>
                         <td class="c">{{ $peserta['jabatan'] ?? '' }}</td>
                         @php $ttd = $meeting['ttd_images'][$index] ?? null; @endphp
-                        <td class="ttd-no" style="text-align: {{ $index % 2 === 0 ? 'left' : 'right' }};">
-                            @if($peserta){{ $index + 1 }}.@endif
+                        <td class="{{ $index % 2 === 0 ? 'ttd-no' : 'ttd-no ttd-genap' }}">
+                            @if($peserta)<span>{{ $index + 1 }}.</span>@endif
                             @if($ttd)<img src="{{ $ttd }}" alt="TTD {{ $peserta['nama'] ?? '' }}">@endif
                         </td>
                     </tr>

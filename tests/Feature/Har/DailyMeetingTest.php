@@ -122,7 +122,10 @@ class DailyMeetingTest extends TestCase
         $this->assertStringContainsString('EVIDEN FOTO MEETING PEMELIHARAAN PEMBANGKIT', $html);
         $this->assertStringContainsString('data:image/', $html);
         // 15 attendance rows at least.
-        $this->assertSame(DailyMeetingController::MIN_ROWS, substr_count($html, 'class="ttd-no"'));
+        $this->assertSame(DailyMeetingController::MIN_ROWS, substr_count($html, '<td class="ttd-no'));
+        // Even numbers sign on the right half; every signature stays inside its own row (user, 2026-12-31).
+        $this->assertSame(intdiv(DailyMeetingController::MIN_ROWS, 2), substr_count($html, '<td class="ttd-no ttd-genap">'));
+        $this->assertMatchesRegularExpression('/\.ttd-no img \{[^}]*vertical-align: top;/', $html);
 
         $response = $this->actingAs($user)->get(route('har.formulir.daily-meeting.pdf', $meeting));
         $response->assertOk()->assertHeader('content-type', 'application/pdf');

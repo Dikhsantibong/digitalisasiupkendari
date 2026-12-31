@@ -50,6 +50,8 @@
         table.grid td { font-size: {{ $dense ? '6px' : '7px' }}; }
         table.grid td.cell { text-align: center; font-size: {{ $dense ? '5.5px' : '7px' }}; }
         .red { background: #ff0000; }
+        table.grid td.ok { background: #bbf7d0; color: #14532d; font-weight: bold; }
+        table.grid td.not-ok { background: #fecdd3; color: #9f1239; font-weight: bold; }
         .section td { background: #ffff00; font-weight: bold; font-style: italic; }
         .total td { font-weight: bold; }
         .c { text-align: center; }
@@ -158,7 +160,7 @@
                                 @php $value = $cells[$column['key']] ?? ''; @endphp
                                 @if($pair)
                                     @foreach($codes as $code)
-                                        <td class="cell {{ $column['is_red'] ? 'red' : '' }}">{{ $value === $code ? '✓' : '' }}</td>
+                                        <td class="cell {{ $value === $code ? ($loop->first ? 'ok' : 'not-ok') : ($column['is_red'] ? 'red' : '') }}">{{ $value === $code ? '✓' : '' }}</td>
                                     @endforeach
                                 @else
                                     <td class="cell {{ $column['is_red'] ? 'red' : '' }}">{{ $value }}</td>

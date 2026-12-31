@@ -230,9 +230,31 @@ body { font-size: 11px; color: #000; }
 .month-cell-both { color: #16a34a; font-weight: bold; }
 .month-cell-rencana { color: #2563eb; font-weight: bold; }
 .month-cell-realisasi { color: #16a34a; font-weight: bold; }
+/* A done day / month: the green of the input page and of the jadwal's own PDF. */
+.cell-check { background-color: #bbf7d0 !important; color: #14532d !important; font-weight: bold; font-size: 9.5px; line-height: 1; padding: 1px 0 !important; }
+.cell-check-red { background-color: #86efac !important; color: #052e16 !important; font-weight: bold; font-size: 9.5px; line-height: 1; padding: 1px 0 !important; }
+.cell-plan { background-color: #fef3c7 !important; }
 .total-row td { font-weight: bold; background-color: #f9fafb; }
 .recap-table { margin-top: 8px; border-collapse: collapse; border: 1px solid #000; font-size: 7.5px; }
 .recap-table th, .recap-table td { border: 1px solid #000; padding: 2.5px 4px; text-align: center; vertical-align: middle; }
+
+/* Resume Statistik: charts on the first landscape sheet, table & signatures on the second. */
+.har-resume-period { font-weight: bold; font-size: 9pt; margin-bottom: 4px; }
+.har-resume-note { font-size: 8.5pt; line-height: 1.25; margin: 0 0 5px; }
+.har-resume-charts { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 6px; }
+.har-resume-charts td { padding: 0 3px; vertical-align: top; border: none; }
+.har-resume-charts img, .har-resume-side img { width: 100%; display: block; }
+.har-resume-side img { margin-bottom: 6px; }
+.har-resume-empty { border: 1px solid #94a3b8; padding: 10px; font-size: 8pt; text-align: center; margin-bottom: 6px; }
+.har-resume-bottom { width: 100%; border-collapse: collapse; table-layout: fixed; page-break-before: always; }
+.har-resume-bottom > tbody > tr > td, .har-resume-bottom > tr > td { vertical-align: top; padding: 0; border: none; }
+.har-resume-bottom td.har-resume-side { padding-left: 10px; font-size: 8pt; }
+.har-resume-side table, .har-resume-side table td { font-size: 8pt !important; line-height: 1.25; }
+.har-resume-table { width: 100%; border-collapse: collapse; font-size: 7pt; line-height: 1.1; }
+.har-resume-table th, .har-resume-table td { border: 1px solid #000; padding: 2px 5px; }
+.har-resume-table th { background-color: #163a5f; color: #ffffff; text-align: center; font-weight: bold; }
+.har-resume-table td.c { text-align: center; }
+.har-resume-table .group-row { background-color: #e8f0f8; color: #0b2545; font-weight: bold; }
 
 /* -------------------------------------------------------------
    FORMULIR PEMELIHARAAN (13 FORMS EMBEDDED STYLES)
