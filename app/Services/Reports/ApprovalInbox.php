@@ -262,7 +262,7 @@ class ApprovalInbox
         $queue = ReportWorkflow::query()
             ->whereIn('status', [ReportStatus::Diajukan->value, ReportStatus::Verifikasi->value, ReportStatus::Disetujui->value])
             ->whereHas('steps', fn ($q) => $q->where('employee_id', $employee->id)->whereNull('signed_at'))
-            ->with(['steps.employee:id,name', 'submitter:id,name'])
+            ->with(['steps.employee:id,name', 'submitter:id,name', 'submitter.employee', 'logs'])
             ->orderBy('submitted_at')
             ->get()
             ->map(function (ReportWorkflow $w) use ($employee, $names, $actions): ?array {
@@ -296,9 +296,11 @@ class ApprovalInbox
                         default => null,
                     },
                     'submitted_by' => $w->submitter?->name,
+                    'submitted_position' => $w->submitterJabatan(),
                     'submitted_at' => $w->submitted_at?->toIso8601String(),
                     'waiting_days' => $since === null ? 0 : (int) $since->copy()->startOfDay()->diffInDays(Carbon::now()->startOfDay()),
                     'steps' => $w->steps->where('stage', ReportWorkflowStep::STAGE_PENGESAHAN)->sortBy('sequence')->map(fn (ReportWorkflowStep $s): array => [
+                        'sequence' => $s->sequence,
                         'caption' => $s->caption,
                         'position' => $s->position,
                         'name' => $s->employee?->name,

@@ -13,6 +13,12 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
+import {
+    ApprovalProcess,
+    approvalRungs,
+    approvalStage,
+} from '@/components/approval-steps';
+import type { ApprovalStep } from '@/components/approval-steps';
 import { formatStamp } from '@/components/monitoring/shared';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -56,15 +62,10 @@ export type QueueItem = Links & {
     /** Laporan Project (2026-12-16): "Setujui" (Project Leader) / "Ketahui" (TL, Manager UL). */
     action_button?: string | null;
     submitted_by: string | null;
+    submitted_position?: string | null;
     submitted_at: string | null;
     waiting_days: number;
-    steps: {
-        caption: string;
-        position: string;
-        name: string | null;
-        signed_at: string | null;
-        current: boolean;
-    }[];
+    steps: ApprovalStep[];
 };
 
 export type HistoryItem = Links & {
@@ -243,7 +244,11 @@ export const firstError = (errors: Record<string, string>) =>
     Object.values(errors)[0] ?? 'Gagal menyimpan.';
 
 /** The signers so far: ✓ signed, ● your turn, ○ still to come. */
-export function SignerSteps({ steps }: { steps: QueueItem['steps'] }) {
+export function SignerSteps({
+    steps,
+}: {
+    steps: Omit<ApprovalStep, 'sequence'>[];
+}) {
     return (
         <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
             {steps.map((step) => (
@@ -307,74 +312,72 @@ export function ReportQueue({
     return (
         <>
             <ul className="divide-y divide-border">
-                {items.map((item) => (
-                    <li
-                        key={item.key}
-                        className="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center"
-                    >
-                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
+                {items.map((item) => {
+                    const rungs = approvalRungs(item, 'Giliran Anda');
+
+                    return (
+                        <li
+                            key={item.key}
+                            className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto]"
+                        >
+                            <div className="flex min-w-0 flex-col gap-1">
                                 <p className="text-sm font-semibold text-foreground">
                                     {item.title}
                                 </p>
-                                <StatusBadge tone="info" wrap>
-                                    {item.status}
-                                </StatusBadge>
-                                {item.waiting_days >= 3 && (
-                                    <StatusBadge tone="warning">
-                                        <Clock className="size-3" />{' '}
-                                        {item.waiting_days} hari menunggu
-                                    </StatusBadge>
-                                )}
+                                <p className="text-[13px] text-muted-foreground">
+                                    {item.unit} · {item.period}
+                                </p>
+                                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-foreground">
+                                    {approvalStage(rungs)}
+                                    {item.waiting_days >= 3 && (
+                                        <StatusBadge tone="warning">
+                                            <Clock className="size-3" />{' '}
+                                            {item.waiting_days} hari menunggu
+                                        </StatusBadge>
+                                    )}
+                                </p>
                             </div>
-                            <p className="text-[13px] text-muted-foreground">
-                                {item.unit} · {item.period}
-                                {item.submitted_by
-                                    ? ` · diajukan ${item.submitted_by}`
-                                    : ''}
-                                {item.submitted_at
-                                    ? ` (${formatStamp(item.submitted_at)})`
-                                    : ''}
-                            </p>
-                            <SignerSteps steps={item.steps} />
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                            <Button size="sm" variant="outline" asChild>
-                                <Link href={item.document_url}>
-                                    <Eye className="size-4" /> Review
-                                </Link>
-                            </Button>
-                            <Button size="sm" variant="outline" asChild>
-                                <a
-                                    href={item.view_url}
-                                    target="_blank"
-                                    rel="noreferrer"
+                            <div className="min-w-0 lg:order-last lg:col-span-2">
+                                <ApprovalProcess rungs={rungs} />
+                            </div>
+                            <div className="flex flex-wrap items-start gap-2">
+                                <Button size="sm" variant="outline" asChild>
+                                    <Link href={item.document_url}>
+                                        <Eye className="size-4" /> Review
+                                    </Link>
+                                </Button>
+                                <Button size="sm" variant="outline" asChild>
+                                    <a
+                                        href={item.view_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        <FileText className="size-4" /> PDF
+                                    </a>
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-red-700 hover:text-red-800"
+                                    onClick={() =>
+                                        setDialog({ item, reject: true })
+                                    }
                                 >
-                                    <FileText className="size-4" /> PDF
-                                </a>
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-red-700 hover:text-red-800"
-                                onClick={() =>
-                                    setDialog({ item, reject: true })
-                                }
-                            >
-                                <XCircle className="size-4" /> Tolak
-                            </Button>
-                            <Button
-                                size="sm"
-                                onClick={() =>
-                                    setDialog({ item, reject: false })
-                                }
-                            >
-                                <PenLine className="size-4" />{' '}
-                                {actionText(item).button}
-                            </Button>
-                        </div>
-                    </li>
-                ))}
+                                    <XCircle className="size-4" /> Tolak
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={() =>
+                                        setDialog({ item, reject: false })
+                                    }
+                                >
+                                    <PenLine className="size-4" />{' '}
+                                    {actionText(item).button}
+                                </Button>
+                            </div>
+                        </li>
+                    );
+                })}
             </ul>
 
             {dialog && (

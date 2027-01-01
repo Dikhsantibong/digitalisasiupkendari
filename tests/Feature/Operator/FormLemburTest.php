@@ -322,6 +322,9 @@ class FormLemburTest extends TestCase
                 ->has('pending.absensi', 1)
                 ->where('pending.absensi.0.title', 'Form Lembur · Andi')
                 ->where('pending.absensi.0.detail', "SPKL {$order->number} · Menunggu Citra (Koordinator MKP)")
+                ->has('pending.absensi.0.steps', 3)
+                ->where('pending.absensi.0.steps.0.name', 'Citra')
+                ->where('pending.absensi.0.steps.0.current', true)
                 ->has('history', 0));
         $this->actingAs($superAdmin)->post(route('operator.lembur.approve', $order))->assertForbidden();
 

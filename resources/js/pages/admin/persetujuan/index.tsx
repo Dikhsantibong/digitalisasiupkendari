@@ -1,5 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    Check,
+    ChevronRight,
     ClipboardCheck,
     ExternalLink,
     FileText,
@@ -10,23 +12,24 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import {
+    ApprovalProcess,
+    approvalRungs,
+    approvalStage,
+} from '@/components/approval-steps';
+import type { ApprovalStep } from '@/components/approval-steps';
 import { EmptyState } from '@/components/empty-state';
 import { FilterSelect } from '@/components/filter-bar';
+import { formatStamp } from '@/components/monitoring/shared';
 import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import approvals from '@/routes/approvals';
 import type { Tone } from '@/types';
-
-type Step = {
-    caption: string;
-    name: string | null;
-    signed_at: string | null;
-    current: boolean;
-};
 
 type PendingItem = {
     key: string;
@@ -34,16 +37,19 @@ type PendingItem = {
     title: string;
     period?: string;
     detail?: string;
+    /** Form lembur: "SPKL 001/…". */
+    number?: string;
     reason?: string | null;
     status: string;
     waiting_for?: string | null;
-    reviewed?: string | null;
+    /** Logsheet review: the day under review. */
+    log_date?: string;
     submitted_by?: string | null;
+    submitted_position?: string | null;
     submitted_at?: string | null;
     waiting_days: number;
-    steps?: Step[];
+    steps?: ApprovalStep[];
     url?: string;
-    view_url?: string;
     document_url?: string;
 };
 
@@ -77,13 +83,13 @@ type Props = {
 const KINDS: { key: Kind; title: string; short: string; icon: ReactNode }[] = [
     {
         key: 'laporan',
-        title: 'Laporan (Verifikasi / Setujui / Sahkan)',
+        title: 'Persetujuan Laporan',
         short: 'Laporan',
         icon: <FileText className="size-5" />,
     },
     {
         key: 'absensi',
-        title: 'Pengajuan Absensi (Izin / Cuti / Tukar Shift / Lembur)',
+        title: 'Pengajuan Absensi & Form Lembur',
         short: 'Absensi',
         icon: <UserCheck className="size-5" />,
     },
@@ -101,94 +107,312 @@ const KINDS: { key: Kind; title: string; short: string; icon: ReactNode }[] = [
     },
 ];
 
-function waitingLabel(days: number): string {
-    return days <= 0 ? 'hari ini' : `${days} hari`;
+/** How long it waits at the current step; red from three days on. */
+function WaitingDays({ days }: { days: number }) {
+    return (
+        <span
+            className={cn(
+                'tabular-nums',
+                days >= 3
+                    ? 'font-semibold text-destructive'
+                    : 'text-muted-foreground',
+            )}
+        >
+            {days <= 0 ? 'Masuk hari ini' : `Menunggu ${days} hari`}
+        </span>
+    );
 }
 
-function PendingRow({ item }: { item: PendingItem }) {
+/** What waits on the left, its whole approval process beside it. */
+function ProcessRow({
+    item,
+    steps,
+}: {
+    item: PendingItem;
+    steps: ApprovalStep[];
+}) {
     const href = item.document_url ?? item.url;
+    const rungs = approvalRungs({ ...item, steps });
 
     return (
-        <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start">
-            <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-sm font-semibold text-foreground">
+        <li className="grid gap-4 px-4 py-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-6">
+            <div className="flex min-w-0 items-start justify-between gap-3 xl:flex-col xl:justify-start">
+                <div className="flex min-w-0 flex-col gap-0.5 text-[13px]">
+                    <p className="text-sm font-semibold text-foreground">
                         {item.title}
-                    </span>
-                    <StatusBadge tone="warning" wrap>
-                        {item.status}
-                    </StatusBadge>
+                    </p>
+                    <p className="text-muted-foreground">
+                        {[item.unit, item.number, item.period]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </p>
+                    <p className="flex flex-wrap gap-x-2">
+                        <span className="text-foreground">
+                            {approvalStage(rungs)}
+                        </span>
+                        <WaitingDays days={item.waiting_days} />
+                    </p>
+                    {item.reason && (
+                        <p className="text-muted-foreground">
+                            Alasan: {item.reason}
+                        </p>
+                    )}
                 </div>
-                <p className="mt-0.5 text-[13px] text-muted-foreground">
+                {href && (
+                    <Button
+                        asChild
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0"
+                    >
+                        <Link href={href}>Buka</Link>
+                    </Button>
+                )}
+            </div>
+            <ApprovalProcess rungs={rungs} />
+        </li>
+    );
+}
+
+/** One decision, without a chain: who may take it is said in words. */
+function DecisionRow({ item }: { item: PendingItem }) {
+    return (
+        <li className="flex items-start justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 flex-col gap-0.5 text-[13px]">
+                <p className="text-sm font-semibold text-foreground">
+                    {item.title}
+                </p>
+                <p className="text-muted-foreground">
                     {[item.unit, item.period, item.detail]
                         .filter(Boolean)
                         .join(' · ')}
                 </p>
-                {item.waiting_for && (
-                    <p className="mt-1 text-[13px] text-foreground">
-                        Menunggu: {item.waiting_for}
-                    </p>
-                )}
-                {item.reviewed && (
-                    <p className="mt-1 text-[13px] text-muted-foreground">
-                        Sudah: {item.reviewed}
-                    </p>
-                )}
+                <p>
+                    <span className="font-medium text-primary">
+                        {item.waiting_for
+                            ? `Menunggu keputusan ${item.waiting_for}`
+                            : item.status}
+                    </span>
+                </p>
                 {item.reason && (
-                    <p className="mt-1 text-[13px] text-muted-foreground">
+                    <p className="text-muted-foreground">
                         Alasan: {item.reason}
                     </p>
                 )}
-                {item.steps && item.steps.length > 0 && (
-                    <ol className="mt-2 flex flex-wrap gap-1.5">
-                        {item.steps.map((step) => (
-                            <li
-                                key={step.caption}
-                                className={cn(
-                                    'rounded-sm border px-1.5 py-0.5 text-[12px]',
-                                    step.signed_at
-                                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                        : step.current
-                                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                                          : 'border-border text-muted-foreground',
-                                )}
-                            >
-                                {step.caption}
-                                {step.name ? ` · ${step.name}` : ''}
-                            </li>
-                        ))}
-                    </ol>
-                )}
-                {item.submitted_at && (
-                    <p className="mt-1 text-[12px] text-muted-foreground">
-                        {item.submitted_by
-                            ? `Diajukan ${item.submitted_by} · `
-                            : ''}
-                        {formatDateTime(item.submitted_at)}
-                    </p>
-                )}
-            </div>
-            <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
-                <span
-                    className={cn(
-                        'text-[12px] tabular-nums',
-                        item.waiting_days >= 3
-                            ? 'font-semibold text-destructive'
-                            : 'text-muted-foreground',
+                <p className="flex flex-wrap gap-x-2">
+                    <WaitingDays days={item.waiting_days} />
+                    {item.submitted_at && item.waiting_days > 0 && (
+                        <span className="text-muted-foreground">
+                            sejak {formatStamp(item.submitted_at)}
+                        </span>
                     )}
-                >
-                    Menunggu {waitingLabel(item.waiting_days)}
-                </span>
-                {href && (
-                    <Link
-                        href={href}
-                        className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline"
-                    >
-                        Buka <ExternalLink className="size-3.5" />
-                    </Link>
-                )}
+                </p>
             </div>
+            {item.url && (
+                <Button
+                    asChild
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                >
+                    <Link href={item.url}>Buka</Link>
+                </Button>
+            )}
         </li>
+    );
+}
+
+/** How many days of a unit are listed before "Tampilkan semua". */
+const LOGSHEET_ROWS = 7;
+
+const LOG_DATE = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+});
+
+/** Where one reviewer stands on a day: the time of the review, or whose turn it is. */
+function ReviewState({ step, holder }: { step: ApprovalStep; holder: string }) {
+    if (step.signed_at) {
+        return (
+            <span className="flex flex-wrap items-center gap-x-1 font-medium text-emerald-700 dark:text-emerald-400">
+                <Check className="size-4" />
+                Selesai · {formatStamp(step.signed_at)}
+                {step.name && step.name !== holder && (
+                    <span className="font-normal text-muted-foreground">
+                        oleh {step.name}
+                    </span>
+                )}
+            </span>
+        );
+    }
+
+    return step.current ? (
+        <span className="font-medium text-primary">Giliran sekarang</span>
+    ) : (
+        <span className="text-muted-foreground">Berikutnya</span>
+    );
+}
+
+/**
+ * The logsheet days of one unit still to review: the same two reviewers every
+ * day, so their names stand in the header and a day takes one line.
+ */
+function LogsheetUnit({ unit, items }: { unit: string; items: PendingItem[] }) {
+    const [all, setAll] = useState(false);
+    const shown = all ? items : items.slice(0, LOGSHEET_ROWS);
+    const reviewers = (items[0].steps ?? []).map((step, index) => ({
+        position: step.position,
+        // A day already reviewed carries who did it, a waiting day the holder of the jabatan.
+        name:
+            items
+                .map((item) => item.steps?.[index])
+                .find((other) => other && !other.signed_at)?.name ?? step.name,
+    }));
+    const dateOf = (item: PendingItem) =>
+        item.log_date
+            ? LOG_DATE.format(new Date(`${item.log_date}T00:00:00`))
+            : item.title;
+
+    return (
+        <div>
+            <h3 className="px-4 pt-3 pb-1 text-sm font-semibold text-foreground">
+                {unit}
+                <span className="ml-2 text-[13px] font-normal text-muted-foreground">
+                    {items.length} hari belum selesai direview
+                </span>
+            </h3>
+
+            <table className="hidden w-full table-fixed text-[13px] md:table">
+                <thead>
+                    <tr className="border-b border-border text-left align-bottom text-xs text-muted-foreground">
+                        <th className="w-[28%] px-4 py-2 font-medium">
+                            Tanggal
+                        </th>
+                        {reviewers.map((reviewer, index) => (
+                            <th
+                                key={reviewer.position}
+                                className="px-4 py-2 font-medium"
+                            >
+                                {index + 1}. {reviewer.position}
+                                <span className="block font-normal text-foreground">
+                                    {reviewer.name ?? 'Belum ada pegawai'}
+                                </span>
+                            </th>
+                        ))}
+                        <th className="w-36 px-4 py-2 font-medium">Lama</th>
+                        <th className="w-20 px-4 py-2">
+                            <span className="sr-only">Aksi</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                    {shown.map((item) => (
+                        <tr key={item.key}>
+                            <td className="px-4 py-2 font-medium text-foreground">
+                                {dateOf(item)}
+                                <span className="ml-2 font-normal text-muted-foreground">
+                                    {item.detail}
+                                </span>
+                            </td>
+                            {item.steps?.map((step, index) => (
+                                <td key={step.sequence} className="px-4 py-2">
+                                    <ReviewState
+                                        step={step}
+                                        holder={reviewers[index]?.name ?? ''}
+                                    />
+                                </td>
+                            ))}
+                            <td className="px-4 py-2 whitespace-nowrap">
+                                <WaitingDays days={item.waiting_days} />
+                            </td>
+                            <td className="px-4 py-2 text-right">
+                                {item.url && (
+                                    <Link
+                                        href={item.url}
+                                        aria-label={`Buka logsheet ${unit} ${dateOf(item)}`}
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        Buka
+                                    </Link>
+                                )}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+
+            <div className="md:hidden">
+                <ol className="border-b border-border px-4 pb-3 text-[13px]">
+                    {reviewers.map((reviewer, index) => (
+                        <li key={reviewer.position}>
+                            <span className="text-muted-foreground">
+                                {index + 1}. {reviewer.position}:
+                            </span>{' '}
+                            {reviewer.name ?? 'Belum ada pegawai'}
+                        </li>
+                    ))}
+                </ol>
+                <ul className="divide-y divide-border">
+                    {shown.map((item) => (
+                        <li key={item.key}>
+                            <Link
+                                href={item.url ?? '#'}
+                                className="flex items-center gap-2 px-4 py-2.5 text-[13px]"
+                            >
+                                <span className="min-w-0 flex-1">
+                                    <span className="flex flex-wrap justify-between gap-x-2">
+                                        <span className="font-medium text-foreground">
+                                            {dateOf(item)}
+                                        </span>
+                                        <WaitingDays days={item.waiting_days} />
+                                    </span>
+                                    <span className="block text-primary">
+                                        Giliran{' '}
+                                        {
+                                            item.steps?.find(
+                                                (step) => step.current,
+                                            )?.position
+                                        }
+                                    </span>
+                                </span>
+                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+
+            {items.length > LOGSHEET_ROWS && (
+                <button
+                    type="button"
+                    aria-expanded={all}
+                    onClick={() => setAll(!all)}
+                    className="min-h-11 w-full border-t border-border px-4 text-left text-[13px] font-medium text-primary hover:bg-muted"
+                >
+                    {all
+                        ? `Tampilkan ${LOGSHEET_ROWS} hari terlama saja`
+                        : `Tampilkan semua ${items.length} hari`}
+                </button>
+            )}
+        </div>
+    );
+}
+
+function LogsheetPending({ items }: { items: PendingItem[] }) {
+    const units = [...new Set(items.map((item) => item.unit))];
+
+    return (
+        <div className="divide-y divide-border">
+            {units.map((unit) => (
+                <LogsheetUnit
+                    key={unit}
+                    unit={unit}
+                    items={items.filter((item) => item.unit === unit)}
+                />
+            ))}
+        </div>
     );
 }
 
@@ -213,6 +437,10 @@ export default function SuperAdminPersetujuan({
     const total = KINDS.reduce(
         (sum, kind) => sum + pending[kind.key].length,
         0,
+    );
+
+    const quiet = KINDS.filter((kind) => pending[kind.key].length === 0).map(
+        (kind) => kind.title,
     );
 
     const visit = (next: Partial<Props['filters']>) => {
@@ -277,38 +505,52 @@ export default function SuperAdminPersetujuan({
                 </div>
 
                 {tab === 'pending' &&
-                    KINDS.map((kind) => (
-                        <section
-                            key={kind.key}
-                            className="flex flex-col rounded-md border border-border bg-card"
-                        >
-                            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-                                <span className="text-primary">
-                                    {kind.icon}
-                                </span>
-                                <h2 className="flex-1 text-base font-semibold text-foreground">
-                                    {kind.title}
-                                    <span className="ml-2 rounded-sm bg-muted px-1.5 text-[12px] font-medium text-muted-foreground tabular-nums">
-                                        {pending[kind.key].length}
+                    KINDS.filter((kind) => pending[kind.key].length > 0).map(
+                        (kind) => (
+                            <section
+                                key={kind.key}
+                                className="flex flex-col rounded-md border border-border bg-card"
+                            >
+                                <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+                                    <span className="text-primary">
+                                        {kind.icon}
                                     </span>
-                                </h2>
-                            </div>
-                            {pending[kind.key].length === 0 ? (
-                                <p className="px-4 py-4 text-[13px] text-muted-foreground">
-                                    Tidak ada yang menunggu.
-                                </p>
-                            ) : (
-                                <ul className="divide-y divide-border">
-                                    {pending[kind.key].map((item) => (
-                                        <PendingRow
-                                            key={item.key}
-                                            item={item}
-                                        />
-                                    ))}
-                                </ul>
-                            )}
-                        </section>
-                    ))}
+                                    <h2 className="flex-1 text-base font-semibold text-foreground">
+                                        {kind.title}
+                                        <span className="ml-2 rounded-sm bg-muted px-1.5 text-[12px] font-medium text-muted-foreground tabular-nums">
+                                            {pending[kind.key].length}
+                                        </span>
+                                    </h2>
+                                </div>
+                                {kind.key === 'logsheet' ? (
+                                    <LogsheetPending items={pending.logsheet} />
+                                ) : (
+                                    <ul className="divide-y divide-border">
+                                        {pending[kind.key].map((item) =>
+                                            item.steps?.length ? (
+                                                <ProcessRow
+                                                    key={item.key}
+                                                    item={item}
+                                                    steps={item.steps}
+                                                />
+                                            ) : (
+                                                <DecisionRow
+                                                    key={item.key}
+                                                    item={item}
+                                                />
+                                            ),
+                                        )}
+                                    </ul>
+                                )}
+                            </section>
+                        ),
+                    )}
+
+                {tab === 'pending' && quiet.length > 0 && (
+                    <p className="text-[13px] text-muted-foreground">
+                        Tidak ada yang menunggu untuk {quiet.join(', ')}.
+                    </p>
+                )}
 
                 {tab === 'history' && (
                     <section className="flex flex-col overflow-hidden rounded-md border border-border bg-card">

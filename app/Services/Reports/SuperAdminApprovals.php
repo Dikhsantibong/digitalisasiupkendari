@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Enums\AttendanceRequestStatus;
+use App\Enums\EmployeePosition;
 use App\Enums\OvertimeOrderStatus;
 use App\Enums\ReportStatus;
 use App\Models\AttendanceRequest;
@@ -18,6 +19,7 @@ use App\Models\UlReportDocument;
 use App\Models\UlReportStep;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Operator\AttendanceRequestService;
 use App\Services\Operator\LogsheetDailyReview;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
@@ -46,6 +48,11 @@ class SuperAdminApprovals
         'tolak' => 'Ditolak',
     ];
 
+    public function __construct(
+        private readonly ReportSignatories $signatories,
+        private readonly AttendanceRequestService $attendanceRequests,
+    ) {}
+
     /** How many things wait for a decision in the user's units (the sidebar count). */
     public function pendingCount(User $user): int
     {
@@ -69,7 +76,7 @@ class SuperAdminApprovals
         return [
             'laporan' => [...$this->reports($user), ...$this->ulReports($user)],
             'absensi' => [...$this->requests($user), ...$this->overtimes($user)],
-            'logsheet' => $this->logsheets($user),
+            'logsheet' => $this->withReviewers($this->logsheets($user)),
             'mutasi' => $this->mutasi($user),
         ];
     }
@@ -144,7 +151,7 @@ class SuperAdminApprovals
         return ReportWorkflow::query()
             ->whereIn('unit_id', $this->unitIds($user))
             ->whereIn('status', $this->awaitingReport())
-            ->with(['steps.employee:id,name', 'submitter:id,name'])
+            ->with(['steps.employee:id,name', 'submitter:id,name', 'submitter.employee', 'logs'])
             ->orderBy('submitted_at')
             ->get()
             ->map(function (ReportWorkflow $w): array {
@@ -159,10 +166,13 @@ class SuperAdminApprovals
                     'status' => $w->module->statusLabel($w->status),
                     'waiting_for' => $step === null ? null : trim($step->caption.' · '.($step->employee?->name ?? 'belum ada penanda tangan').' ('.$step->position.')'),
                     'submitted_by' => $w->submitter?->name,
+                    'submitted_position' => $w->submitterJabatan(),
                     'submitted_at' => $w->submitted_at?->toIso8601String(),
                     'waiting_days' => $this->waitingDays($since),
                     'steps' => $w->steps->filter(fn (ReportWorkflowStep $s): bool => $s->isPengesahan())->sortBy('sequence')->map(fn (ReportWorkflowStep $s): array => [
+                        'sequence' => $s->sequence,
                         'caption' => $s->caption,
+                        'position' => $s->position,
                         'name' => $s->employee?->name,
                         'signed_at' => $s->signed_at?->toIso8601String(),
                         'current' => $step !== null && $s->is($step),
@@ -196,10 +206,13 @@ class SuperAdminApprovals
                     'status' => UlReportWorkflow::statusLabel($d->status),
                     'waiting_for' => $step === null ? null : trim($step->caption.' · '.($step->employee?->name ?? 'belum ada penanda tangan').' ('.$step->position.')'),
                     'submitted_by' => $d->submitter?->name,
+                    'submitted_position' => 'Admin UL',
                     'submitted_at' => $d->submitted_at?->toIso8601String(),
                     'waiting_days' => $this->waitingDays($since),
                     'steps' => $d->steps->sortBy('sequence')->map(fn (UlReportStep $s): array => [
+                        'sequence' => $s->sequence,
                         'caption' => $s->caption,
+                        'position' => $s->position,
                         'name' => $s->employee?->name,
                         'signed_at' => $s->signed_at?->toIso8601String(),
                         'current' => $step !== null && $s->is($step),
@@ -219,7 +232,7 @@ class SuperAdminApprovals
         return AttendanceRequest::query()
             ->whereIn('unit_id', $this->unitIds($user))
             ->where('status', AttendanceRequestStatus::MenungguPersetujuan)
-            ->with(['employee:id,name,regu,position', 'substitute:id,name'])
+            ->with(['employee:id,name,regu,position,division,user_id', 'employee.user', 'requester', 'substitute:id,name', 'unit:id,name,tl_structure'])
             ->orderBy('created_at')
             ->get()
             ->map(fn (AttendanceRequest $r): array => [
@@ -230,10 +243,28 @@ class SuperAdminApprovals
                 'period' => $this->dateRange($r->start_date, $r->end_date),
                 'reason' => $r->reason,
                 'status' => $r->status->label(),
+                'waiting_for' => $this->requestDeciders($r),
                 'submitted_at' => $r->created_at?->toIso8601String(),
                 'waiting_days' => $this->waitingDays($r->created_at),
                 'url' => route('operator.pengajuan.index', ['unit_id' => $r->unit_id], false),
             ])->values()->all();
+    }
+
+    /**
+     * The jabatan that may decide a pengajuan absensi, in the words of the unit's
+     * TL structure (the routing of {@see AttendanceRequestService::canApprove()}).
+     */
+    private function requestDeciders(AttendanceRequest $request): ?string
+    {
+        if ($request->unit === null) {
+            return null;
+        }
+
+        $holder = fn (EmployeePosition $position): string => $this->signatories->effectivePosition($request->unit, $position)->value;
+
+        return $this->attendanceRequests->isHarRequest($request)
+            ? $holder(EmployeePosition::TeamLeaderPemeliharaan)
+            : EmployeePosition::KoordinatorOperasi->value.' atau '.$holder(EmployeePosition::TeamLeaderOperasi);
     }
 
     /**
@@ -257,11 +288,20 @@ class SuperAdminApprovals
                     'unit' => $this->unitNames()[$o->unit_id] ?? '-',
                     'title' => 'Form Lembur · '.$o->employees->pluck('name')->implode(', '),
                     'detail' => trim("SPKL {$o->number} · Menunggu ".($step?->name ?? '-').($step ? " ({$step->position})" : '')),
+                    'number' => "SPKL {$o->number}",
                     'period' => $this->dateRange($o->starts_at, $o->ends_at),
                     'reason' => $o->reason,
                     'status' => $o->statusLabel(),
                     'submitted_at' => $o->created_at?->toIso8601String(),
                     'waiting_days' => $this->waitingDays($o->steps->whereNotNull('signed_at')->last()?->signed_at ?? $o->created_at),
+                    'steps' => $o->steps->map(fn (OvertimeOrderStep $s): array => [
+                        'sequence' => $s->sequence,
+                        'caption' => $s->caption(),
+                        'position' => $s->position,
+                        'name' => $s->name,
+                        'signed_at' => $s->signed_at?->toIso8601String(),
+                        'current' => $step !== null && $s->is($step),
+                    ])->values()->all(),
                     'url' => route('operator.pengajuan.index', ['unit_id' => $o->unit_id], false),
                 ];
             })->values()->all();
@@ -309,6 +349,7 @@ class SuperAdminApprovals
 
                 return [
                     'key' => 'l-'.$key,
+                    'unit_id' => (int) $unitId,
                     'unit' => $this->unitNames()[(int) $unitId] ?? '-',
                     'title' => 'Logsheet '.Carbon::parse($date)->locale('id')->isoFormat('dddd, D MMMM Y'),
                     'detail' => $sheets->pluck('engine_id')->unique()->count().' mesin',
@@ -316,11 +357,39 @@ class SuperAdminApprovals
                     // "TL Ophar" on a unit led by a TL Ophar such as PLTD Langara (user, 2026-12-22).
                     'status' => $koordinatorDone ? 'Menunggu '.$dailyReview->tlLabel((int) $unitId) : 'Menunggu Koordinator Operasi',
                     'reviewed' => $koordinatorDone ? 'Koordinator: '.$review->koordinator_name : null,
+                    'reviewed_by' => $koordinatorDone ? $review->koordinator_name : null,
+                    'reviewed_at' => $review?->koordinator_reviewed_at?->toIso8601String(),
                     'waiting_days' => $this->waitingDays(Carbon::parse($date)->addDay()),
                     'url' => route('operator.logsheet.index', ['unit_id' => (int) $unitId, 'log_date' => $date], false),
                 ];
             })->filter()->sortBy('log_date')->values()->all();
         });
+    }
+
+    /**
+     * The two review steps of every waiting logsheet day with the holder of each
+     * jabatan. Kept out of {@see logsheets()}, which the sidebar counts on every page.
+     *
+     * @param  list<array<string, mixed>>  $days
+     * @return list<array<string, mixed>>
+     */
+    private function withReviewers(array $days): array
+    {
+        $units = Unit::query()->whereKey(array_unique(array_column($days, 'unit_id')))->get()->keyBy('id');
+        $reviewers = $units->map(fn (Unit $unit): array => [
+            'koordinator' => $this->signatories->holder($unit, EmployeePosition::KoordinatorOperasi)?->name,
+            'tl' => $this->signatories->approver($unit, EmployeePosition::TeamLeaderOperasi),
+        ]);
+
+        return array_map(function (array $day) use ($reviewers): array {
+            ['koordinator' => $koordinator, 'tl' => $tl] = $reviewers[$day['unit_id']];
+            $reviewed = $day['reviewed_at'] !== null;
+
+            return [...$day, 'steps' => [
+                ['sequence' => 1, 'caption' => 'Review', 'position' => EmployeePosition::KoordinatorOperasi->value, 'name' => $day['reviewed_by'] ?? $koordinator, 'signed_at' => $day['reviewed_at'], 'current' => ! $reviewed],
+                ['sequence' => 2, 'caption' => 'Review', 'position' => $tl['position']->value, 'name' => $tl['employee']?->name, 'signed_at' => null, 'current' => $reviewed],
+            ]];
+        }, $days);
     }
 
     /**

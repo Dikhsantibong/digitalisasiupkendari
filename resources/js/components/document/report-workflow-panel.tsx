@@ -1,7 +1,6 @@
 import { router } from '@inertiajs/react';
 import {
     BadgeCheck,
-    Check,
     CheckCircle2,
     ChevronDown,
     History,
@@ -11,6 +10,8 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
+import { ApprovalSteps, HolderName } from '@/components/approval-steps';
+import type { ApprovalRung } from '@/components/approval-steps';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,7 +26,6 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import reportWorkflow from '@/routes/report-workflow';
 import type { Tone } from '@/types';
 
@@ -457,40 +457,19 @@ export function ReportWorkflowPanel({
     );
 }
 
-type Rung = {
-    key: string;
-    caption: string;
-    position: string;
-    /** undefined = nobody is named at this rung yet (the one who submits). */
-    name: string | null | undefined;
-    state: 'done' | 'current' | 'rejected' | 'waiting';
-    status: string;
-    note: string | null;
-};
-
-function HolderName({ name }: { name: string | null }) {
-    return (
-        name ?? (
-            <span className="text-destructive">
-                Belum ada pegawai dengan jabatan ini
-            </span>
-        )
-    );
-}
-
 /**
  * The rungs of any report, the submission first: a Laporan Project starts with
  * its own step 0 (Koordinator), the other chains (Pengusahaan, Laporan UL, the
  * project reports of before 2026-12-16) get a "Diajukan" rung in front.
  */
-function ladderRungs(workflow: ReportWorkflowState): Rung[] {
+function ladderRungs(workflow: ReportWorkflowState): ApprovalRung[] {
     const rejected = workflow.rejection?.active ?? false;
     const waitingToSubmit = workflow.submitted === null || rejected;
     const steps = workflow.steps
         .filter((step) => step.stage === 'pengesahan')
         .sort((a, b) => a.sequence - b.sequence);
 
-    const submission = (): Pick<Rung, 'state' | 'status'> =>
+    const submission = (): Pick<ApprovalRung, 'state' | 'status'> =>
         rejected
             ? { state: 'rejected', status: 'Perlu diperbaiki' }
             : waitingToSubmit
@@ -500,7 +479,7 @@ function ladderRungs(workflow: ReportWorkflowState): Rung[] {
                     status: `Diajukan · ${formatDateTime(workflow.submitted?.at ?? null)}`,
                 };
 
-    const rungs = steps.map((step): Rung => {
+    const rungs = steps.map((step): ApprovalRung => {
         const base = {
             key: String(step.sequence),
             caption: step.caption,
@@ -547,14 +526,6 @@ function ladderRungs(workflow: ReportWorkflowState): Rung[] {
     return rungs;
 }
 
-/** Tailwind only builds classes it can read, hence the full names. */
-const LADDER_COLUMNS: Record<number, string> = {
-    2: 'lg:grid-cols-2',
-    3: 'lg:grid-cols-3',
-    4: 'lg:grid-cols-4',
-    5: 'lg:grid-cols-5',
-};
-
 /**
  * The approval ladder, the one place that shows who holds each step and where
  * the report is: a line from left to right that fills the panel on a desktop,
@@ -574,93 +545,7 @@ function ApprovalLadder({ workflow }: { workflow: ReportWorkflowState }) {
                         : `${done} dari ${rungs.length} tahap selesai`}
                 </span>
             </div>
-            <ol
-                className={cn(
-                    'grid grid-cols-1',
-                    LADDER_COLUMNS[rungs.length] ?? 'lg:grid-cols-4',
-                )}
-            >
-                {rungs.map((rung, index) => {
-                    const last = index === rungs.length - 1;
-
-                    return (
-                        <li
-                            key={rung.key}
-                            aria-current={
-                                rung.state === 'current' ? 'step' : undefined
-                            }
-                            className={cn(
-                                'relative flex min-w-0 gap-3 text-xs lg:flex-col lg:gap-2 lg:pr-4',
-                                !last && 'pb-4 lg:pb-0',
-                            )}
-                        >
-                            {!last && (
-                                <span
-                                    aria-hidden
-                                    className={cn(
-                                        'absolute top-7 bottom-0 left-3.5 w-0.5 -translate-x-1/2 lg:top-3.5 lg:right-0 lg:bottom-auto lg:left-7 lg:h-0.5 lg:w-auto lg:translate-x-0 lg:-translate-y-1/2',
-                                        rung.state === 'done'
-                                            ? 'bg-emerald-600'
-                                            : 'bg-border',
-                                    )}
-                                />
-                            )}
-                            <span
-                                className={cn(
-                                    'relative flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold',
-                                    rung.state === 'done' &&
-                                        'border-emerald-600 bg-emerald-600 text-white',
-                                    rung.state === 'current' &&
-                                        'border-primary bg-primary text-primary-foreground',
-                                    rung.state === 'rejected' &&
-                                        'border-destructive bg-destructive text-white',
-                                    rung.state === 'waiting' &&
-                                        'border-border bg-card text-muted-foreground',
-                                )}
-                            >
-                                {rung.state === 'done' ? (
-                                    <Check className="size-4" />
-                                ) : (
-                                    index + 1
-                                )}
-                            </span>
-                            <div className="min-w-0 flex-1 break-words">
-                                <div className="text-muted-foreground">
-                                    {rung.caption}
-                                </div>
-                                <div className="text-[13px] font-semibold">
-                                    {rung.position}
-                                </div>
-                                {rung.name !== undefined && (
-                                    <div>
-                                        <HolderName name={rung.name} />
-                                    </div>
-                                )}
-                                <div
-                                    className={cn(
-                                        'mt-0.5 font-medium',
-                                        rung.state === 'done' &&
-                                            'text-emerald-700 dark:text-emerald-400',
-                                        rung.state === 'current' &&
-                                            'text-primary',
-                                        rung.state === 'rejected' &&
-                                            'text-destructive',
-                                        rung.state === 'waiting' &&
-                                            'text-muted-foreground',
-                                    )}
-                                >
-                                    {rung.status}
-                                </div>
-                                {rung.note && (
-                                    <div className="mt-0.5 text-muted-foreground">
-                                        Catatan: {rung.note}
-                                    </div>
-                                )}
-                            </div>
-                        </li>
-                    );
-                })}
-            </ol>
+            <ApprovalSteps rungs={rungs} />
         </div>
     );
 }

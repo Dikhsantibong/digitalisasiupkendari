@@ -982,6 +982,8 @@ Detail Opname (BBM, Pelumas, kWh):
   (dikelompokkan menurut jenis tangki; tanpa jenis = Storage; tangki Transfer
   tidak di-opname), Jenis Pelumas, dan kWh Meter (kWh Produksi & PS memakai nama
   mesin selama unit belum mengisi master kWh Meter; Susut Trafo wajib dari master).
+  Tangki **PLTD Langara** (data user 2027-01-01): 11 tangki bulanan (Storage,
+  T-1 … T-11); tangki tiap mesin sengaja tidak dimasukkan (keputusan user).
 - Stand awal otomatis = stand akhir baris yang sama pada opname sebelumnya;
   sub total = stand akhir − stand awal (dihitung, tidak disimpan).
 - **Opname Pelumas mengisi bab pelumas & TUG 9 Pelumas** (Ikhtisar Sentral, BA Fisik, Rekap Pelumas, Pelumas, Rincian Pelumas, dan TUG 9 Pelumas di Laporan Operasi — diperbarui 2026-12-28). Stand dibaca sebagai stok: turun = pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian. Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom **Semua mesin** (dan pada TUG 9 Pelumas laporan membentuk lembar `SEMUA MESIN (OPNAME PELUMAS)` per unit), atau ke mesinnya bila jenis itu hanya dipakai satu mesin. Saldo awal dan penerimaan memakai opname hanya bila Persediaan Pelumas kosong. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Laporan Operasi) tetap memakai isian itu dan tidak pernah mengubah data opname operator.
@@ -1714,6 +1716,14 @@ PdM (segera hadir)*.
   Di **HP** (shell modul) beranda menampilkan kartu **Persetujuan · N menunggu**
   yang membuka halaman Persetujuan di dalam shell. Status laporan yang panjang
   turun ke baris berikutnya, tidak melebarkan halaman (2026-12-25).
+  Tiap laporan dan SPKL menampilkan **tahap persetujuannya**: *Tahap 2 dari 4*,
+  siapa yang sudah menandatangani dan kapan, siapa yang sekarang ditunggu
+  (jabatan dan nama, berlatar biru), dan siapa berikutnya. Di HP diringkas
+  menjadi bilah tahap dengan tombol *Lihat semua tahap*. Tampilan yang sama ada
+  di antrean Dashboard, di panel Jenjang Approval dokumen, dan di **Persetujuan
+  Super Admin** (tetap lihat saja), yang juga menulis siapa yang memutuskan
+  pengajuan absensi serta menyusun logsheet per unit dengan pemeriksa Koordinator
+  Operasi lalu Team Leader (2027-01-01).
 
 ### 8.11 Resume Bulanan per Modul
 
@@ -3082,6 +3092,8 @@ Aturan data:
 | 2026-12-31 | **Inventaris Lainnya Logistik memakai tata letak Patrol Check** (§8.8, `components/logistik/form-input-page.tsx`): kotak centang di 62 kolom N / T diganti satu sel per tanggal berisi N atau T, diisi dengan klik atau geser; N tidak menimpa T saat digeser. Warna dan urutan sel dipakai bersama Patrol Checklist (`PATROL_NEXT`, `patrolTone` di `lib/jadwal-mark.ts`). HP, data tersimpan, PDF, dan Excel tidak berubah. Tes `Logistik\FormInputTest` |
 | 2026-12-31 | **Laporan Project Pemeliharaan: tabel panjang dirender per lembar seperti laporan non project** (§9, `LongTableSheets`, `OrientationPdfMerger::renderSections(rowsPerSheet:)`, `Har\DocumentController::ROWS_PER_SHEET`): keluhan masih lama di *Bagian 40 dari 41* (2 menit 11 detik). Koreksi atas catatan sebelumnya di tanggal yang sama: satu bagian berat memang bisa menahan seluruh laporan, yaitu tabel sebulan penuh yang dicetak sebagai satu bagian. Tiruan 250 baris Kondisi Abnormal dan 400 baris Material pada 2 inti CPU, dari nol: 18,8 → 13,5 detik, isi dan urutan baris sama, 64 → 66 halaman karena tiap lembar mulai di halaman baru. Jumlah baris di server belum diketahui; bila masih lama, lihat baris *Report PDF render took long* di log. `BODY_VERSION` dan simpanan bagian tidak berubah. Tes: `LongTableSheetsTest`, `LaporanPemeliharaanPartsTest` |
 | 2026-12-31 | **Laporan Project Pemeliharaan: Resume Statistik di halaman awal, centang hijau, tanda tangan meeting rapi** (§9). (1) Resume Statistik dua lembar landscape dengan grafik 3D, tepat setelah Sampul, bentuknya sama dengan Laporan Project Operasi dan K3 (`HarResumeStatistik`). Resume lama mencetak angka bawaan bila data kosong (100–136% untuk bulan tanpa isian); kini semua dari data nyata dan yang kosong tertulis *Belum ada input*. (2) Centang di Jadwal Kegiatan, Jadwal Pembuatan IK, dan Patrol Check berlatar hijau seperti halaman inputnya; huruf R di Jadwal IK diganti sel kuning. (3) Tanda tangan di daftar hadir Daily Meeting tidak lagi naik keluar baris dan menutup garis tabel; nomor genap menandatangani di sisi kanan. `BODY_VERSION` tidak dinaikkan agar suntingan dokumen tersimpan tidak hilang: dokumen yang sudah disimpan memakai bentuk baru setelah *Muat Ulang dari Data*. Laporan Pemeliharaan non project tidak berubah. Tes: `Har\ResumeStatistikTest`, `Har\DailyMeetingTest` |
+| 2027-01-01 | **Halaman Persetujuan: terlihat sudah sampai tahap mana dan siapa berikutnya** (§8.10, `components/approval-steps.tsx`, `SuperAdminApprovals`, `ApprovalInbox`, `UlReportWorkflow::queue()`): tiap laporan dan SPKL menampilkan semua tahap dengan jabatan, nama, dan waktu tanda tangan; giliran sekarang berlatar biru, berikutnya ditandai. Satu komponen dipakai halaman Super Admin, antrean penanda tangan, Dashboard, dan panel Jenjang Approval. Di halaman Super Admin absensi dan mutasi menulis siapa yang memutuskan, logsheet menjadi tabel per unit (7 hari pertama, sisanya lewat tombol), dan bagian yang kosong cukup satu kalimat. Alur, izin, dan tombol persetujuan tidak berubah; tidak ada migrasi. Tes: `SuperAdminApprovalsTest`, `FormLemburTest`. |
+| 2027-01-01 | **Master Tangki BBM PLTD Langara diisi** (§8.1 Detail Opname, migrasi `2027_01_01_105842_seed_pltd_langara_fuel_tanks`): 11 tangki bulanan (T-1 s.d. T-11, total 285 KL, Storage). Tangki tiap mesin sengaja tidak dimasukkan (keputusan user di hari yang sama). Jenis BBM mengikuti tangki unit yang sudah ada, supaya jenis BBM di lembar dan laporan tidak berubah. Dua tangki contoh bawaan (*Tangki Timbun #1* dan *Tangki Harian #1*) dinonaktifkan, tidak dihapus, sehingga opname lamanya tetap tersimpan. Tes: `LangaraFuelTanksMigrationTest`. |
 
 ## 17. Standar Teknis
 

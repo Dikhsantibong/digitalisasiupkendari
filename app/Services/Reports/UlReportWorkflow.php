@@ -348,9 +348,11 @@ class UlReportWorkflow
                     'action' => $manager ? 'ratify' : 'approve',
                     'action_label' => $step->caption,
                     'submitted_by' => $document->submitter?->name,
+                    'submitted_position' => 'Admin UL',
                     'submitted_at' => $document->submitted_at?->toIso8601String(),
                     'waiting_days' => $since === null ? 0 : (int) $since->copy()->startOfDay()->diffInDays(Carbon::now()->startOfDay()),
                     'steps' => $document->steps->map(fn (UlReportStep $s): array => [
+                        'sequence' => $s->sequence,
                         'caption' => $s->caption,
                         'position' => $s->position,
                         'name' => $s->employee?->name,
