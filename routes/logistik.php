@@ -8,6 +8,7 @@ use App\Http\Controllers\Logistik\JadwalController;
 use App\Http\Controllers\Logistik\JadwalSheetController;
 use App\Http\Controllers\Logistik\LaporanController;
 use App\Http\Controllers\Logistik\RekomendasiController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use App\Support\LogistikForms\LogistikForms;
 use App\Support\LogistikJadwal;
 use Illuminate\Support\Facades\Route;
@@ -44,9 +45,12 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/lembar/{jadwal}', [JadwalSheetController::class, 'index'])->name('input.sheet.index')->whereIn('jadwal', LogistikJadwal::keysFor('input'));
         Route::post('input/lembar/{jadwal}', [JadwalSheetController::class, 'store'])->name('input.sheet.store')->whereIn('jadwal', LogistikJadwal::keysFor('input'));
         Route::get('input/lembar/{jadwal}/pdf', [JadwalSheetController::class, 'pdf'])->name('input.sheet.pdf')->whereIn('jadwal', LogistikJadwal::keysFor('input'));
-        Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
-        Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
-        Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
-        Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
-        Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
+        // A month not open yet is refused here (ReportPeriodLock).
+        Route::middleware(EnsureReportPeriodIsOpen::class)->group(function (): void {
+            Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
+            Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
+            Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
+            Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
+        });
     });

@@ -99,6 +99,7 @@ class InputCatalog
                 ['operasi_comm_peralatans', 'Jadwal Commissioning Peralatan', 'operasi.jadwal.commissioning-test-peralatan.index'],
                 ['operasi_performance_test_mesins', 'Jadwal Performance Test Mesin', 'operasi.jadwal.performance-test.index'],
             ]),
+            $this->entry('operasi', 'input_aplikasis', 'Input Data Aplikasi Pembangkit', 'operasi.input.input-aplikasi.index', 'month', ['where' => ['module' => 'operasi']]),
             $this->entry('operasi', 'operasi_checklist_commissioning_mesins', 'Checklist Commissioning Mesin', 'operasi.input.checklist-commissioning-mesin.index', 'date', ['date' => 'tanggal']),
             $this->entry('operasi', 'operasi_instruksi_kerjas', 'Instruksi Kerja (IK)', 'operasi.input.instruksi-kerja.index', 'date', ['date' => 'tanggal']),
 
@@ -208,6 +209,7 @@ class InputCatalog
             ...$this->yearly('har', [['har_jadwal_pembuatan_iks', 'Jadwal Pembuatan IK', 'har.jadwal.pembuatan-ik.index']]),
             ...array_map(fn ($lembar): array => $this->entry('har', 'har_lembar_rows', $lembar->title(), "har.{$lembar->menu()}.lembar.index", $lembar->yearly() ? 'year' : 'month', ['where' => ['lembar' => $lembar->key()], 'params' => ['lembar' => $lembar->key()]]), HarLembars::all()),
             ...array_map(fn ($tabel): array => $this->entry('har', 'har_tabel_rows', $tabel->title(), "har.input.{$tabel->key()}.index", 'month', ['where' => ['tabel' => $tabel->key()]]), HarTabels::all()),
+            $this->entry('har', 'input_aplikasis', 'Input Data Aplikasi Online Pemeliharaan', 'har.input.input-aplikasi.index', 'month', ['where' => ['module' => 'har']]),
             $this->entry('har', 'work_orders', 'Work Order', 'har.input.work-order.index', 'period'),
             $this->entry('har', 'service_requests', 'Service Request', 'har.input.service-request.index', 'period'),
             $this->entry('har', 'har_instruksi_kerjas', 'Instruksi Kerja (IK)', 'har.input.instruksi-kerja.index', 'date', ['date' => 'tanggal']),
@@ -322,6 +324,7 @@ class InputCatalog
                 ['pdm_realisasi_prediktifs', 'Realisasi Prediktif', 'pdm.input.realisasi-prediktif.index'],
                 ['pdm_laporan_kegiatans', 'Laporan Kegiatan PdM', 'pdm.input.laporan-kegiatan.index'],
             ]),
+            $this->entry('pdm', 'input_aplikasis', 'Input Data Aplikasi PdM Pembangkit', 'pdm.input.input-aplikasi.index', 'month', ['where' => ['module' => 'pdm']]),
             ...$this->yearly('pdm', [['pdm_jadwal_pembuatan_iks', 'Jadwal Pembuatan IK PdM', 'pdm.jadwal.pembuatan-ik.index']]),
             ...array_map(fn ($form): array => $this->entry('pdm', 'pdm_form_documents', $form->title(), 'pdm.input.forms.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), array_values(array_filter(PdmForms::all(), fn ($form): bool => $form->recapOf() === null))),
             // Formulir PdM (pindahan dari Pemeliharaan, 2026-12-03): pengukuran per mesin & tanggal uji.

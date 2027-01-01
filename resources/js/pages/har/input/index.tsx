@@ -7,6 +7,7 @@ import {
     Gauge,
     FileText,
     Image,
+    MonitorCheck,
     Package,
     ShieldCheck,
     Sparkles,
@@ -17,6 +18,7 @@ import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
 import harAbnormalGangguan from '@/routes/har/input/abnormal-gangguan';
 import harAttachment from '@/routes/har/input/attachment';
+import harInputAplikasi from '@/routes/har/input/input-aplikasi';
 import harInstruksiKerja from '@/routes/har/input/instruksi-kerja';
 import harLaporanGangguan from '@/routes/har/input/laporan-gangguan';
 import harInputLembar from '@/routes/har/input/lembar';
@@ -115,6 +117,14 @@ const INPUT_MENUS: InputCard[] = [
         icon: Package,
         url: harMaterialPeralatan.index().url,
         buttonLabel: 'Buka Input Material & Peralatan',
+    },
+    {
+        title: 'Input Data Aplikasi Online Pemeliharaan',
+        description:
+            'Tanggal setiap aplikasi (NAVITAS, MAXIMO, OMAMO, DATA KOMPAK, dll.) sudah diisi datanya, dibanding target sebulan.',
+        icon: MonitorCheck,
+        url: harInputAplikasi.index().url,
+        buttonLabel: 'Buka Input Data Aplikasi',
     },
 ];
 

@@ -10,6 +10,7 @@ use App\Models\HarJadwalPiketOnCall;
 use App\Models\HarLembarRow;
 use App\Models\HarLogbookMutasi;
 use App\Models\HarTabelRow;
+use App\Models\InputAplikasi;
 use App\Models\Machine;
 use App\Models\ReportPeriod;
 use App\Models\Unit;
@@ -55,6 +56,7 @@ class ResumeStatistikTest extends TestCase
 
         HarJadwalHarian::query()->create([...$period, 'grup' => 'harian', 'no_urut' => 1, 'kegiatan' => 'Kegiatan resume', 'target' => 20, 'rencana_count' => 20, 'jadwal' => [3, 4, 5, 6, 7], 'sort_order' => 0]);
         HarJadwalHarian::query()->create([...$period, 'grup' => 'mingguan', 'no_urut' => 2, 'kegiatan' => 'Input data aplikasi online', 'target' => 4, 'rencana_count' => 4, 'jadwal' => [], 'sort_order' => 1]);
+        InputAplikasi::factory()->pemeliharaan()->create([...$period, 'nama' => 'MAXIMO', 'days' => [3, 10], 'target' => 4]);
         HarJadwalP0P5::query()->create([...$period, 'machine_id' => $machine->id, 'rencana' => ['3' => 'P1', '10' => 'P2'], 'realisasi' => ['3' => 'P1']]);
         HarJadwalPiketOnCall::query()->create([...$period, 'nama' => 'Petugas Piket Uji', 'kategori' => 'HARMES', 'target' => 10, 'piket' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]]);
         HarJadwalPembuatanIk::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'no_urut' => 1, 'instruksi_kerja' => 'IK resume', 'rencana_bulan' => [7, 8], 'realisasi_bulan' => [7], 'sort_order' => 0]);
@@ -75,7 +77,8 @@ class ResumeStatistikTest extends TestCase
 
         foreach ([
             'Jadwal Kegiatan Harian' => [20, 5, '25%'],
-            'Jadwal Kegiatan Mingguan' => [4, 0, '0%'],
+            // The days of the Laporan Input Data Aplikasi.
+            'Jadwal Kegiatan Mingguan' => [4, 2, '50%'],
             'Pemeliharaan Rutin P0 - P5' => [2, 1, '50%'],
             'Jadwal Piket On Call' => [10, 10, '100%'],
             // This month only, although both sheets cover the year.
@@ -84,7 +87,7 @@ class ResumeStatistikTest extends TestCase
             'Ratio Work Order (Closed / Total)' => [4, 3, '75%'],
             'Gangguan Selesai Ditangani' => [2, 1, '50%'],
             'Logbook Mutasi Harian' => [null, 2, '-'],
-            'Input Data Aplikasi Online Pemeliharaan' => [4, 0, '0%'],
+            'Input Data Aplikasi Online Pemeliharaan' => [4, 2, '50%'],
             // Not saved this month.
             'Jadwal Patrol Cek Pemeliharaan' => [null, 0, '-'],
             'Daily Meeting Pemeliharaan' => [null, 0, '-'],
@@ -92,8 +95,8 @@ class ResumeStatistikTest extends TestCase
             $this->assertSame($expected, [$rows[$deskripsi]['target'], $rows[$deskripsi]['realisasi'], $rows[$deskripsi]['analisa']], $deskripsi);
         }
 
-        // (25 + 0 + 50 + 100 + 0 + 50 + 75 + 50 + 0) / 9
-        $this->assertSame('39%', $data['report']['resume_statistik']['average']);
+        // (25 + 50 + 50 + 100 + 0 + 50 + 75 + 50 + 50) / 9
+        $this->assertSame('50%', $data['report']['resume_statistik']['average']);
         $this->assertStringContainsString('Perlu perhatian: ', $data['report']['resume_statistik']['kesimpulan']);
     }
 

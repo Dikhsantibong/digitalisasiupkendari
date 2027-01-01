@@ -16,3 +16,6 @@ Core sejajar Operasi/HAR/K3/PdM/Logistik (user, 2026-12-02). Route di `routes/fu
 
 ## Riwayat (/riwayat) = the account's own activity log
 User (2026-12-22): RiwayatController (route riwayat.index, every signed-in account) lists the user's own ActivityLog rows (no logged_in/out), periods 7/30/90 days (`hari`, default 30), max 200 rows with the full `total`. Page pages/riwayat/index.tsx ("Aktivitas Saya"), the footer tab Aktivitas on phones. It relies on controllers logging through ActivityLogger — log new inputs there so they show up.
+
+## Laporan Input Data Aplikasi: one sheet for every bagian
+User (2027-01-02, with a layout picture; "terapkan juga di pdm dan logistik"). Operasi, Pemeliharaan and PdM share the table `input_aplikasis` (column `module`) and `BaseInputAplikasiController`; a module adds only a subclass (module, title, page, permissions), its routes, its page with `moduleRoutes`, and its line in the report builder, InputCatalog and JadwalRealisasiSync. Logistik keeps its sheet `input-aplikasi` (LogistikJadwal). All of them print `reports/input-aplikasi-pdf` (kop Jasa Pendukung Teknis 6 KIT, orange header, 1 per day): change the layout there, not per module. The page is `LogistikJadwalSheetPage`, so a change for the layout `aplikasi` reaches all four.

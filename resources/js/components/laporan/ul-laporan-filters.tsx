@@ -1,7 +1,6 @@
-import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+import { ReportPeriodNotice } from '@/components/laporan/report-period-notice';
+import { OperasiSelect } from '@/components/operasi/filter-select';
+import { useReportPeriodLock } from '@/hooks/use-report-period-lock';
 import type { IdName } from '@/types';
 
 /**
@@ -54,6 +53,8 @@ export function UlPeriodFilterBar({
     years: number[];
     onChange: (patch: Partial<UlLaporanFilters>) => void;
 }) {
+    const period = useReportPeriodLock();
+
     return (
         <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
             {uls.length > 0 ? (
@@ -84,20 +85,17 @@ export function UlPeriodFilterBar({
                 label="Bulan"
                 value={String(filters.month)}
                 onChange={(value) => onChange({ month: Number(value) })}
-                options={OPERASI_MONTHS.map((label, index) => ({
-                    value: String(index + 1),
-                    label,
-                }))}
+                options={period.monthOptions(filters.year)}
             />
             <OperasiSelect
                 label="Tahun"
                 value={String(filters.year)}
-                onChange={(value) => onChange({ year: Number(value) })}
-                options={years.map((y) => ({
-                    value: String(y),
-                    label: String(y),
-                }))}
+                onChange={(value) =>
+                    onChange(period.inYear(Number(value), filters.month))
+                }
+                options={period.yearOptions(years)}
             />
+            <ReportPeriodNotice />
         </div>
     );
 }

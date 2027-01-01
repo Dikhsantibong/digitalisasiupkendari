@@ -411,7 +411,7 @@ class LaporanDocumentController extends Controller
         return view('operasi.laporan.document-body', [
             'report' => $data,
             'sections' => $this->sections->document($unit, $month, $year),
-            'tables' => $this->tables($unit, $month, $year, $data),
+            'tables' => $this->tables($unit, $month, $year),
             'pengesahan' => $this->tables->pengesahan($unit, $month, $year),
             'documentNumber' => $documentNumber,
             'reportTitle' => $definition->title(),
@@ -421,16 +421,11 @@ class LaporanDocumentController extends Controller
     /**
      * The embedded jadwal / input tables and the resume statistik.
      *
-     * @param  array<string, mixed>  $data  the MonthlyEngineReport payload
      * @return array<string, mixed>
      */
-    private function tables(Unit $unit, int $month, int $year, array $data): array
+    private function tables(Unit $unit, int $month, int $year): array
     {
-        $engineDaysFilled = collect($data['rows'] ?? [])
-            ->filter(fn (array $row): bool => (bool) ($row['is_complete'] ?? (($row['kwh_produksi_stand_akhir'] ?? null) !== null)))
-            ->count();
-
-        return $this->builtTables["{$unit->id}-{$month}-{$year}"] ??= $this->tables->build($unit, $month, $year, $engineDaysFilled);
+        return $this->builtTables["{$unit->id}-{$month}-{$year}"] ??= $this->tables->build($unit, $month, $year);
     }
 
     /**

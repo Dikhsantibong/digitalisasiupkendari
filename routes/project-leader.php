@@ -3,6 +3,7 @@
 use App\Http\Controllers\ProjectLeader\DocumentController;
 use App\Http\Controllers\ProjectLeader\InputController;
 use App\Http\Controllers\ProjectLeader\WorkforceController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use App\Support\ProjectLeaderSheets;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +34,7 @@ Route::middleware(['auth', 'verified'])
         Route::prefix('laporan/{laporan}')
             ->name('laporan.')
             ->whereIn('laporan', ['koordinator-project', 'integritas'])
+            ->middleware(EnsureReportPeriodIsOpen::class)
             ->group(function (): void {
                 Route::get('/', [DocumentController::class, 'edit'])->name('edit');
                 Route::get('pdf', [DocumentController::class, 'pdf'])->name('pdf');

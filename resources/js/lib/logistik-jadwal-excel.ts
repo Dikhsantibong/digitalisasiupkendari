@@ -185,6 +185,8 @@ const SECTION: StyleSpec = {
 };
 const HEADER: StyleSpec = { ...SPECS.headerGrey, fill: '5BC8F5' };
 const HEADER_RED: StyleSpec = { ...HEADER, color: 'FF0000' };
+/** Laporan Input Data Aplikasi: the orange of the user's layout (2027-01-02), as in its PDF. */
+const HEADER_ORANGE: StyleSpec = { ...SPECS.headerGrey, fill: 'ED7D31' };
 
 const put = (
     sheet: ExcelJS.Worksheet,
@@ -274,6 +276,9 @@ export async function downloadLogistikJadwalWorkbook(
     });
 
     const layout = LAYOUT[sheet.layout];
+    const aplikasi = sheet.layout === 'aplikasi';
+    const header = aplikasi ? HEADER_ORANGE : HEADER;
+    const headerRed = aplikasi ? HEADER_ORANGE : HEADER_RED;
     const leadLabels = layout.lead(sheet);
     const lead = leadLabels.length;
     const firstTail = lead + columns.length + 1;
@@ -290,17 +295,23 @@ export async function downloadLogistikJadwalWorkbook(
         {
             totalCols,
             colWidths,
-            titleLines: [
-                'JASA PENDUKUNG TEKNIS UP KENDARI 11 SITE & 6 SITE -KIT',
-                `LAPORAN PROJECT SENTRAL ${unitName.toUpperCase()}`,
-                sheet.kop,
-            ],
+            titleLines: aplikasi
+                ? [
+                      'JASA PENDUKUNG TEKNIS 6 KIT',
+                      `LAPORAN PROJECT ${unitName.toUpperCase()}`,
+                      sheet.kop,
+                  ]
+                : [
+                      'JASA PENDUKUNG TEKNIS UP KENDARI 11 SITE & 6 SITE -KIT',
+                      `LAPORAN PROJECT SENTRAL ${unitName.toUpperCase()}`,
+                      sheet.kop,
+                  ],
             barTitle: `${sheet.title.toUpperCase()} — ${periodLabel.toUpperCase()}`,
         },
     );
 
     // Header: labels on row 6, day numbers on row 7 (monthly sheets).
-    leadLabels.forEach((label, i) => put(worksheet, 6, i + 1, label, HEADER));
+    leadLabels.forEach((label, i) => put(worksheet, 6, i + 1, label, header));
     columns.forEach((column, i) => {
         const label = sheet.yearly
             ? column.label
@@ -312,16 +323,16 @@ export async function downloadLogistikJadwalWorkbook(
             6,
             lead + i + 1,
             label,
-            column.is_red ? HEADER_RED : HEADER,
+            column.is_red ? headerRed : header,
         );
     });
     layout.tail.forEach((label, i) =>
-        put(worksheet, 6, firstTail + i, label, HEADER),
+        put(worksheet, 6, firstTail + i, label, header),
     );
 
     if (!sheet.yearly) {
         for (let c = 1; c <= totalCols; c++) {
-            applyStyle(worksheet.getRow(7).getCell(c), HEADER);
+            applyStyle(worksheet.getRow(7).getCell(c), header);
         }
 
         columns.forEach((column, i) =>
@@ -330,7 +341,7 @@ export async function downloadLogistikJadwalWorkbook(
                 7,
                 lead + i + 1,
                 column.col,
-                column.is_red ? HEADER_RED : HEADER,
+                column.is_red ? headerRed : header,
             ),
         );
     }

@@ -85,7 +85,7 @@
         ['num' => '', 'title' => '- Pembuatan patrol check', 'anchor' => 'sec-4-12', 'indent' => true],
         ['num' => '', 'title' => '- Laporan 5S5R', 'anchor' => 'sec-4-14', 'indent' => true],
         ['num' => '', 'title' => '- Laporan Kondisi Abnormal & Gangguan', 'anchor' => 'sec-4-15', 'indent' => true],
-        ['num' => '', 'title' => '- Input data aplikasi pembangkit', 'anchor' => 'sec-4-16', 'indent' => true],
+        ['num' => '', 'title' => '- Laporan input data aplikasi pembangkit', 'anchor' => 'sec-4-16', 'indent' => true],
         ['num' => '', 'title' => '- Laporan material dan peralatan', 'anchor' => 'sec-4-17', 'indent' => true],
         ['num' => '', 'title' => '- Laporan permit to work pembangkit', 'anchor' => 'sec-4-18', 'indent' => true],
         ['num' => '', 'title' => '- Laporan resource pembangkit', 'anchor' => 'sec-4-19', 'indent' => true],
@@ -412,15 +412,20 @@
 
 <div class="page-break"></div>
 
-{{-- 14. Input data aplikasi pembangkit --}}
+{{-- 14. Laporan Input Data Aplikasi Pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-16">
-    @include('operasi.laporan.partials.kop', $kop + ['title' => 'INPUT DATA APLIKASI PEMBANGKIT'])
+    @include('operasi.laporan.partials.table-fragment', ['part' => $table('input_aplikasi')])
+</div>
 
-    <div class="op-sub-title">14. Input Data Aplikasi Pembangkit — {{ $unitName }}@if(!empty($report['engine']['name'])) · {{ $report['engine']['name'] }}@endif · {{ $periodLabel }}</div>
+{{-- The daily engine data, only when it was filled in --}}
+@if($hasEngineData)
+<div class="page-break"></div>
 
-    @if(! $hasEngineData)
-        @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada input data harian pembangkit untuk periode ini.'])
-    @else
+<div class="op-section op-landscape" id="sec-4-16-data">
+    @include('operasi.laporan.partials.kop', $kop + ['title' => 'DATA HARIAN PEMBANGKIT'])
+
+    <div class="op-sub-title">Data Harian Pembangkit — {{ $unitName }}@if(!empty($report['engine']['name'])) · {{ $report['engine']['name'] }}@endif · {{ $periodLabel }}</div>
+
         <table class="op-data op-wide">
             <tr>
                 <th>Tgl</th><th>kWh Produksi</th><th>kWh PS</th><th>kWh Netto</th><th>Pakai HSD (L)</th>
@@ -474,8 +479,8 @@
                 </td>
             </tr>
         </table>
-    @endif
 </div>
+@endif
 
 <div class="page-break"></div>
 

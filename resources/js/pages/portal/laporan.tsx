@@ -1,14 +1,13 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, Eye } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
+import { ReportPeriodNotice } from '@/components/laporan/report-period-notice';
 import { formatStamp } from '@/components/monitoring/shared';
-import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { useReportPeriodLock } from '@/hooks/use-report-period-lock';
 import { cn } from '@/lib/utils';
 import portal from '@/routes/portal';
 import type { Tone } from '@/types';
@@ -72,6 +71,7 @@ export default function PortalLaporan({
     rows,
     has_pengusahaan,
 }: Props) {
+    const period = useReportPeriodLock();
     const visit = (patch: Partial<Filters>) => {
         const next = { ...filters, ...patch };
         router.get(
@@ -167,20 +167,16 @@ export default function PortalLaporan({
                         className="w-36"
                         value={String(filters.month)}
                         onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
+                        options={period.monthOptions(filters.year)}
                     />
                     <OperasiSelect
                         label="Tahun"
                         className="w-28"
                         value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
+                        onChange={(value) =>
+                            visit(period.inYear(Number(value), filters.month))
+                        }
+                        options={period.yearOptions(options.years)}
                     />
                     {filters.jenis === 'pembangkit' && (
                         <OperasiSelect
@@ -199,6 +195,7 @@ export default function PortalLaporan({
                             ]}
                         />
                     )}
+                    <ReportPeriodNotice />
                 </div>
 
                 <section className="rounded-md border border-border bg-card">

@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react';
 import {
     Select,
     SelectContent,
@@ -35,7 +36,8 @@ export function OperasiSelect({
     label: string;
     value: string;
     onChange: (value: string) => void;
-    options: { value: string; label: string }[];
+    /** `locked` = shown with a lock and not to be chosen (a report month that is not open yet). */
+    options: { value: string; label: string; locked?: boolean }[];
     /** The trigger's width classes. */
     className?: string;
     /** Placement of the whole field in its grid, e.g. col-span-2 (no wrapper div, so a dropped filter leaves none behind). */
@@ -56,8 +58,15 @@ export function OperasiSelect({
                 </SelectTrigger>
                 <SelectContent>
                     {options.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
+                        <SelectItem
+                            key={option.value}
+                            value={option.value}
+                            disabled={option.locked}
+                        >
                             {option.label}
+                            {option.locked && (
+                                <Lock className="size-3.5" aria-hidden />
+                            )}
                         </SelectItem>
                     ))}
                 </SelectContent>

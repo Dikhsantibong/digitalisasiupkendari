@@ -9,6 +9,7 @@ import {
     FlaskConical,
     Gauge,
     HardHat,
+    MonitorCheck,
     NotebookPen,
     ShieldCheck,
     Sparkles,
@@ -21,6 +22,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes';
 import pdmInput from '@/routes/pdm/input';
 import pdmForms from '@/routes/pdm/input/forms';
+import inputAplikasi from '@/routes/pdm/input/input-aplikasi';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
 import kesiapanApd from '@/routes/pdm/input/kesiapan-apd';
 import pdmLaporanKegiatan from '@/routes/pdm/input/laporan-kegiatan';
@@ -143,6 +145,14 @@ const INPUT_MENUS: InputCard[] = [
         category: 'Kegiatan PdM',
         icon: NotebookPen,
         href: pdmLaporanKegiatan.index().url,
+    },
+    {
+        title: 'Input Data Aplikasi PdM Pembangkit',
+        description:
+            'Tanggal setiap aplikasi (NAVITAS, MAXIMO, OMAMO, DATA KOMPAK, dll.) sudah diisi datanya, dibanding target sebulan.',
+        category: 'Aplikasi Online',
+        icon: MonitorCheck,
+        href: inputAplikasi.index().url,
     },
 ];
 

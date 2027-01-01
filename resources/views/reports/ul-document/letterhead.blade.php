@@ -4,7 +4,7 @@
         <td style="width:130px; vertical-align:middle;"><img src="/logo/sidebar-logo.png" alt="PLN Nusantara Power" style="height:46px;"></td>
         <td style="vertical-align:middle;">
             <div class="har-org">
-                JASA PENDUKUNG TEKNIS UP KENDARI 11 &amp; 6 SITE - KIT<br>
+                {{ \App\Services\Reports\UlReportDocumentBuilder::KOP }}<br>
                 {{ mb_strtoupper($data['report']['ul']['name']) }}<br>
                 <small>{{ mb_strtoupper($data['report']['title']) }} — {{ mb_strtoupper($data['report']['period']['label']) }}</small>
             </div>

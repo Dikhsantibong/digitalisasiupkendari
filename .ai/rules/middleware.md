@@ -16,3 +16,6 @@ Any GET with `layout=1` runs the action under `PdfViewRecorder` and answers the 
 
 ## ShowPdfWaitingPage: a PDF opened in a tab first shows shimmering sheets
 User (2026-12-23): "jangan tampilkan halaman kosong tanpa sebab, terutama saat download pdf atau preview pdf". Global middleware (outside the web group, no session): a GET with `Sec-Fetch-Dest: document` on a path ending in `/pdf` or `/…-pdf`, without `download=1`, answers `reports/pdf-loading`, which reloads the same address with `_muat=<token>`; that parameter is taken off again from query and QUERY_STRING (raw, so signed links stay valid). Iframes, `fetch`, downloads and browsers without Sec-Fetch go straight on. A new PDF route gets this by ending in `/pdf` or `-pdf`. The sheets and styles are shared with `reports/pdf-waiting` through `reports/partials/pdf-waiting-{styles,sheets}`.
+
+## EnsureReportPeriodIsOpen: on every route of a report that is submitted
+Route middleware (not in the web group). See http-controllers.md, "The report of a month is locked until 10 days before its submission". It merges the newest open month into a request without one, so a controller default of `now()` is only reached when this month is open.

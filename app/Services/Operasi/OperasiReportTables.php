@@ -7,6 +7,7 @@ use App\Http\Controllers\Operasi\BlackstartController;
 use App\Http\Controllers\Operasi\DataTeknisController;
 use App\Http\Controllers\Operasi\FlmController;
 use App\Http\Controllers\Operasi\FlmMonitoringController;
+use App\Http\Controllers\Operasi\InputAplikasiController;
 use App\Http\Controllers\Operasi\InstruksiKerjaController;
 use App\Http\Controllers\Operasi\InventarisController;
 use App\Http\Controllers\Operasi\JadwalCommissioningTestController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\Operasi\PengusahaanResourcePembangkitController;
 use App\Http\Controllers\Operasi\PermitToWorkController;
 use App\Http\Controllers\Operasi\Program5s5rController;
 use App\Http\Controllers\Operasi\Program5s5rInputController;
+use App\Models\InputAplikasi;
 use App\Models\OperasiInstruksiKerja;
 use App\Models\OperasiPatrolCheckMesin;
 use App\Models\OperasiPerformanceTestMesin;
@@ -59,6 +61,7 @@ class OperasiReportTables
         'performance_test' => [JadwalPerformanceTestController::class, 'Jadwal Pelaksanaan Performance Test'],
         'commissioning' => [JadwalCommissioningTestController::class, 'Jadwal Commissioning Test Mesin Pembangkit'],
         'kondisi_abnormal' => [KondisiAbnormalController::class, 'Laporan Kondisi Abnormal & Gangguan'],
+        'input_aplikasi' => [InputAplikasiController::class, 'Laporan Input Data Aplikasi Pembangkit'],
         'material_peralatan' => [MaterialPeralatanController::class, 'Laporan Material dan Peralatan'],
         'permit_to_work' => [PermitToWorkController::class, 'Laporan Permit to Work Pembangkit'],
         'resource_pembangkit' => [PengusahaanResourcePembangkitController::class, 'Laporan Resource Pembangkit'],
@@ -83,6 +86,7 @@ class OperasiReportTables
         'operasi.jadwal.commissioning-test-peralatan-pdf',
         'operasi.jadwal.commissioning-test-pdf',
         'operasi.input.kondisi-abnormal-pdf',
+        'reports.input-aplikasi-pdf',
         'operasi.input.material-peralatan-pdf',
         'operasi.input.permit-to-work-pdf',
         'operasi.input.resource-pembangkit-pdf',
@@ -121,10 +125,9 @@ class OperasiReportTables
     }
 
     /**
-     * @param  int  $engineDaysFilled  days of the month with an engine daily report
      * @return array{tables: array<string, array{title: string, scope: string, body: string}>, styles: string, resume: array{rows: list<array{no: int, deskripsi: string, target: int, realisasi: int, analisa: string}>, summary: array{target: float, realisasi: float, analisa: string}, kesimpulan: string, charts: array{gauge: string, capaian: string}}}
      */
-    public function build(Unit $unit, int $month, int $year, int $engineDaysFilled = 0): array
+    public function build(Unit $unit, int $month, int $year): array
     {
         $tables = [];
         $styles = [];
@@ -148,7 +151,7 @@ class OperasiReportTables
         return [
             'tables' => $tables,
             'styles' => implode("\n", $styles),
-            'resume' => $this->resume($unit, $payloads, $month, $year, $engineDaysFilled),
+            'resume' => $this->resume($unit, $payloads, $month, $year),
         ];
     }
 
@@ -294,7 +297,7 @@ class OperasiReportTables
      * @param  array<string, array<string, mixed>>  $payloads  table key => pdfView data
      * @return array{rows: list<array{no: int, deskripsi: string, target: int, realisasi: int, analisa: string}>, summary: array{target: float, realisasi: float, analisa: string}, kesimpulan: string, charts: array{gauge: string, capaian: string}}
      */
-    private function resume(Unit $unit, array $payloads, int $month, int $year, int $engineDaysFilled): array
+    private function resume(Unit $unit, array $payloads, int $month, int $year): array
     {
         $rows = fn (string $key): array => array_values((array) ($payloads[$key]['rows'] ?? []));
         $hasSaved = fn (string $key): bool => (bool) ($payloads[$key]['has_saved'] ?? true);
@@ -333,7 +336,8 @@ class OperasiReportTables
                 });
             })
             ->count();
-        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
+
+        $aplikasi = InputAplikasi::totals('operasi', $unit->id, $year, $month);
 
         $kegiatan = $hasSaved('kegiatan') ? $rows('kegiatan') : [];
         $activities = [
@@ -353,7 +357,8 @@ class OperasiReportTables
                 $sum($rows('blackstart'), fn (array $r): int => $weeks($r['realisasi'] ?? [])),
             ],
             'Jadwal Pelaksanaan Performance Test Mesin Pembangkit' => [$performanceTarget, $performanceRealisasi],
-            'Input Data Aplikasi Pembangkit' => [$daysInMonth, $engineDaysFilled],
+            // Only the named aplikasi: the empty lines of the sheet print a target too.
+            'Input Data Aplikasi Pembangkit' => [$aplikasi['target'] ?? 0, $aplikasi['realisasi'] ?? 0],
         ];
 
         $list = [];

@@ -1,7 +1,8 @@
-import { Activity, CalendarClock, FileBarChart, FileText, PackageCheck, ShieldCheck, Sliders, Sparkles, Wrench, ZapOff } from 'lucide-react';
+import { Activity, CalendarClock, FileBarChart, FileText, MonitorCheck, PackageCheck, ShieldCheck, Sliders, Sparkles, Wrench, ZapOff } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { OPERASI_MENUS } from '@/layouts/mobile/menus/operasi';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import inputAplikasi from '@/routes/operasi/input/input-aplikasi';
 import operasiInstruksiKerja from '@/routes/operasi/input/instruksi-kerja';
 import operasiJadwal from '@/routes/operasi/jadwal';
 import operasiLaporan from '@/routes/operasi/laporan';
@@ -66,6 +67,18 @@ export const OPERASI_PROJECT_MENUS: MobileMenu[] = [
         tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
         href: operasiInstruksiKerja.index().url,
         component: 'operasi/input/instruksi-kerja/index',
+        permission: 'operasi.input.view',
+    },
+    {
+        key: 'opp-input-aplikasi',
+        group: 'opp-input',
+        title: 'Input Data Aplikasi Pembangkit',
+        short: 'Data Aplikasi',
+        description: 'Tanggal aplikasi sudah diisi datanya',
+        icon: MonitorCheck,
+        tone: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
+        href: inputAplikasi.index().url,
+        component: 'operasi/input/input-aplikasi/index',
         permission: 'operasi.input.view',
     },
     {

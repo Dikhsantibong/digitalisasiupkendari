@@ -1022,11 +1022,26 @@ Program 5S 5R · **Patrol Check** (baru 2026-12-02, `operasi/jadwal/patrol-check
 Pembuatan Data Teknis Pembangkit · Pemeriksaan Instalasi Blackstart · Commissioning
 Test Mesin · Commissioning Test Peralatan Non Mesin · Pelaksanaan Performance Test Mesin.
 
-**Input (9):** Kondisi Abnormal & Gangguan · Instruksi Kerja (IK) · Material &
+**Input (10):** Kondisi Abnormal & Gangguan · Instruksi Kerja (IK) · Material &
 Peralatan · Permit to Work (PTW) · Monitoring FLM · Patrol Check Mesin · Checklist
 Commissioning Test Mesin · **Performance Test Mesin** (satu data dengan Jadwal
-Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT.
+Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT · **Input Data
+Aplikasi Pembangkit** (baru 2027-01-02).
 
+- **Laporan Input Data Aplikasi** (2027-01-02, layout dari user): lembar yang sama untuk Operasi, Pemeliharaan,
+  PdM, dan Logistik. Satu baris per aplikasi, satu kolom per tanggal; tanggal yang datanya sudah diisi ditandai,
+  lalu Target, Realisasi, dan A. Kinerja terhitung sendiri (Target kosong = jumlah hari dalam bulan).
+  - Lembar baru berisi NAVITAS, MAXIMO, OMAMO, dan DATA KOMPAK (Logistik: ELIPS) ditambah baris kosong sampai 6;
+    nama bisa diubah dan baris bisa ditambah. Hanya baris bernama yang disimpan, dan baris yang sudah ditandai
+    wajib bernama. Tanpa foto eviden.
+  - Desktop dan HP memakai tampilan lembar Logistik (`LogistikJadwalSheetPage`), dengan Simpan, PDF, dan Excel.
+    PDF: kop Jasa Pendukung Teknis 6 KIT, kepala tabel oranye, angka 1 di tiap tanggal yang diisi.
+  - Data `input_aplikasis` (kolom `module`: operasi, har, pdm), controller `InputAplikasiController` per modul dari
+    `BaseInputAplikasiController`. Logistik tetap di `logistik_jadwal_rows` (`input-aplikasi`).
+  - Masuk ke Laporan Project tiap bagian, ke Resume Statistik (Operasi dan Pemeliharaan; laporan PdM dan Logistik
+    tidak punya resume), ke Monitoring, dan menjadi realisasi kegiatan yang namanya memuat "aplikasi" di Jadwal
+    Kegiatan bagian itu.
+  - Izin: lihat dengan izin input atau laporan modulnya, simpan dengan izin input modulnya.
 - **Commissioning Test & Performance Test per bulan** (2026-12-05): kedua jadwal tetap tahunan
   tetapi **satu kolom per bulan** (12 kolom, bukan 48 minggu) — Commissioning: 1 rencana per
   mesin per bulan dengan satu beban (memilih beban lain pada bulan yang sama menggantikan beban
@@ -1218,14 +1233,15 @@ Pemeliharaan (On Call) · Piket Patrol Check Harian · Meeting Pemeliharaan ·
 Pembuatan IK Pemeliharaan · Inventarisasi Tools & Material · Pemeriksaan Instalasi
 Blackstart.
 
-**Input (11):** Work Order · Service Request · Lampiran Foto ·
+**Input (12):** Work Order · Service Request · Lampiran Foto ·
 Instruksi Kerja (IK, editor visual §9.2) · Rekap Laporan Gangguan ·
 Laporan Kondisi Abnormal dan Gangguan Pembangkit · Program 5S 5R Pemeliharaan ·
 Laporan Patrol Check Pemeliharaan · **Laporan Pemeriksaan P0 - P5 (Job Card
 Pemeliharaan)** · Patrol Check Parameter Mesin · **Material &
 Peralatan** (sama seperti Operasi: daftar & stok disusun Koordinator Pemeliharaan,
 kelengkapan dicek Harmes/Harlist lewat `har.lapangan.material_peralatan`; tabel
-`har_material_peralatans`, ikut Laporan Pemeliharaan).
+`har_material_peralatans`, ikut Laporan Pemeliharaan) · **Input Data Aplikasi Online
+Pemeliharaan** (2027-01-02, §8.2).
 
 **Formulir (3):** Laporan Gangguan (LH-05) · Daily Meeting · Logbook Mutasi Harian.
 Logbook Mutasi Harian berisi A. Absensi · B. Kesiapan APD · C. Job Harian Rutin ·
@@ -1550,7 +1566,7 @@ digeser ke hari kerja berikutnya).
 Material, Stok Opname; Dibuat Koordinator Logistik, Disetujui TL Pemeliharaan) ·
 Rekomendasi Logistik & Gudang · Kegiatan Patrol Check · Inspeksi
 Checklist 5S5R (per tanggal, 3 foto eviden/item) · Input Data Aplikasi
-Pembangkit · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainnya
+Pembangkit (kop dan kepala tabel oranye sama dengan bagian lain sejak 2027-01-02, §8.2) · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainnya
 (N/T per tanggal, target, realisasi, kinerja) · Peralatan, Material dan Tools
 (4 pelaksanaan × baik/rusak/hilang) · Kondisi Stok Tools dan Material (stok akhir
 & ROP dihitung) · Laporan Pendukung · Permit To Work Pembangkit (status OPEN/CLOSE, foto eviden, total).
@@ -1602,7 +1618,7 @@ judul IV. Non Rutin kosong) · Piket Patrol Check PdM KIT · **Program 5S 5R**
 (tombol **Isi Otomatis (Shift Pagi)** mengisi rencana 1 kali 1 hari di Shift Pagi
 sesuai Jadwal Shift tanpa mengubah realisasi) · Meeting PdM KIT.
 
-**Input (12 + 1 menyusul):** Instruksi Kerja (IK) PdM (editor visual §9.2; template Pengukuran
+**Input (13 + 1 menyusul):** Instruksi Kerja (IK) PdM (editor visual §9.2; template Pengukuran
 Vibrasi, Sampel Pelumas; Dibuat Koordinator PDM, Disetujui TL Pemeliharaan) ·
 Kesiapan APD Bagian PdM · Monitoring Pemeriksaan &
 Pengiriman Sample PdM (A pengiriman, B hasil, C rekap otomatis, D temuan) · Permit
@@ -1611,8 +1627,8 @@ Kualitas Air Pendingin · Pengukuran Kualitas Pelumas (per mesin) · Pengukuran
 Vibrasi Mesin & Generator (per mesin) · Kontrol Material, Peralatan & Tools PdM ·
 Realisasi Pemeliharaan Prediktif Bulanan (target/realisasi/kinerja; Sabtu/Minggu/
 libur merah) · Patrol Check PdM (28 item, Ya/Tidak/N/A, % sesuai) · Checklist
-Patrol Check PdM (area A–E, OK/NOK/N/A, temuan, eviden foto, ringkasan) · *Log Sheet
-PdM (segera hadir)*.
+Patrol Check PdM (area A–E, OK/NOK/N/A, temuan, eviden foto, ringkasan) · **Input Data
+Aplikasi PdM Pembangkit** (2027-01-02, §8.2) · *Log Sheet PdM (segera hadir)*.
 
 - Form sederhana = definisi `PdmForm` di `PdmForms::ALL` (kop, field, section,
   kolom, baris default, total, ringkasan, orientasi, per-mesin) + satu controller
@@ -1870,6 +1886,12 @@ PdM (segera hadir)*.
     periode, dan nama UL; dokumen lama ikut memakainya tanpa ditulis ulang;
   - **tanpa logo MKP** (keputusan user 2026-11-18): sampul, kop halaman, kop Excel dan PPT
     hanya memakai logo PLN Nusantara Power;
+  - **kop dan footer** (keputusan user 2027-01-02): baris pertama kop **PLN NUSANTARA POWER UP KENDARI**
+    (bukan lagi Jasa Pendukung Teknis), logo kop selebar 190 px dengan rasio aslinya, dan footer
+    "PT PLN NUSANTARA POWER UP KENDARI - LAPORAN UNIT PEMBANGKIT {nama}", mis. PLTD POASIA.
+    Dokumen yang sudah disimpan ikut memakainya saat dibuka dan dicetak, tanpa ditulis ulang;
+  - tabel **Indikator Utama** hanya Indikator, Bulan Ini, Rata-rata per Unit, dan Bulan Lalu
+    (2027-01-02: kolom Perubahan dan Penilaian dihapus; arah datanya tetap di Ringkasan Arah Data);
   - lampiran tabel rincian;
   - status laporan unit (Project & divisi TL);
   - kelengkapan input per unit.
@@ -2085,7 +2107,7 @@ Kepentingan, dst. · Laporan Respon Layanan Publik. Bulan tanpa kejadian terceta
 
 | Laporan | Modul | Penyusun | Isi utama |
 |---|---|---|---|
-| Laporan Operasi Pembangkit | Operasi (Akses 1) | Koordinator/Office Operasi | I Sampul · II Daftar Isi · III Lembar Pengesahan · IV Resume Statistik (10 kegiatan + Jadwal Kegiatan Operasi, grafik batang & lingkaran 3D) · V Laporan Operasi (semua jadwal/input, landscape, termasuk **Jadwal Shift Operator** Kerja Shift & Non Shift lengkap dengan warna kode shift/rekap/kehadiran nyata dari Operator serta live-refresh dokumen tersimpan, dan **Jadwal Kegiatan Operasi** Harian/Mingguan/Bulanan/Non Rutin tepat sesudahnya; poin **11 Pembuatan Patrol Check** = **rekap bulanan** Patrol Check Mesin per mesin (hari diperiksa, item N/TN, % normal, lanjut FLM/CM) + daftar temuan TN & tindak lanjut — garis merah bila belum ada; poin **12 Laporan 5S5R** = **rekap bulanan** Program 5S 5R (matriks program × tanggal, ringkasan per shift, temuan Kurang Baik/Rusak, rencana vs realisasi jadwal); **Unsafe Action & Condition tidak lagi dimuat** (dilaporkan K3)) · VI Lampiran (daftar dokumen; **form Patrol Check per mesin dan lembar harian 5S5R berfoto ikut dicetak sebagai lampiran hanya di PDF (pratinjau/unduh/cetak)**, tidak dimuat di halaman editor; sejak 2026-12-09 setiap entri Patrol Check & setiap hari 5S5R menjadi bagian PDF tersendiri sehingga hanya lembar baru yang dirender, dan foto masuk PDF sebagai salinan 800 px) |
+| Laporan Operasi Pembangkit | Operasi (Akses 1) | Koordinator/Office Operasi | I Sampul · II Daftar Isi · III Lembar Pengesahan · IV Resume Statistik (10 kegiatan + Jadwal Kegiatan Operasi, grafik batang & lingkaran 3D; *Input Data Aplikasi Pembangkit* dihitung dari lembarnya sejak 2027-01-02) · V Laporan Operasi (semua jadwal/input, landscape, termasuk **Jadwal Shift Operator** Kerja Shift & Non Shift lengkap dengan warna kode shift/rekap/kehadiran nyata dari Operator serta live-refresh dokumen tersimpan, dan **Jadwal Kegiatan Operasi** Harian/Mingguan/Bulanan/Non Rutin tepat sesudahnya; poin **11 Pembuatan Patrol Check** = **rekap bulanan** Patrol Check Mesin per mesin (hari diperiksa, item N/TN, % normal, lanjut FLM/CM) + daftar temuan TN & tindak lanjut — garis merah bila belum ada; poin **12 Laporan 5S5R** = **rekap bulanan** Program 5S 5R (matriks program × tanggal, ringkasan per shift, temuan Kurang Baik/Rusak, rencana vs realisasi jadwal); **Unsafe Action & Condition tidak lagi dimuat** (dilaporkan K3)) · VI Lampiran (daftar dokumen; **form Patrol Check per mesin dan lembar harian 5S5R berfoto ikut dicetak sebagai lampiran hanya di PDF (pratinjau/unduh/cetak)**, tidak dimuat di halaman editor; sejak 2026-12-09 setiap entri Patrol Check & setiap hari 5S5R menjadi bagian PDF tersendiri sehingga hanya lembar baru yang dirender, dan foto masuk PDF sebagai salinan 800 px) |
 | Laporan Pemeliharaan Pembangkit | HAR (Akses 1) | Koordinator/Office Pemeliharaan | Sampul · **Resume Statistik** (2 lembar landscape, lihat di bawah) · Lembar Pengesahan · Daftar Isi · seluruh jadwal, formulir, dan input pemeliharaan |
 | Laporan K3 Lingkungan Pembangkit | K3 (Akses 1) | Koordinator/Office K3 | Semua input & formulir (formulir portrait, tabel lain landscape), Dokumen IK, matriks Pembuatan IK tahunan |
 | Laporan Logistik & Gudang | Logistik | Office Logistik | I Sampul · II Lembar Pengesahan · III Daftar Isi · IV Jadwal · V Input |
@@ -2218,7 +2240,7 @@ editable di dalam dokumen.
 - **Huruf laporan dipakai bersama** (sejak 2026-12-30, `App\Support\PdfFonts`, `PdfWriter`, `PdfCanvas`): dompdf dulu membongkar ±5.800 bentuk huruf tiap gaya DejaVu (biasa, tebal, miring) di **setiap** bagian hanya untuk mengambil beberapa puluh huruf; pada Laporan Project Operasi 186 bagian ini menghabiskan lebih dari separuh waktu satu lembar biasa. Kini huruf diperkecil **sekali** ke daftar huruf & simbol laporan (Latin, satuan, panah, ✓ ☐ ⚠ dst.), disimpan di `storage/app/pdf-assets/fonts` (`reports.pdf_font_cache`, aman dihapus) dan disematkan apa adanya. Dokumen yang memakai karakter di luar daftar, atau server yang foldernya tidak bisa ditulis, otomatis memakai cara lama, sehingga **tidak ada karakter yang hilang**.
 - **Bagian disimpan begitu selesai** (sejak 2026-12-30), tidak lagi menunggu semua proses rampung: render yang terputus di server melanjutkan dari bagian yang sudah jadi. Pembagian kerja antar proses memakai jumlah elemen halaman, bukan panjang berkas (yang sebagian besar isinya logo dan foto).
 - **Jumlah proses mengikuti kerja** (sejak 2026-12-31): menyalakan satu proses memakan ±0,8 detik CPU, dan jumlah CPU yang terbaca di hosting bersama bukan jatah akun. Proses tambahan hanya dinyalakan bila kerjanya sepadan (±2 detik), proses utama ikut merender, dan semua mengambil bagian dari satu antrean. Tiruan server CPU kecil, 31 bagian Laporan Project Pemeliharaan dari nol: **11,5 → 8,4 detik**. Render di atas 15 detik mencatat jumlah proses dan lima bagian terlama di `storage/logs/laravel.log` (*Report PDF render took long*).
-- **Resume Statistik Laporan Project Pemeliharaan** (sejak 2026-12-31, `App\Services\Har\HarResumeStatistik`): tepat setelah Sampul, bentuknya sama dengan Laporan Project Operasi dan K3. Lembar 1 berisi kalimat kesimpulan, lingkaran rata-rata kinerja, batang capaian setiap data, donat realisasi Jadwal Kegiatan, dan Work Order 6 bulan. Lembar 2 berisi tabel (Jadwal · Work Order, Service Request & Gangguan · Input & Formulir), kegiatan per tanggal, P0–P5 per mesin, dan tanda tangan. Semua angka dihitung dari data unit pada bulan itu: yang belum diinput tertulis *Belum ada input* tanpa persen dan tidak menurunkan rata-rata, baris bawaan jadwal yang belum disimpan tidak dihitung, dan rata-rata dibatasi 100% per baris. *Input Data Aplikasi Online* hanya muncul bila kegiatan itu ada di Jadwal Kegiatan.
+- **Resume Statistik Laporan Project Pemeliharaan** (sejak 2026-12-31, `App\Services\Har\HarResumeStatistik`): tepat setelah Sampul, bentuknya sama dengan Laporan Project Operasi dan K3. Lembar 1 berisi kalimat kesimpulan, lingkaran rata-rata kinerja, batang capaian setiap data, donat realisasi Jadwal Kegiatan, dan Work Order 6 bulan. Lembar 2 berisi tabel (Jadwal · Work Order, Service Request & Gangguan · Input & Formulir), kegiatan per tanggal, P0–P5 per mesin, dan tanda tangan. Semua angka dihitung dari data unit pada bulan itu: yang belum diinput tertulis *Belum ada input* tanpa persen dan tidak menurunkan rata-rata, baris bawaan jadwal yang belum disimpan tidak dihitung, dan rata-rata dibatasi 100% per baris. *Input Data Aplikasi Online* dihitung dari lembar Input Data Aplikasi Online Pemeliharaan (sejak 2027-01-02; sebelumnya dari Jadwal Kegiatan).
 - **Centang di Laporan Project Pemeliharaan berlatar hijau** (sejak 2026-12-31): Jadwal Kegiatan, Jadwal Pembuatan IK, dan Patrol Check (N hijau, T merah muda) memakai warna yang sama dengan halaman inputnya; di hari libur hijaunya lebih tua agar tetap terlihat di kolom merah. Rencana IK yang belum terlaksana = sel kuning kosong, tidak lagi huruf R.
 - **Tabel sebulan dicetak per lembar di Laporan Project Pemeliharaan** (sejak 2026-12-31, `App\Services\Reports\LongTableSheets`, `Har\DocumentController::ROWS_PER_SHEET`): mesin rendernya sama dengan laporan non project, tetapi non project mencetak tiap lembar sebagai bagian sendiri, sedangkan di laporan project Kondisi Abnormal & Gangguan serta Material & Peralatan sebulan penuh menjadi **satu** bagian. Waktu dompdf naik jauh lebih cepat daripada jumlah barisnya (Kondisi Abnormal: 20 baris 0,6 detik, 200 baris 8,4 detik, 350 baris 20,8 detik). Kini PDF-nya dipotong per ±40 baris (Kondisi Abnormal), ±100 baris (Material & Peralatan), dan ±60 baris (rekap Laporan Gangguan). Kepala tabel berulang, nomor berlanjut, kop hanya di lembar pertama, TOTAL dan catatan hanya di lembar terakhir, Daftar Isi tetap satu baris. Bulan dengan baris sedikit, dokumen di editor, Excel, dan dokumen tersimpan tidak berubah; dokumen tersimpan ikut lebih cepat.
 - Hasil ukur lokal (8 proses, tiruan 186 bagian dari data PLTD Poasia, 195 halaman): render pertama **40,8 → 21,9 detik**, dibuka ulang setelah sebagian kecil berubah **±4 detik**, ukuran 3,6 → 2,9 MB. 72 halaman laporan Poasia Nov & Des 2026 dibandingkan dengan cara lama: gambar tiap piksel dan teksnya sama persis.
@@ -2318,6 +2340,18 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 
 **Aturan bersama**
 
+- **Bulan laporan terkunci sampai 10 hari sebelum tanggal pengajuan** (2027-01-02, `ReportPeriodLock`,
+  middleware `EnsureReportPeriodIsOpen`), agar tidak salah mengajukan laporan bulan yang belum berakhir:
+  - Tanggal pengajuan = tanggal terakhir bulan itu (WITA). Laporan Desember dibuka 21 Desember, laporan
+    Januari 21 Januari, laporan Februari 18 Februari (19 Februari di tahun kabisat).
+  - Berlaku untuk semua akun **selain Super Admin**, di halaman Laporan tiap modul, dokumen dan PDF-nya
+    (Laporan Project, non project, Project Leader), menu Laporan (semua modul), Laporan UL, dan Laporan di Portal.
+  - Bulan yang belum dibuka tampil dengan gembok di pilihan Bulan/Tahun dan tidak bisa dipilih; tanggal
+    bukanya tertulis di samping filter. Halaman yang dibuka tanpa bulan menampilkan bulan terbaru yang sudah dibuka.
+  - Tautan langsung ke bulan terkunci dialihkan ke bulan itu dengan pemberitahuan; PDF, simpan, muat ulang,
+    dan ajukan ditolak.
+  - Laporan yang terlanjur diajukan terlalu awal tetap bisa dibuka penanda tangannya, supaya bisa ditolak.
+  - Tidak dikunci: semua halaman input, Dashboard, Resume Bulanan, SLA, dan Monitoring (tidak diajukan).
 - Penanda tangan selalu dicari dari jabatan pegawai unit
   (`ReportSignatories::holder`, sadar-delegasi) — tidak pernah nama hardcode.
 - Unit tanpa Koordinator bidang (2026-12-28): Office bidang itu menggantikannya (PdM juga PIC PDM), lalu
@@ -2607,7 +2641,7 @@ Tabel modul (ringkas, semua ber-`unit_id`):
 | Modul | Tabel utama |
 |---|---|
 | Operator | `operator_logsheets` (+ `_readings`), `logsheet_templates` (form per jenis mesin), `logsheet_parameters`, `operator_start_stops`, `operator_mutasis`, `operator_opnames`, `kwh_meters`, `work_schedules` (+ `_entries`), `attendance_codes`, `shift_patterns`, `holidays`, `employee_presences`, `attendance_requests`, `overtime_orders` (+ `_employees`, `_steps`) |
-| Operasi | `report_periods`, `feeders`, `auxiliary_sources`, `fuel_tanks`, `bbm_types`, `lubricant_types`, `calibration_factors`, `unit_status_codes`, `daily_engine_reports`, `engine_status_logs`, `daily_feeder_readings`, `daily_auxiliary_readings`, `fuel_receipts`, `operasi_jam_mesin`, `operasi_mesin_harian`, `operasi_persediaan`, `operasi_rekaps`, `operasi_tugs`, `document_templates`, `document_records`, `operasi_report_documents`, tabel jadwal/input `operasi_*` |
+| Operasi | `report_periods`, `feeders`, `auxiliary_sources`, `fuel_tanks`, `bbm_types`, `lubricant_types`, `calibration_factors`, `unit_status_codes`, `daily_engine_reports`, `engine_status_logs`, `daily_feeder_readings`, `daily_auxiliary_readings`, `fuel_receipts`, `operasi_jam_mesin`, `operasi_mesin_harian`, `operasi_persediaan`, `operasi_rekaps`, `operasi_tugs`, `document_templates`, `document_records`, `operasi_report_documents`, tabel jadwal/input `operasi_*`, `input_aplikasis` (bersama HAR & PdM, kolom `module`) |
 | HAR | `maintenance_types`, `maintenance_cycles`, `wo_statuses`, `work_groups`, `sr_categories`, `work_orders`, `service_requests`, `maintenance_costs`, `har_material_peralatans`, `maintenance_activities` (+ tasks, materials), `maintenance_schedules`, `maintenance_attachments`, `har_unsafe_conditions` *(arsip lama sebelum konsolidasi ke K3)*, `har_laporan_kegiatans`, `har_instruksi_kerjas`, `har_document_records`, tabel formulir/jadwal `har_*` |
 | K3 | master per §7.4, `k3_activity_plans`, `accident_reports`, `inspections` (+ results), `fire_extinguisher_checks`, `emergency_facility_checks`, `security_patrols`, `equipment_certificates`, `k3_kondisi_k3s` (+ `_meta`), `k3_program_5s5r_items`, `k3_program_5s5r_evidences`, `k3_attachments`, `k3_dokumen_iks`, `k3_document_records`, tabel `k3_*` lainnya |
 | Logistik | `logistik_jadwal_rows`, `logistik_form_rows`, `logistik_rekomendasis`, `logistik_instruksi_kerjas`, `logistik_document_records` |
@@ -3123,6 +3157,9 @@ Aturan data:
 | 2027-01-01 | **Review Logsheet: lebih mudah dibaca, semua parameter langsung tampil, tanda tangan hanya di PDF** (§8.1, `operator/logsheet/index.tsx`, `logsheet-review-panel.tsx`, `logsheet-review-detail.tsx`, `logsheet-review-sheets.tsx`, `LogsheetController::reviewSheets`): blok tanda tangan keluar dari halaman dan tetap tercetak di PDF. Di desktop, tabel Kondisi Mesin dikelompokkan menurut status (jumlah per status tidak lagi tampil dua kali), halaman membuka mesin yang beroperasi lebih dulu, dan semua lembar mesin itu tampil berurutan dengan semua parameternya tanpa tombol "Tampilkan tabel logsheet"; saat mesin berhenti, jam kosongnya menjadi satu baris. Kolomnya dirapatkan sehingga lembar 22 parameter muat di laptop 1366 px tanpa digeser. **Salin ke Excel** menyalin semua lembar yang tampil beserta nama lembarnya, dan angka desimal kini masuk sebagai angka yang benar (dulu 8.713 menjadi 8713 dan 411.5 menjadi teks). Halaman operator, mode koreksi, tampilan HP, dan isi PDF/Excel tidak berubah; tidak ada migrasi. Tes: `LogsheetReviewSheetsTest`, `LogsheetDailyReviewTest`. |
 | 2027-01-02 | **Render Laporan Project Operasi: ±3× lebih cepat dan tidak lagi berhenti di tengah** (§9.2, `PatrolChecklistRows`, `SectionPdfRenderer`, `OrientationPdfMerger`, `BackgroundReportPdf`, `Operasi\LaporanDocumentController::ROWS_PER_SHEET`, `PrintLogo::whiteFile`): keluhan render lama lalu *PDF gagal dibuat*. Lembar Patrol Check digambar langsung dan dirender per 10 lembar, tabel sebulan dipotong per lembar, logo lampiran satu berkas, proses otomatis maks. 4. Render yang dihentikan server dilanjutkan dari bagian yang sudah jadi dengan lebih sedikit proses, dan sebabnya tercatat di log. Tampilan dan isi laporan tidak berubah (`BODY_VERSION` dan `SectionPdfRenderer::VERSION` tetap, dokumen yang sudah diedit aman). Tanpa migrasi. Tes: `PatrolChecklistRowsTest`, `LaporanOperasiPartsTest`, `BackgroundReportPdfTest`, `OrientationPdfMergerTest`. |
 | 2027-01-02 | **Lembar Mutasi: kotak Catatan Meeting Shift di atas tanda tangan** (§8.1, `MutasiController`, `operator/mutasi/index.tsx`, `mutasi-pdf.blade.php`, `operator-mutasi-excel.ts`; kolom `operator_mutasis.catatan_meeting_shift`, migrasi `2027_01_01_162902_add_catatan_meeting_shift_to_operator_mutasis_table`): permintaan user. Isian opsional, tidak dibawa dari shift sebelumnya, terkunci bersama lembarnya setelah diterima. Di PDF kotak ini mengambil tempat dari baris kosong tabel *Gangguan feeder / start-stop Mesin*, sehingga jumlah halaman tidak bertambah. **Perlu `php artisan migrate`** sebelum lembar bisa disimpan. Tes: `MutasiTest::test_the_meeting_shift_note_is_saved_and_printed_above_the_signatures`. |
+| 2027-01-02 | **Laporan UL: kop PLN Nusantara Power UP Kendari, logo lebih besar, footer bernama unit** (§8.13, `UlReportDocumentBuilder`, `reports/ul-document/*`, `lib/ul-ppt.ts`): kop "Jasa Pendukung Teknis" diganti di dokumen, PDF, Excel, dan sampul PPT; logo kiri 190 px proporsional (di PPT tidak lagi gepeng); footer menyebut pembangkitnya; kolom Perubahan dan Penilaian di tabel Indikator Utama dihapus. Dokumen tersimpan ikut saat ditampilkan, `BODY_VERSION` tetap. |
+| 2027-01-02 | **Bulan laporan terkunci sampai 10 hari sebelum tanggal pengajuan, kecuali untuk Super Admin** (§9.3, `ReportPeriodLock`, `EnsureReportPeriodIsOpen`, `use-report-period-lock.ts`, `ReportPeriodNotice`): keluhan laporan Januari bisa dibuka dan diajukan padahal yang harus diajukan Desember. Dikunci di filter tanggal, alamat langsung, PDF, simpan, dan pengajuan. Input, Resume Bulanan, SLA, dan Monitoring bulan berjalan tetap terbuka. Tanpa migrasi. |
+| 2027-01-02 | **Laporan Input Data Aplikasi di Laporan Project Operasi, Pemeliharaan, PdM, dan Logistik** (§8.2, `BaseInputAplikasiController`, `input_aplikasis`, `reports/input-aplikasi-pdf`): lembar input baru untuk Operasi, Pemeliharaan, dan PdM sesuai layout user; Logistik memakai lembarnya yang sudah ada dengan kop dan warna yang sama. Di Laporan Operasi lembar ini menjadi poin 14; tabel kWh/BBM harian yang dulu di sana dicetak sesudahnya sebagai *Data Harian Pembangkit* hanya bila terisi. Baris *Input Data Aplikasi* di Resume Statistik Operasi dan Pemeliharaan (sempat diminta dihapus, lalu diminta kembali pada hari yang sama) kini dihitung dari lembar ini, bukan dari hari kWh mesin; bulan yang lembarnya belum disimpan tidak menurunkan rata-rata. `BODY_VERSION` tetap, dokumen tersimpan memakainya setelah *Muat Ulang dari Data*. Perlu migrasi. |
 
 ## 17. Standar Teknis
 

@@ -7,10 +7,8 @@ import {
     Target,
 } from 'lucide-react';
 import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
-import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+import { ReportPeriodNotice } from '@/components/laporan/report-period-notice';
+import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -23,6 +21,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { useReportPeriodLock } from '@/hooks/use-report-period-lock';
 import { dashboard } from '@/routes';
 import laporan from '@/routes/laporan';
 import slaRoutes from '@/routes/sla';
@@ -67,6 +66,7 @@ export default function LaporanHub({
     can_sla,
 }: Props) {
     const compact = useCompactLayout();
+    const period = useReportPeriodLock();
     const visit = (patch: Partial<Filters>) =>
         router.get(
             laporan.hub().url,
@@ -113,20 +113,17 @@ export default function LaporanHub({
                         label="Bulan"
                         value={String(filters.month)}
                         onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
+                        options={period.monthOptions(filters.year)}
                     />
                     <OperasiSelect
                         label="Tahun"
                         value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
+                        onChange={(value) =>
+                            visit(period.inYear(Number(value), filters.month))
+                        }
+                        options={period.yearOptions(options.years)}
                     />
+                    <ReportPeriodNotice />
                 </div>
 
                 {groups.length === 0 && (

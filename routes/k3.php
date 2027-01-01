@@ -54,6 +54,7 @@ use App\Http\Controllers\K3\Program5s5rController;
 use App\Http\Controllers\K3\RambuInspectionController;
 use App\Http\Controllers\K3\Rekap5s5rController;
 use App\Http\Controllers\PengusahaanController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use App\Services\K3\K3PengusahaanReport;
 use App\Support\K3FormulirRegistry;
 use Illuminate\Support\Facades\Route;
@@ -214,15 +215,18 @@ Route::middleware(['auth', 'verified'])
         Route::get('pengusahaan/{page}/pdf', [PengusahaanPdfController::class, 'show'])->name('pengusahaan.pdf')->whereIn('page', K3PengusahaanReport::SHEETS);
         Route::get('pengusahaan/{section}', [PengusahaanController::class, 'index'])->name('pengusahaan.index')
             ->defaults('module', 'k3')->whereIn('section', array_keys(PengusahaanController::SECTIONS));
-        Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
-        Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
-        Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
-        Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
-        Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
-        Route::get('laporan/pengusahaan', [LaporanPengusahaanController::class, 'edit'])->name('laporan.pengusahaan.edit');
-        Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
-        Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
-        Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
+        // A month not open yet is refused here (ReportPeriodLock).
+        Route::middleware(EnsureReportPeriodIsOpen::class)->group(function (): void {
+            Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
+            Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
+            Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
+            Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
+            Route::get('laporan/pengusahaan', [LaporanPengusahaanController::class, 'edit'])->name('laporan.pengusahaan.edit');
+            Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
+            Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
+            Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
+        });
 
         // Master K3 & Keamanan menu removed (user, 2026-12-05): the lists (APAR,
         // fasilitas darurat, item checklist, lokasi patroli) are kept in the K3

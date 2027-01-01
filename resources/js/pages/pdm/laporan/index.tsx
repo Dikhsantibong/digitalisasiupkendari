@@ -2,13 +2,12 @@ import { Head, router } from '@inertiajs/react';
 import { FilePen } from 'lucide-react';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
 import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
+import { ReportPeriodNotice } from '@/components/laporan/report-period-notice';
 import { ResumeCard } from '@/components/laporan/resume-card';
-import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
+import { useReportPeriodLock } from '@/hooks/use-report-period-lock';
 import { dashboard } from '@/routes';
 import laporan from '@/routes/pdm/laporan';
 import document from '@/routes/pdm/laporan/document';
@@ -20,6 +19,7 @@ type Props = {
 };
 
 export default function PdmLaporanIndex({ filters, options }: Props) {
+    const period = useReportPeriodLock();
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
             laporan.index().url,
@@ -59,20 +59,17 @@ export default function PdmLaporanIndex({ filters, options }: Props) {
                         label="Bulan"
                         value={String(filters.month)}
                         onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
+                        options={period.monthOptions(filters.year)}
                     />
                     <OperasiSelect
                         label="Tahun"
                         value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
+                        onChange={(value) =>
+                            visit(period.inYear(Number(value), filters.month))
+                        }
+                        options={period.yearOptions(options.years)}
                     />
+                    <ReportPeriodNotice />
                 </div>
 
                 <div className="flex flex-col gap-4">

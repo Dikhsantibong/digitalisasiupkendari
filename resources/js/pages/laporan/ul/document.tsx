@@ -85,7 +85,7 @@ export default function LaporanUlDocument({
                 )}
                 xlsxHeaderLines={[
                     {
-                        text: 'JASA PENDUKUNG TEKNIS UP KENDARI 11 & 6 SITE - KIT',
+                        text: 'PLN NUSANTARA POWER UP KENDARI',
                         bold: true,
                     },
                     {

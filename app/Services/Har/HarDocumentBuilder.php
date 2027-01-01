@@ -5,6 +5,7 @@ namespace App\Services\Har;
 use App\Enums\ReportModule;
 use App\Http\Controllers\Har\AbnormalGangguanController;
 use App\Http\Controllers\Har\DailyMeetingController;
+use App\Http\Controllers\Har\InputAplikasiController;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
 use App\Http\Controllers\Har\InstruksiKerjaController;
 use App\Http\Controllers\Har\LaporanGangguanController;
@@ -18,6 +19,7 @@ use App\Models\HarLaporanGangguan;
 use App\Models\HarLembarRow;
 use App\Models\HarMaterialPeralatan;
 use App\Models\HarTabelRow;
+use App\Models\InputAplikasi;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\Unit;
@@ -260,6 +262,15 @@ class HarDocumentBuilder
             'orientation' => 'landscape',
             'saved' => HarMaterialPeralatan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
             'view' => fn (): array => app(MaterialPeralatanController::class)->pdfView($unit, $month, $year),
+        ];
+
+        $sources[] = [
+            'group' => 'input',
+            'key' => 'input-aplikasi',
+            'title' => 'Laporan Input Data Aplikasi Online Pemeliharaan',
+            'orientation' => 'landscape',
+            'saved' => InputAplikasi::period('har', $unit->id, $year, $month)->exists(),
+            'view' => fn (): array => app(InputAplikasiController::class)->pdfView($unit, $month, $year),
         ];
 
         array_push($sources, ...$this->instruksiKerjaSources($unit, $month, $year));

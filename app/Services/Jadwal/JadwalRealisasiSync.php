@@ -21,6 +21,7 @@ use App\Models\HarPatrolCheckReading;
 use App\Models\HarProgram5s5rEvidence;
 use App\Models\HarProgram5s5rItem;
 use App\Models\HarVibration;
+use App\Models\InputAplikasi;
 use App\Models\Inspection;
 use App\Models\K3AirLimbah;
 use App\Models\K3DokumenIk;
@@ -587,6 +588,8 @@ class JadwalRealisasiSync
             $month,
         );
         $logistik = fn (string $jadwal, string ...$codes): \Closure => fn (): array => $this->logistikCodeDays($jadwal, array_values($codes), $unitId, $year, $month);
+        // Any aplikasi filled in that day (Laporan Input Data Aplikasi of Operasi, Pemeliharaan, PdM).
+        $aplikasi = fn (): array => $this->unionDayLists(...InputAplikasi::period($module, $unitId, $year, $month)->get(['id', 'days'])->pluck('days')->all());
         $pdmForm = fn (string $form, string $field): \Closure => fn (): array => $this->pdmFormDays($form, $field, $unitId, $year, $month);
         $meeting = ['daily meeting', 'safety briefing', 'safety breefing'];
         $ik = [' ik ', 'instruksi kerja'];
@@ -616,10 +619,12 @@ class JadwalRealisasiSync
                 ['match' => ['pencatatan kwh', 'pencatatan bbm', 'pencatatan pelumas', 'opname'], 'days' => $dated(OperatorOpname::class, 'tanggal')],
                 ['match' => ['start stop'], 'days' => $dated(OperatorStartStop::class, 'tanggal')],
                 ['match' => ['commissioning'], 'days' => $dated(OperasiChecklistCommissioningMesin::class, 'tanggal')],
+                ['match' => ['aplikasi'], 'days' => $aplikasi],
                 ['match' => $ik, 'days' => $dated(OperasiInstruksiKerja::class, 'tanggal')],
             ],
             'har' => [
                 ['match' => ['baterai'], 'days' => $dated(HarBatteryVoltage::class, 'test_date')],
+                ['match' => ['aplikasi'], 'days' => $aplikasi],
                 ['match' => ['pemeliharaan periodik', 'overhaul'], 'days' => $dated(HarInspeksiP0P5::class, 'inspection_date')],
                 ['match' => $ik, 'days' => $dated(HarInstruksiKerja::class, 'tanggal')],
             ],
@@ -637,6 +642,7 @@ class JadwalRealisasiSync
                     $dated(HarVibration::class, 'test_date')(),
                     $pdmForm('vibrasi', 'tanggal_ukur')(),
                 )],
+                ['match' => ['aplikasi'], 'days' => $aplikasi],
                 ['match' => ['tekanan pembakaran'], 'days' => $dated(HarCombustionPressure::class, 'test_date')],
                 ['match' => ['arus elmot', 'arus motor'], 'days' => $dated(HarMotorCurrent::class, 'test_date')],
                 ['match' => ['baterai', 'battery'], 'days' => $dated(HarBatteryVoltage::class, 'test_date')],

@@ -6,6 +6,7 @@ use App\Http\Controllers\Operasi\DataTeknisController;
 use App\Http\Controllers\Operasi\DocumentTemplateController;
 use App\Http\Controllers\Operasi\FlmController;
 use App\Http\Controllers\Operasi\FlmMonitoringController;
+use App\Http\Controllers\Operasi\InputAplikasiController;
 use App\Http\Controllers\Operasi\InputHubController;
 use App\Http\Controllers\Operasi\InstruksiKerjaController;
 use App\Http\Controllers\Operasi\InventarisController;
@@ -56,6 +57,7 @@ use App\Http\Controllers\Operasi\PermitToWorkController;
 use App\Http\Controllers\Operasi\Program5s5rController;
 use App\Http\Controllers\Operasi\Program5s5rInputController;
 use App\Http\Controllers\PengusahaanController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -142,6 +144,11 @@ Route::middleware(['auth', 'verified'])
             ->name('input.material-peralatan.destroy');
         Route::get('input/material-peralatan/pdf', [MaterialPeralatanController::class, 'pdf'])
             ->name('input.material-peralatan.pdf');
+
+        // Laporan Input Data Aplikasi Pembangkit (user, 2027-01-02).
+        Route::get('input/input-aplikasi', [InputAplikasiController::class, 'index'])->name('input.input-aplikasi.index');
+        Route::post('input/input-aplikasi', [InputAplikasiController::class, 'store'])->name('input.input-aplikasi.store');
+        Route::get('input/input-aplikasi/pdf', [InputAplikasiController::class, 'pdf'])->name('input.input-aplikasi.pdf');
 
         Route::get('input/permit-to-work', [PermitToWorkController::class, 'index'])
             ->name('input.permit-to-work.index');
@@ -328,18 +335,21 @@ Route::middleware(['auth', 'verified'])
         // Akses 2 — Pengusahaan (TL & Staf): hub per menu section.
         Route::get('pengusahaan/{section}', [PengusahaanController::class, 'index'])->name('pengusahaan.index')
             ->defaults('module', 'operasi')->whereIn('section', array_keys(PengusahaanController::SECTIONS));
-        Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
-        // Laporan Pengusahaan Pembangkit (Akses 2) — before laporan/{report} so "pengusahaan" is never taken as a report code.
-        Route::get('laporan/pengusahaan', [LaporanPengusahaanController::class, 'edit'])->name('laporan.pengusahaan.edit');
-        Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
-        Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
-        Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
-        Route::get('laporan/{report}/excel', [LaporanController::class, 'spreadsheet'])->name('laporan.spreadsheet');
-        Route::get('laporan/{report}/dokumen', [LaporanDocumentController::class, 'edit'])->name('laporan.document.edit');
-        Route::post('laporan/{report}/dokumen', [LaporanDocumentController::class, 'store'])->name('laporan.document.store');
-        Route::post('laporan/{report}/dokumen/muat-ulang', [LaporanDocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
-        Route::get('laporan/{report}/dokumen/pdf', [LaporanDocumentController::class, 'pdf'])->name('laporan.document.pdf');
-        Route::get('laporan/{report}', [LaporanController::class, 'show'])->name('laporan.show');
+        // A month not open yet is refused here (ReportPeriodLock).
+        Route::middleware(EnsureReportPeriodIsOpen::class)->group(function (): void {
+            Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            // Laporan Pengusahaan Pembangkit (Akses 2) — before laporan/{report} so "pengusahaan" is never taken as a report code.
+            Route::get('laporan/pengusahaan', [LaporanPengusahaanController::class, 'edit'])->name('laporan.pengusahaan.edit');
+            Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
+            Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
+            Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
+            Route::get('laporan/{report}/excel', [LaporanController::class, 'spreadsheet'])->name('laporan.spreadsheet');
+            Route::get('laporan/{report}/dokumen', [LaporanDocumentController::class, 'edit'])->name('laporan.document.edit');
+            Route::post('laporan/{report}/dokumen', [LaporanDocumentController::class, 'store'])->name('laporan.document.store');
+            Route::post('laporan/{report}/dokumen/muat-ulang', [LaporanDocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
+            Route::get('laporan/{report}/dokumen/pdf', [LaporanDocumentController::class, 'pdf'])->name('laporan.document.pdf');
+            Route::get('laporan/{report}', [LaporanController::class, 'show'])->name('laporan.show');
+        });
 
         Route::get('document-template', [DocumentTemplateController::class, 'index'])->name('document-template.index');
         Route::put('document-template/{type}', [DocumentTemplateController::class, 'update'])->name('document-template.update');

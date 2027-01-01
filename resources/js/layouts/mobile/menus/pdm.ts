@@ -10,6 +10,7 @@ import {
     FlaskConical,
     Gauge,
     HardHat,
+    MonitorCheck,
     NotebookPen,
     PhoneCall,
     ShieldCheck,
@@ -20,6 +21,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
 import pdmForms from '@/routes/pdm/input/forms';
+import inputAplikasi from '@/routes/pdm/input/input-aplikasi';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
 import kesiapanApd from '@/routes/pdm/input/kesiapan-apd';
 import pdmLaporanKegiatan from '@/routes/pdm/input/laporan-kegiatan';
@@ -205,6 +207,14 @@ const INPUT: Entry[] = [
         NotebookPen,
         pdmLaporanKegiatan.index().url,
         'pdm/input/laporan-kegiatan/index',
+    ],
+    [
+        'input-aplikasi',
+        'Input Data Aplikasi PdM Pembangkit',
+        'Data Aplikasi',
+        MonitorCheck,
+        inputAplikasi.index().url,
+        'pdm/input/input-aplikasi/index',
     ],
 ];
 

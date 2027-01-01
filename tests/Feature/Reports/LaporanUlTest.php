@@ -7,6 +7,7 @@ use App\Models\ServiceUnit;
 use App\Models\UlReportDocument;
 use App\Models\Unit;
 use App\Services\Reports\UlReport;
+use App\Services\Reports\UlReportDocumentBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use setasign\Fpdi\Fpdi;
@@ -112,8 +113,14 @@ class LaporanUlTest extends TestCase
                             && str_contains($html, '<div class="pc-subtitle">PLTD Poasia 11 KIT, PLTD Poasia Containerized 6 KIT</div>')
                             && str_contains($html, 'PERIODE OKTOBER 2026')
                             // No MKP logo in the Laporan UL (user, 2026-11-18), nor another second logo.
-                            && ! str_contains($html, 'mkp.jpg') && ! str_contains($html, 'pc-logo-right'))
-                        ->where('letterhead', fn (string $html): bool => ! str_contains($html, 'mkp.jpg'))
+                            && ! str_contains($html, 'mkp.jpg') && ! str_contains($html, 'pc-logo-right')
+                            // The kop names PLN Nusantara Power, the Indikator Utama ends at Bulan Lalu (user, 2027-01-02).
+                            && str_contains($html, '<td class="kop-center-cell">PLN NUSANTARA POWER UP KENDARI</td>')
+                            && ! str_contains($html, 'JASA PENDUKUNG TEKNIS')
+                            && str_contains($html, '<th>Bulan Lalu</th></tr>')
+                            && ! str_contains($html, 'Perubahan</th>') && ! str_contains($html, 'Penilaian</th>'))
+                        ->where('letterhead', fn (string $html): bool => ! str_contains($html, 'mkp.jpg')
+                            && str_contains($html, 'PLN NUSANTARA POWER UP KENDARI') && ! str_contains($html, 'JASA PENDUKUNG TEKNIS'))
                         ->where('document_number', fn (string $number): bool => str_starts_with($number, 'LAP-UL-'))
                         ->has('grid.rows')));
         }
@@ -199,6 +206,47 @@ class LaporanUlTest extends TestCase
 
         // Shown only: the saved document is not rewritten.
         $this->assertSame($saved, UlReportDocument::query()->sole()->content_html);
+    }
+
+    public function test_a_document_saved_with_the_former_kop_and_indikator_is_shown_with_the_current_ones(): void
+    {
+        $admin = $this->userWithRole(RoleName::AdminUl, $this->poasia);
+        $period = ['kind' => 'logistik', 'month' => 10, 'year' => 2026];
+        $saved = '<div class="ul-section" id="sec-3"><table class="k3-official-kop"><tbody><tr><td class="kop-center-cell">JASA PENDUKUNG TEKNIS UP KENDARI 11 &amp; 6 SITE - KIT</td></tr></tbody></table>'
+            .'<div>JASA PENDUKUNG TEKNIS 6 SITE - UL PLTD Poasia</div></div>'
+            .'<div class="ul-section ul-landscape" id="part-logistik"><table class="ul-table"><tbody>'
+            .'<tr><th>Indikator</th><th>Bulan Ini (Akumulasi UL)</th><th>Rata-rata per Unit</th><th>Bulan Lalu</th><th>Perubahan</th><th>Penilaian</th></tr>'
+            .'<tr><td>Penerimaan BBM</td><td class="r"><strong>10 kL</strong></td><td class="r">5 kL</td><td class="r">68 kL</td><td class="c">▼ 85,3%</td><td class="c">Memburuk</td></tr>'
+            .'</tbody></table><table class="ul-table"><tbody><tr><th>Unit</th><th>Perubahan</th></tr><tr><td>PLTD Poasia</td><td>Tabel lain</td></tr></tbody></table></div>';
+        $this->actingAs($admin)->post(route('laporan-ul.store', $period), [
+            'format' => 'html',
+            'content_html' => $saved,
+            'content_grid' => ['name' => 'Sampul', 'cols' => 1, 'rows' => [], 'sheets' => [['name' => 'Daftar Isi', 'rows' => [[['t' => 'JASA PENDUKUNG TEKNIS UP KENDARI 11 & 6 SITE - KIT', 'b' => true]]]]]],
+        ])->assertRedirect();
+
+        $this->actingAs($admin)->get(route('laporan-ul.show', $period))
+            ->assertInertia(fn ($page) => $page->where('has_saved', true)->loadDeferredProps('document', fn ($page) => $page
+                ->where('content', fn (string $html): bool => str_contains($html, '<td class="kop-center-cell">PLN NUSANTARA POWER UP KENDARI</td>')
+                    && str_contains($html, '<div>PLN NUSANTARA POWER UP KENDARI - UL PLTD Poasia</div>')
+                    && str_contains($html, '<th>Bulan Lalu</th></tr><tr><td>Penerimaan BBM</td><td class="r"><strong>10 kL</strong></td><td class="r">5 kL</td><td class="r">68 kL</td></tr></tbody>')
+                    // Only the Indikator Utama loses its columns.
+                    && str_contains($html, '<tr><th>Unit</th><th>Perubahan</th></tr><tr><td>PLTD Poasia</td><td>Tabel lain</td></tr>'))
+                ->where('grid.sheets.0.rows.0.0', ['t' => 'PLN NUSANTARA POWER UP KENDARI', 'b' => true])));
+
+        // Shown only: the saved document is not rewritten.
+        $this->assertSame($saved, UlReportDocument::query()->sole()->content_html);
+    }
+
+    public function test_the_footer_names_the_pembangkit_of_the_report(): void
+    {
+        $this->assertSame('PT PLN NUSANTARA POWER UP KENDARI - LAPORAN UNIT PEMBANGKIT PLTD POASIA', UlReportDocumentBuilder::footer($this->poasia));
+
+        $pdf = (string) $this->actingAs($this->userWithRole(RoleName::AdminUl, $this->kolaka))
+            ->get(route('laporan-ul.pdf', ['kind' => 'logistik', 'month' => 10, 'year' => 2026]))->assertOk()->getContent();
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        $text = implode("\n", array_map(fn (string $stream): string => (string) (@gzuncompress($stream) ?: $stream), $streams[1]));
+        $this->assertStringContainsString('LAPORAN UNIT PEMBANGKIT PLTD KOLAKA', $text);
+        $this->assertStringNotContainsString('LAPORAN UNIT LAYANAN)', $text);
     }
 
     public function test_the_pengusahaan_pdf_goes_from_the_daftar_isi_straight_to_the_landscape_parts(): void

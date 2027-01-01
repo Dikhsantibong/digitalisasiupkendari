@@ -8,6 +8,7 @@ use App\Models\UlReportDocument;
 use App\Models\UlReportStep;
 use App\Models\User;
 use App\Support\Indonesian;
+use App\Support\SafeRegex;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\View;
@@ -24,6 +25,12 @@ class UlReportDocumentBuilder
 {
     /** Bump when the body layout changes: a document saved on an older layout re-renders. */
     public const BODY_VERSION = 1;
+
+    /** First line of the kop (user, 2027-01-02: no "Jasa Pendukung Teknis" in the Laporan UL). */
+    public const KOP = 'PLN NUSANTARA POWER UP KENDARI';
+
+    /** The former line, as in the kop and as in the Lembar Pengesahan (followed by the UL). */
+    private const FORMER_KOP = ['JASA PENDUKUNG TEKNIS UP KENDARI 11 & 6 SITE - KIT', 'JASA PENDUKUNG TEKNIS 6 SITE - '];
 
     public function __construct(
         private readonly UlReport $report,
@@ -111,6 +118,20 @@ class UlReportDocumentBuilder
     }
 
     /**
+     * The line at the foot of every page, with the pembangkit of the report (user, 2027-01-02).
+     */
+    public static function footer(ServiceUnit $ul): string
+    {
+        return 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN UNIT PEMBANGKIT '.mb_strtoupper(self::plantName($ul->name));
+    }
+
+    /** "UL PLTD Poasia" → "PLTD Poasia". */
+    private static function plantName(string $ulName): string
+    {
+        return (string) preg_replace('/^UL\s+/i', '', $ulName);
+    }
+
+    /**
      * The texts of the Sampul: judul, UL, its unit pembangkit and the periode.
      *
      * @param  array<string, mixed>  $report  {@see UlReport::build()}
@@ -120,7 +141,7 @@ class UlReportDocumentBuilder
     {
         return [
             'title' => mb_strtoupper((string) $report['title']),
-            'ul' => (string) preg_replace('/^UL\s+/i', '', (string) $report['ul']['name']),
+            'ul' => self::plantName((string) $report['ul']['name']),
             'units' => collect($report['units'])->pluck('name')->join(', '),
             'period' => (string) $report['period']['label'],
         ];
@@ -128,7 +149,8 @@ class UlReportDocumentBuilder
 
     /**
      * A saved document as shown and printed (the saved HTML is not rewritten):
-     * one saved with the former Sampul gets the current one, and the Laporan
+     * one saved with the former Sampul or kop gets the current one, the Indikator
+     * Utama has no Perubahan & Penilaian (user, 2027-01-02), and the Laporan
      * Pengusahaan Pembangkit has no Lembar Pengesahan (user, 2026-12-22), so
      * that page and its Daftar Isi row are left out; the other kinds get their
      * signature block brought up to date.
@@ -137,7 +159,8 @@ class UlReportDocumentBuilder
      */
     public function savedBody(string $kind, string $html, array $data): string
     {
-        $html = $this->withCurrentCover($html, self::cover($data['report']));
+        $html = self::withCurrentKop($this->withCurrentCover($html, self::cover($data['report'])));
+        $html = $this->withoutTrendColumns($html);
 
         if ($kind === 'pengusahaan') {
             $html = preg_replace('/<div\b[^>]*\bid="sec-3"[^>]*>.*?(?=<div\b[^>]*\bclass="ul-section\b)/s', '', $html, 1) ?? $html;
@@ -146,6 +169,59 @@ class UlReportDocumentBuilder
         }
 
         return $this->withCurrentSignatures($html, $data['signatures']);
+    }
+
+    /**
+     * The saved spreadsheet as shown and printed, with the current kop line.
+     *
+     * @param  array<string, mixed>  $grid
+     * @return array<string, mixed>
+     */
+    public function savedGrid(array $grid): array
+    {
+        array_walk_recursive($grid, function (mixed &$value): void {
+            if (is_string($value)) {
+                $value = self::withCurrentKop($value);
+            }
+        });
+
+        return $grid;
+    }
+
+    /**
+     * The former kop line of a saved document (HTML or a spreadsheet cell)
+     * replaced by the current one; a kop changed by hand stays as it is.
+     */
+    private static function withCurrentKop(string $text): string
+    {
+        [$kop, $pengesahan] = self::FORMER_KOP;
+
+        return str_replace([e($kop), $kop, $pengesahan], [self::KOP, self::KOP, self::KOP.' - '], $text);
+    }
+
+    /**
+     * The last two columns (Perubahan & Penilaian) of the Indikator Utama
+     * tables of a saved document left out.
+     */
+    private function withoutTrendColumns(string $html): string
+    {
+        $at = 0;
+        while (($mark = strpos($html, 'Penilaian</th>', $at)) !== false) {
+            $from = strrpos($html, '<table', $mark - strlen($html));
+            $to = strpos($html, '</table>', $mark);
+            if ($from === false || $to === false) {
+                break;
+            }
+
+            $table = substr($html, $from, $to - $from);
+            if (preg_match('/Perubahan<\/th>\s*<th\b[^>]*>Penilaian<\/th>\s*<\/tr>/', $table) === 1) {
+                $table = SafeRegex::replace('/(?:<t([hd])\b[^>]*>(?:(?!<\/?t[hdr]\b).)*<\/t\1>\s*){2}(?=<\/tr>)/s', '', $table);
+                $html = substr_replace($html, $table, $from, $to - $from);
+            }
+            $at = $from + strlen($table);
+        }
+
+        return $html;
     }
 
     /**
@@ -215,8 +291,8 @@ class UlReportDocumentBuilder
             if ($part['kpis'] !== []) {
                 $tables[] = [
                     'title' => "{$part['title']} — Indikator Utama (Akumulasi UL)",
-                    'columns' => ['Indikator', 'Bulan Ini (Akumulasi UL)', 'Rata-rata per Unit', 'Bulan Lalu', 'Perubahan (%)'],
-                    'rows' => array_map(fn (array $kpi): array => [$kpi['label'], $kpi['value'], $kpi['average'] ?? '—', $kpi['previous'], $kpi['delta'] === null ? '—' : number_format((float) $kpi['delta'], 1, ',', '.')], $part['kpis']),
+                    'columns' => ['Indikator', 'Bulan Ini (Akumulasi UL)', 'Rata-rata per Unit', 'Bulan Lalu'],
+                    'rows' => array_map(fn (array $kpi): array => [$kpi['label'], $kpi['value'], $kpi['average'] ?? '—', $kpi['previous']], $part['kpis']),
                 ];
             }
             if ($part['unit_table'] !== null) {

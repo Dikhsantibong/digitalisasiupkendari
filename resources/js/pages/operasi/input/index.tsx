@@ -6,6 +6,7 @@ import {
     ClipboardList,
     FileCheck,
     FileText,
+    MonitorCheck,
     Package,
     Sparkles,
     Wrench,
@@ -17,6 +18,7 @@ import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
 import checklistCommissioningMesin from '@/routes/operasi/input/checklist-commissioning-mesin';
 import flmMonitoring from '@/routes/operasi/input/flm-monitoring';
+import inputAplikasi from '@/routes/operasi/input/input-aplikasi';
 import instruksiKerja from '@/routes/operasi/input/instruksi-kerja';
 import kondisiAbnormal from '@/routes/operasi/input/kondisi-abnormal';
 import materialPeralatan from '@/routes/operasi/input/material-peralatan';
@@ -105,6 +107,14 @@ const INPUT_MENUS: InputCard[] = [
         icon: Sparkles,
         url: program5s5r.index().url,
         buttonLabel: 'Buka Program 5S 5R',
+    },
+    {
+        title: 'Input Data Aplikasi Pembangkit',
+        description:
+            'Tanggal setiap aplikasi (NAVITAS, MAXIMO, OMAMO, DATA KOMPAK, dll.) sudah diisi datanya, dibanding target sebulan.',
+        icon: MonitorCheck,
+        url: inputAplikasi.index().url,
+        buttonLabel: 'Buka Input Data Aplikasi',
     },
 ];
 

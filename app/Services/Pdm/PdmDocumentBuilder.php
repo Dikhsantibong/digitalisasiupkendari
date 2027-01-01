@@ -4,6 +4,7 @@ namespace App\Services\Pdm;
 
 use App\Enums\ReportModule;
 use App\Http\Controllers\Pdm\FormInputController;
+use App\Http\Controllers\Pdm\InputAplikasiController;
 use App\Http\Controllers\Pdm\InstruksiKerjaController;
 use App\Http\Controllers\Pdm\JadwalHarianController;
 use App\Http\Controllers\Pdm\JadwalMeetingController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Pdm\SampleMonitoringController;
 use App\Models\HarCombustionPressure;
 use App\Models\HarLubeQuality;
 use App\Models\HarVibration;
+use App\Models\InputAplikasi;
 use App\Models\Machine;
 use App\Models\PdmFormDocument;
 use App\Models\PdmJadwal5s5r;
@@ -456,6 +458,7 @@ class PdmDocumentBuilder
             ...array_merge(...array_values($beforeRealisasi ?: [[]])),
             ['group' => 'input', 'key' => 'realisasi-prediktif', 'title' => 'Realisasi Pemeliharaan Prediktif Bulanan', 'orientation' => 'landscape', 'saved' => $saved(PdmRealisasiPrediktif::class), 'view' => $view(RealisasiPrediktifController::class)],
             ...array_merge(...array_values($afterRealisasi ?: [[]])),
+            ['group' => 'input', 'key' => 'input-aplikasi', 'title' => 'Laporan Input Data Aplikasi PdM Pembangkit', 'orientation' => 'landscape', 'saved' => InputAplikasi::period('pdm', $unit->id, $year, $month)->exists(), 'view' => $view(InputAplikasiController::class)],
         ];
     }
 }

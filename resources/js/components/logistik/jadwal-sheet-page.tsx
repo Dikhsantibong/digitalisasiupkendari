@@ -55,6 +55,7 @@ import inputSheet from '@/routes/logistik/input/sheet';
 import logistikJadwal from '@/routes/logistik/jadwal';
 import jadwalSheet from '@/routes/logistik/jadwal/sheet';
 import type { IdName } from '@/types';
+import type { RouteQueryOptions } from '@/wayfinder';
 
 /** `day`: the date the Inspeksi 5S5R opens on. */
 type Filters = { unit_id: number; month: number; year: number; day: number };
@@ -70,6 +71,15 @@ export type LogistikJadwalSheetPageProps = {
     rows: JadwalRow[];
     has_saved: boolean;
     can_write: boolean;
+};
+
+/** The pages of a sheet another module keeps in its own table (Input Data Aplikasi of Operasi, Pemeliharaan, PdM). */
+export type SheetRoutes = {
+    index: () => { url: string };
+    store: () => { url: string };
+    pdf: (options?: RouteQueryOptions) => { url: string };
+    /** The input hub the Kembali button returns to. */
+    menu: () => { url: string };
 };
 
 const cellInput =
@@ -180,7 +190,8 @@ export function LogistikJadwalSheetPage({
     rows: initialRows,
     has_saved,
     can_write,
-}: LogistikJadwalSheetPageProps) {
+    moduleRoutes,
+}: LogistikJadwalSheetPageProps & { moduleRoutes?: SheetRoutes }) {
     const [rows, setRows] = useState<JadwalRow[]>(() => normalize(initialRows));
     // New eviden photos per row index, uploaded on Simpan.
     const [uploads, setUploads] = useState<Record<number, File[]>>({});
@@ -196,11 +207,14 @@ export function LogistikJadwalSheetPage({
     const dragCell = useDragCells(can_write);
     const hasAutoFill = AUTO_FILL_SHEETS.includes(sheet.key);
 
-    const routes = sheet.menu === 'input' ? inputSheet : jadwalSheet;
-    const menuIndex =
-        sheet.menu === 'input'
-            ? logistikInput.index().url
-            : logistikJadwal.index().url;
+    const sheetRoutes = sheet.menu === 'input' ? inputSheet : jadwalSheet;
+    const routes: SheetRoutes = moduleRoutes ?? {
+        index: () => sheetRoutes.index(sheet.key),
+        store: () => sheetRoutes.store(sheet.key),
+        pdf: (options) => sheetRoutes.pdf(sheet.key, options),
+        menu:
+            sheet.menu === 'input' ? logistikInput.index : logistikJadwal.index,
+    };
     const periodLabel = sheet.yearly
         ? `Tahun ${filters.year}`
         : `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
@@ -237,7 +251,7 @@ export function LogistikJadwalSheetPage({
         }
 
         router.get(
-            routes.index(sheet.key).url,
+            routes.index().url,
             { ...query, ...patch },
             { preserveScroll: true },
         );
@@ -420,7 +434,7 @@ export function LogistikJadwalSheetPage({
               };
 
         setSaving(true);
-        router.post(routes.store(sheet.key).url, payload, {
+        router.post(routes.store().url, payload, {
             forceFormData: hasFiles,
             preserveScroll: true,
             onSuccess: (page) => {
@@ -677,7 +691,7 @@ export function LogistikJadwalSheetPage({
                         e.target.value === '' ? null : Number(e.target.value),
                 })
             }
-            className={`${cellInput} text-center font-semibold`}
+            className={`${cellInput} [appearance:textfield] text-center font-semibold md:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
             disabled={!can_write}
         />
     );
@@ -1398,29 +1412,41 @@ export function LogistikJadwalSheetPage({
         );
     };
 
+    // Fixed widths: the whole month fits a 1366 px laptop without scrolling.
     const renderAplikasi = () => (
-        <table className="excel-sheet w-full min-w-[1300px] border-collapse text-xs">
-            <thead className="bg-yellow-200 text-center text-[11px] font-semibold text-slate-900">
+        <table className="excel-sheet w-full min-w-[1040px] table-fixed border-collapse text-xs">
+            <colgroup>
+                <col className="w-8" />
+                <col className="w-[136px]" />
+                {columns.map((column) => (
+                    <col key={column.col} className="w-[22px]" />
+                ))}
+                <col className="w-[50px]" />
+                <col className="w-[60px]" />
+                <col className="w-[52px]" />
+                {can_write && <col className="w-7" />}
+            </colgroup>
+            <thead className="text-center text-[11px] font-semibold [&_th]:bg-[#ed7d31] [&_th]:text-black">
                 <tr>
-                    <th rowSpan={2} className={`${th} w-10`}>
+                    <th rowSpan={2} className={th}>
                         No
                     </th>
-                    <th rowSpan={2} className={`${th} min-w-44`}>
+                    <th rowSpan={2} className={th}>
                         {sheet.row_label}
                     </th>
                     <th colSpan={columns.length} className={th}>
                         {periodLabel.toUpperCase()}
                     </th>
-                    <th rowSpan={2} className={`${th} w-16`}>
+                    <th rowSpan={2} className={`${th} px-0 text-[10px]`}>
                         TARGET
                     </th>
-                    <th rowSpan={2} className={`${th} w-16`}>
+                    <th rowSpan={2} className={`${th} px-0 text-[10px]`}>
                         REALISASI
                     </th>
-                    <th rowSpan={2} className={`${th} w-16`}>
+                    <th rowSpan={2} className={`${th} px-0 text-[10px]`}>
                         A. KINERJA
                     </th>
-                    {can_write && <th rowSpan={2} className={`${th} w-9`} />}
+                    {can_write && <th rowSpan={2} className={th} />}
                 </tr>
                 {dayHeaders(false)}
             </thead>
@@ -2052,7 +2078,7 @@ export function LogistikJadwalSheetPage({
                     onRemoveNewPhoto={removeNewPhoto}
                     onSave={save}
                     onExportExcel={exportExcel}
-                    pdfUrl={routes.pdf(sheet.key, { query }).url}
+                    pdfUrl={routes.pdf({ query }).url}
                 />
             </>
         );
@@ -2137,13 +2163,13 @@ export function LogistikJadwalSheetPage({
                         </span>
                     )}
                     <ExportActions
-                        pdfUrl={routes.pdf(sheet.key, { query }).url}
+                        pdfUrl={routes.pdf({ query }).url}
                         name={sheet.title}
                         dirty={dirty}
                     >
                         <Button
                             variant="outline"
-                            onClick={() => router.get(menuIndex, query)}
+                            onClick={() => router.get(routes.menu().url, query)}
                         >
                             Kembali
                         </Button>

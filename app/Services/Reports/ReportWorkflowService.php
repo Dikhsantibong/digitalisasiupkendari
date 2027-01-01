@@ -169,6 +169,10 @@ class ReportWorkflowService
         $workflow = $this->find($module, $unit->id, $month, $year);
         abort_unless($this->canSubmit($user, $module, $unit, $workflow), 403);
 
+        if (app(ReportPeriodLock::class)->locks($user, $month, $year)) {
+            throw ValidationException::withMessages(['workflow' => ReportPeriodLock::message($month, $year)]);
+        }
+
         if (! $module->hasSavedDocument($unit->id, $month, $year)) {
             throw ValidationException::withMessages(['workflow' => 'Simpan dokumen laporan terlebih dahulu sebelum diajukan.']);
         }

@@ -30,6 +30,7 @@ use App\Models\HarPrelubeTest;
 use App\Models\HarTimingInjectionPump;
 use App\Models\HarVibration;
 use App\Models\Holiday;
+use App\Models\InputAplikasi;
 use App\Models\Machine;
 use App\Models\MaintenanceAttachment;
 use App\Models\MaintenanceSchedule;
@@ -809,8 +810,7 @@ class HarReportBuilder
         }
 
         // 9. Laporan Input Data Aplikasi Online Pemeliharaan
-        $target9 = 19;
-        $realisasi9 = 19;
+        $aplikasi = InputAplikasi::totals('har', $unit->id, $year, $month);
 
         $items = [
             ['no' => 1, 'diskripsi' => 'Jadwal Kegiatran Pemeliharaan', 'target' => $target1, 'realisasi' => $realisasi1],
@@ -821,7 +821,7 @@ class HarReportBuilder
             ['no' => 6, 'diskripsi' => 'Jadwal Pembuatan IK Pemeliharaan Kit', 'target' => $target6, 'realisasi' => $realisasi6],
             ['no' => 7, 'diskripsi' => 'Jadwal Pemeriksaan Instalasi Black Start', 'target' => $target7, 'realisasi' => $realisasi7],
             ['no' => 8, 'diskripsi' => 'Ratio Work Order (Closed Work Order/Total Work Order)', 'target' => $target8, 'realisasi' => $realisasi8],
-            ['no' => 9, 'diskripsi' => 'Laporan Input Data Aplikasi Online Pemeliharaan', 'target' => $target9, 'realisasi' => $realisasi9],
+            ['no' => 9, 'diskripsi' => 'Laporan Input Data Aplikasi Online Pemeliharaan', 'target' => $aplikasi['target'] ?? 0, 'realisasi' => $aplikasi['realisasi'] ?? 0],
         ];
 
         $rows = [];

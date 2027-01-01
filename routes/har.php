@@ -6,6 +6,7 @@ use App\Http\Controllers\Har\DailyMeetingController;
 use App\Http\Controllers\Har\DocumentController;
 use App\Http\Controllers\Har\FlmOperasiController;
 use App\Http\Controllers\Har\FormulirController;
+use App\Http\Controllers\Har\InputAplikasiController;
 use App\Http\Controllers\Har\InputHubController;
 use App\Http\Controllers\Har\InputLogistikController;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
@@ -37,6 +38,7 @@ use App\Http\Controllers\Har\TabelController;
 use App\Http\Controllers\Har\WorkOrderController;
 use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Http\Controllers\PengusahaanController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use App\Support\HarLembar\HarLembars;
 use App\Support\HarTabel\HarTabels;
 use Illuminate\Support\Facades\Route;
@@ -167,6 +169,11 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/material-peralatan/pdf', [MaterialPeralatanController::class, 'pdf'])->name('input.material-peralatan.pdf');
         Route::delete('input/material-peralatan/{materialPeralatan}', [MaterialPeralatanController::class, 'destroy'])->whereNumber('materialPeralatan')->name('input.material-peralatan.destroy');
 
+        // Laporan Input Data Aplikasi Online Pemeliharaan (user, 2027-01-02).
+        Route::get('input/input-aplikasi', [InputAplikasiController::class, 'index'])->name('input.input-aplikasi.index');
+        Route::post('input/input-aplikasi', [InputAplikasiController::class, 'store'])->name('input.input-aplikasi.store');
+        Route::get('input/input-aplikasi/pdf', [InputAplikasiController::class, 'pdf'])->name('input.input-aplikasi.pdf');
+
         // Laporan Kondisi Abnormal dan Gangguan Pembangkit: shared with Input Operasi → Kondisi Abnormal & Gangguan.
         Route::get('input/abnormal-gangguan', [AbnormalGangguanController::class, 'index'])->name('input.abnormal-gangguan.index');
         Route::post('input/abnormal-gangguan', [AbnormalGangguanController::class, 'store'])->name('input.abnormal-gangguan.store');
@@ -196,18 +203,21 @@ Route::middleware(['auth', 'verified'])
         // Akses 2 — Pengusahaan (TL & Staf): hub per menu section.
         Route::get('pengusahaan/{section}', [PengusahaanController::class, 'index'])->name('pengusahaan.index')
             ->defaults('module', 'har')->whereIn('section', array_keys(PengusahaanController::SECTIONS));
-        Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
-        Route::get('laporan/bulanan', [LaporanController::class, 'monthly'])->name('laporan.monthly');
+        // A month not open yet is refused here (ReportPeriodLock).
+        Route::middleware(EnsureReportPeriodIsOpen::class)->group(function (): void {
+            Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::get('laporan/bulanan', [LaporanController::class, 'monthly'])->name('laporan.monthly');
 
-        Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
-        Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
-        Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
-        Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
+            Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
+            Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
+            Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
+            Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
 
-        Route::get('laporan/pengusahaan', [LaporanPengusahaanController::class, 'edit'])->name('laporan.pengusahaan.edit');
-        Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
-        Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
-        Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
+            Route::get('laporan/pengusahaan', [LaporanPengusahaanController::class, 'edit'])->name('laporan.pengusahaan.edit');
+            Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
+            Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
+            Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
+        });
 
         // Template Patrol Check PEMELIHARAAN (Master Data, user 2026-12-02): item Laporan Patrol Check Pemeliharaan per mesin.
         Route::get('template-patrol-check', [PatrolCheckTemplateController::class, 'index'])->name('patrol-check-template.index');

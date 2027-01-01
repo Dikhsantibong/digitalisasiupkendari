@@ -1,10 +1,11 @@
-import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart, FileText, FlaskConical, PhoneCall, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
+import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart, FileText, FlaskConical, MonitorCheck, PhoneCall, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
     harPdmMeasurementMenus,
     PEMELIHARAAN_MENUS,
 } from '@/layouts/mobile/menus/pemeliharaan';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import harInputAplikasi from '@/routes/har/input/input-aplikasi';
 import harInstruksiKerja from '@/routes/har/input/instruksi-kerja';
 import harJadwal from '@/routes/har/jadwal';
 import harJadwalLembar from '@/routes/har/jadwal/lembar';
@@ -73,6 +74,18 @@ export const HAR_PROJECT_MENUS: MobileMenu[] = [
         tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
         href: harInstruksiKerja.index().url,
         component: 'har/input/instruksi-kerja/index',
+        permission: 'har.input.view',
+    },
+    {
+        key: 'harp-input-aplikasi',
+        group: 'harp-input',
+        title: 'Input Data Aplikasi Online Pemeliharaan',
+        short: 'Data Aplikasi',
+        description: 'Tanggal aplikasi sudah diisi datanya',
+        icon: MonitorCheck,
+        tone: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
+        href: harInputAplikasi.index().url,
+        component: 'har/input/input-aplikasi/index',
         permission: 'har.input.view',
     },
     {

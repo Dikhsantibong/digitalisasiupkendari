@@ -5,6 +5,7 @@ namespace App\Services\Har;
 use App\Models\HarLembarRow;
 use App\Models\HarMaterialPeralatan;
 use App\Models\HarTabelRow;
+use App\Models\InputAplikasi;
 use App\Models\KondisiAbnormal;
 use App\Models\Unit;
 use App\Services\Reports\Chart3d;
@@ -259,11 +260,8 @@ class HarResumeStatistik
         $checked = $materials->whereNotNull('checked_at')->count();
         $rows[] = $this->row('Material & Peralatan Tercatat', null, $materials->count(), 'barang', $checked === 0 ? 'Kelengkapan belum diperiksa' : "{$checked} kelengkapan diperiksa", $materials->isNotEmpty());
 
-        // Part of the resume of the kontrak; only a unit that lists the work in its Jadwal Kegiatan has a figure for it.
-        $online = collect($report['jadwal']['harian']['rows'])->filter(fn (array $row): bool => (bool) preg_match('/aplikasi|online|maximo/i', (string) $row['kegiatan']));
-        if ($online->isNotEmpty()) {
-            $rows[] = $this->row('Input Data Aplikasi Online Pemeliharaan', (int) $online->sum('target'), (int) $online->sum('realisasi_count'), 'kali', 'Dari Jadwal Kegiatan', $report['jadwal']['harian']['saved']);
-        }
+        $online = InputAplikasi::totals('har', $unit->id, $report['period']['year'], $report['period']['month']);
+        $rows[] = $this->row('Input Data Aplikasi Online Pemeliharaan', $online['target'] ?? 0, $online['realisasi'] ?? 0, 'kali', ($online['aplikasi'] ?? 0).' aplikasi', $online !== null);
 
         return $rows;
     }

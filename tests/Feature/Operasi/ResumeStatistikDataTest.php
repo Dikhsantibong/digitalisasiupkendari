@@ -34,7 +34,7 @@ class ResumeStatistikDataTest extends TestCase
     {
         $unit = Unit::factory()->create();
 
-        $tables = app(OperasiReportTables::class)->build($unit, 11, 2026, 0);
+        $tables = app(OperasiReportTables::class)->build($unit, 11, 2026);
         $rows = collect($tables['resume']['rows'])->keyBy('deskripsi');
 
         foreach ([
@@ -47,19 +47,21 @@ class ResumeStatistikDataTest extends TestCase
             'Jadwal Pembuatan Data Teknis',
             'Jadwal Pemeriksaan Instalasi Blackstart',
             'Jadwal Pelaksanaan Performance Test Mesin Pembangkit',
+            'Input Data Aplikasi Pembangkit',
         ] as $deskripsi) {
             $this->assertSame(0, $rows[$deskripsi]['target'], $deskripsi);
             $this->assertSame(0, $rows[$deskripsi]['realisasi'], $deskripsi);
         }
 
-        $this->assertSame(30, $rows['Input Data Aplikasi Pembangkit']['target']);
-        $this->assertSame(0, $rows['Input Data Aplikasi Pembangkit']['realisasi']);
+        $this->assertCount(11, $rows);
+        $this->assertSame(['target' => 0.0, 'realisasi' => 0.0, 'analisa' => '-'], $tables['resume']['summary']);
+        $this->assertSame('Belum ada kegiatan operasi yang dijadwalkan bulan ini.', $tables['resume']['kesimpulan']);
     }
 
     public function test_resume_counts_the_5s5r_jadwal_only_once_it_is_saved(): void
     {
         $unit = Unit::factory()->create();
-        $row = fn (): array => collect(app(OperasiReportTables::class)->build($unit, 11, 2026, 0)['resume']['rows'])->keyBy('deskripsi')['Jadwal 5S5R'];
+        $row = fn (): array => collect(app(OperasiReportTables::class)->build($unit, 11, 2026)['resume']['rows'])->keyBy('deskripsi')['Jadwal 5S5R'];
 
         // The default rows (one per regu, target 4) printed before saving do not count.
         $this->assertSame([0, 0], [$row()['target'], $row()['realisasi']]);
@@ -138,14 +140,12 @@ class ResumeStatistikDataTest extends TestCase
 
         $this->assertSame(2, $engineDaysFilled);
 
-        $tables = app(OperasiReportTables::class)->build($unit, 1, 2026, $engineDaysFilled);
+        $tables = app(OperasiReportTables::class)->build($unit, 1, 2026);
         $rows = collect($tables['resume']['rows'])->keyBy('deskripsi');
 
-        $this->assertSame([31, 2, '6%'], [
-            $rows['Input Data Aplikasi Pembangkit']['target'],
-            $rows['Input Data Aplikasi Pembangkit']['realisasi'],
-            $rows['Input Data Aplikasi Pembangkit']['analisa'],
-        ]);
+        // (67 + 33 + 25) / 3: Input Data Aplikasi counts its own sheet, not the days of the engine report (user, 2027-01-02).
+        $this->assertSame([0, 0], [$rows['Input Data Aplikasi Pembangkit']['target'], $rows['Input Data Aplikasi Pembangkit']['realisasi']]);
+        $this->assertSame('42%', $tables['resume']['summary']['analisa']);
         $this->assertSame([3, 2, '67%'], [
             $rows['Jadwal Instruksi Kerja (IK)']['target'],
             $rows['Jadwal Instruksi Kerja (IK)']['realisasi'],
@@ -176,7 +176,7 @@ class ResumeStatistikDataTest extends TestCase
             'beban_50' => ['1'], 'beban_75' => ['1'], 'beban_100' => ['1'], 'realisasi' => [],
         ]);
 
-        $row = collect(app(OperasiReportTables::class)->build($unit, 1, 2026, 0)['resume']['rows'])
+        $row = collect(app(OperasiReportTables::class)->build($unit, 1, 2026)['resume']['rows'])
             ->keyBy('deskripsi')['Jadwal Pelaksanaan Performance Test Mesin Pembangkit'];
 
         $this->assertSame([2, 1, '50%'], [$row['target'], $row['realisasi'], $row['analisa']]);
@@ -201,7 +201,7 @@ class ResumeStatistikDataTest extends TestCase
                 ],
             ])->assertRedirect();
 
-            $row = collect(app(OperasiReportTables::class)->build($unit, 12, 2026, 0)['resume']['rows'])
+            $row = collect(app(OperasiReportTables::class)->build($unit, 12, 2026)['resume']['rows'])
                 ->keyBy('deskripsi')['Jadwal Pelaksanaan Performance Test Mesin Pembangkit'];
 
             return [$row['target'], $row['realisasi'], $row['analisa']];

@@ -48,13 +48,15 @@ export async function downloadUlPpt(
     );
     const logos = (slide: Slide, small = true) => {
         const h = small ? 0.42 : 0.8;
+        // sidebar-logo.png is 985 × 253 px.
+        const w = (h * 985) / 253;
 
         if (pln) {
             slide.addImage({
                 data: `data:image/png;base64,${pln}`,
-                x: small ? 0.35 : (W - h * 3.4) / 2,
+                x: small ? 0.35 : (W - w) / 2,
                 y: small ? 0.18 : 0.6,
-                w: h * 3.4,
+                w,
                 h,
             });
         }
@@ -273,19 +275,16 @@ export async function downloadUlPpt(
         color: 'CBD5E1',
         align: 'center',
     });
-    cover.addText(
-        'PT PLN Nusantara Power — UP Kendari · Jasa Pendukung Teknis 6 Site Pembangkit',
-        {
-            x: 0.8,
-            y: H - 0.45,
-            w: W - 1.6,
-            h: 0.35,
-            fontFace: FONT,
-            fontSize: 11,
-            color: 'FFFFFF',
-            align: 'center',
-        },
-    );
+    cover.addText('PLN Nusantara Power UP Kendari', {
+        x: 0.8,
+        y: H - 0.45,
+        w: W - 1.6,
+        h: 0.35,
+        fontFace: FONT,
+        fontSize: 11,
+        color: 'FFFFFF',
+        align: 'center',
+    });
 
     // 2. Agenda
     const agenda = content('Agenda', 'Isi laporan bulan ini');

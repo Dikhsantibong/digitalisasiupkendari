@@ -1,8 +1,7 @@
 import { router } from '@inertiajs/react';
-import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+import { ReportPeriodNotice } from '@/components/laporan/report-period-notice';
+import { OperasiSelect } from '@/components/operasi/filter-select';
+import { useReportPeriodLock } from '@/hooks/use-report-period-lock';
 import type { IdName } from '@/types';
 
 export type UlFiltersValue = { ul_id: number; month: number; year: number };
@@ -21,6 +20,7 @@ export function UlFilters({
     filters: UlFiltersValue;
     options: { uls: IdName[]; years: number[] };
 }) {
+    const period = useReportPeriodLock();
     const visit = (patch: Partial<UlFiltersValue>) =>
         router.get(
             url,
@@ -46,20 +46,17 @@ export function UlFilters({
                 label="Bulan"
                 value={String(filters.month)}
                 onChange={(value) => visit({ month: Number(value) })}
-                options={OPERASI_MONTHS.map((label, index) => ({
-                    value: String(index + 1),
-                    label,
-                }))}
+                options={period.monthOptions(filters.year)}
             />
             <OperasiSelect
                 label="Tahun"
                 value={String(filters.year)}
-                onChange={(value) => visit({ year: Number(value) })}
-                options={options.years.map((year) => ({
-                    value: String(year),
-                    label: String(year),
-                }))}
+                onChange={(value) =>
+                    visit(period.inYear(Number(value), filters.month))
+                }
+                options={period.yearOptions(options.years)}
             />
+            <ReportPeriodNotice />
         </div>
     );
 }

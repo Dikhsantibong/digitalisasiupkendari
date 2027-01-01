@@ -48,7 +48,7 @@
     @include('reports.ul-document.kop', ['ulName' => $ulName, 'title' => 'LEMBAR PENGESAHAN'])
 
     <div class="k3-pengesahan-body">
-        <div style="font-weight: bold; margin-bottom: 14px; text-transform: uppercase;">JASA PENDUKUNG TEKNIS 6 SITE - {{ $ulName }}</div>
+        <div style="font-weight: bold; margin-bottom: 14px; text-transform: uppercase;">{{ \App\Services\Reports\UlReportDocumentBuilder::KOP }} - {{ $ulName }}</div>
         <div style="margin-bottom: 14px;">Dengan ini menyatakan bahwa :</div>
         <div style="font-weight: bold; margin-bottom: 16px;">1. {{ mb_strtoupper($report['title']) }} — {{ mb_strtoupper($ulName) }}</div>
         <div style="margin-bottom: 16px; text-align: justify; line-height: 1.6;">Telah disusun berdasarkan data input Laporan Project dan Laporan Divisi seluruh unit pembangkit di bawah {{ $ulName }} ({{ collect($report['units'])->pluck('name')->join(', ') ?: '-' }}) periode {{ $report['period']['label'] }}.</div>
@@ -70,15 +70,13 @@
         @if ($part['kpis'] !== [])
             <div class="ul-h">A. Indikator Utama (Akumulasi UL)</div>
             <table class="ul-table">
-                <tr><th>Indikator</th><th>Bulan Ini (Akumulasi UL)</th><th>Rata-rata per Unit</th><th>Bulan Lalu</th><th>Perubahan</th><th>Penilaian</th></tr>
+                <tr><th>Indikator</th><th>Bulan Ini (Akumulasi UL)</th><th>Rata-rata per Unit</th><th>Bulan Lalu</th></tr>
                 @foreach ($part['kpis'] as $kpi)
                     <tr>
                         <td>{{ $kpi['label'] }}</td>
                         <td class="r"><strong>{{ $kpi['value'] }}</strong></td>
                         <td class="r">{{ $kpi['average'] ?? '—' }}</td>
                         <td class="r">{{ $kpi['previous'] }}</td>
-                        <td class="c">{{ $kpi['delta'] === null ? '—' : ($kpi['trend'] === 'naik' ? '▲ ' : ($kpi['trend'] === 'turun' ? '▼ ' : '■ ')).number_format(abs($kpi['delta']), 1, ',', '.').'%' }}</td>
-                        <td class="c">{{ $kpi['assessment'] ? ucfirst($kpi['assessment']) : '—' }}</td>
                     </tr>
                 @endforeach
             </table>

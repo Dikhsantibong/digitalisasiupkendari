@@ -3,6 +3,7 @@
 namespace App\Services\Operasi;
 
 use App\Enums\ScheduleGroupType;
+use App\Models\InputAplikasi;
 use App\Models\KondisiAbnormal;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiBlackstartJadwal;
@@ -53,10 +54,9 @@ class OperasiReportSections
     }
 
     /**
-     * @param  array<string, mixed>  $engineReport  the MonthlyEngineReport payload (for "Input data aplikasi pembangkit")
      * @return array<string, mixed>
      */
-    public function build(Unit $unit, int $month, int $year, array $engineReport = []): array
+    public function build(Unit $unit, int $month, int $year): array
     {
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
@@ -69,9 +69,7 @@ class OperasiReportSections
         );
         $dataTeknis = $this->yearPlanRows(OperasiDataTeknis::query(), $unit->id, $year);
         $blackstart = $this->blackstart($unit->id, $month, $year);
-        $engineDaysFilled = collect($engineReport['rows'] ?? [])
-            ->filter(fn (array $row): bool => (bool) ($row['is_complete'] ?? (($row['kwh_produksi_stand_akhir'] ?? null) !== null)))
-            ->count();
+        $aplikasi = InputAplikasi::totals('operasi', $unit->id, $year, $month);
 
         return [
             'days_in_month' => $daysInMonth,
@@ -93,7 +91,7 @@ class OperasiReportSections
                 'Jadwal Meeting Shift' => $this->totals(array_filter($meetingShift, fn (array $r): bool => $r['row_type'] !== 'shift'), 'target', 'realisasi'),
                 'Jadwal Inventarisasi Tools & Material Operasi' => $this->totals($inventarisasi, 'target', 'realisasi_count'),
                 'Pemeriksaan Instalasi Blackstart' => $this->totals($blackstart, 'rencana_bulan', 'realisasi_bulan'),
-                'Input Data Aplikasi Pembangkit (hari terisi)' => $engineDaysFilled > 0 ? [$daysInMonth, $engineDaysFilled] : null,
+                'Input Data Aplikasi Pembangkit' => $aplikasi === null ? null : [$aplikasi['target'], $aplikasi['realisasi']],
             ]),
         ];
     }

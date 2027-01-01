@@ -21,6 +21,7 @@ use App\Http\Controllers\RiwayatController;
 use App\Http\Controllers\SignatureVerificationController;
 use App\Http\Controllers\SlaController;
 use App\Http\Controllers\WhatsappWebhookController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use App\Services\Reports\ModuleResume;
 use App\Services\Reports\SlaCatalog;
 use App\Services\Reports\UlReport;
@@ -73,7 +74,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('pantau')->name('portal.')->group(function (): void {
         Route::get('/', [PortalController::class, 'index'])->name('index');
         Route::get('ringkasan', [PortalController::class, 'overview'])->name('overview');
-        Route::get('laporan', [PortalController::class, 'laporan'])->name('laporan');
+        Route::get('laporan', [PortalController::class, 'laporan'])->middleware(EnsureReportPeriodIsOpen::class)->name('laporan');
         Route::get('data-input', [PortalController::class, 'input'])->name('input');
     });
 
@@ -130,10 +131,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         });
 
     // Satu menu Laporan (Project Leader): seluruh laporan per modul untuk satu unit & bulan.
-    Route::get('laporan', [LaporanHubController::class, 'index'])->name('laporan.hub');
+    Route::get('laporan', [LaporanHubController::class, 'index'])->middleware(EnsureReportPeriodIsOpen::class)->name('laporan.hub');
 
     // Laporan UL (Admin UL & Super Admin): Pengusahaan Pembangkit, Logistik, K3L dari seluruh unit di bawah UL + PPT bulanan — PRD.md §8.13.
-    Route::prefix('laporan-ul')->name('laporan-ul.')->group(function (): void {
+    Route::prefix('laporan-ul')->name('laporan-ul.')->middleware(EnsureReportPeriodIsOpen::class)->group(function (): void {
         Route::get('/', [LaporanUlController::class, 'index'])->name('index');
         Route::get('ppt-data', [LaporanUlController::class, 'pptData'])->name('ppt-data');
         Route::prefix('{kind}')->whereIn('kind', array_keys(UlReport::KINDS))->group(function (): void {

@@ -40,8 +40,6 @@ class LaporanUlController extends Controller
     use DefersReportDocument;
     use EmbedsReportLogo;
 
-    private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN UNIT LAYANAN';
-
     public function __construct(
         private readonly UlReport $report,
         private readonly UlReportDocumentBuilder $builder,
@@ -91,7 +89,7 @@ class LaporanUlController extends Controller
                         : $this->builder->bodyHtml($data),
                     'content_styles' => $this->builder->contentStyles(),
                     'letterhead' => $this->builder->letterhead($data),
-                    'grid' => $record?->content_grid ?? $this->builder->grid($data),
+                    'grid' => $record?->content_grid !== null ? $this->builder->savedGrid($record->content_grid) : $this->builder->grid($data),
                 ];
             }),
             'format' => $record?->format ?? 'html',
@@ -109,10 +107,11 @@ class LaporanUlController extends Controller
         $record = $this->current($document);
         $data = $this->builder->build($kind, $ul, $month, $year, $document, $request->user());
         $styles = $this->builder->contentStyles();
+        $footer = UlReportDocumentBuilder::footer($ul);
 
         $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
         $body = $isGrid
-            ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid))
+            ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($this->builder->savedGrid($record->content_grid)))
             : $this->embedAssets($record?->content_html !== null
                 ? $this->builder->savedBody($kind, $record->content_html, $data)
                 : $this->builder->bodyHtml($data));
@@ -123,10 +122,10 @@ class LaporanUlController extends Controller
         return app(BackgroundReportPdf::class)->respond(
             $request,
             "ul-{$kind}-{$ul->id}-{$year}-{$month}",
-            [$isGrid ? 'grid' : 'text', $styles, $body],
+            [$isGrid ? 'grid' : 'text', $styles, $body, $footer],
             static fn (): string => $isGrid
-                ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
-                : $merger->renderSections($styles, $body, 'ul-section', 'ul-landscape', self::FOOTER, unnumberedPages: 1),
+                ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], $footer)
+                : $merger->renderSections($styles, $body, 'ul-section', 'ul-landscape', $footer, unnumberedPages: 1),
             $filename,
         );
     }

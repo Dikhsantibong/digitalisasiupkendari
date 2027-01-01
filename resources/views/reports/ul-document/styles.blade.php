@@ -3,6 +3,9 @@
 @include('k3.laporan.styles')
 @include('reports.partials.pengusahaan-cover-styles', ['bleed' => '-16mm -12mm -22mm -12mm'])
 .pdm-kop-logo-right img { max-height: 42px; max-width: 120px; }
+/* One width, the height follows; !important also covers the size kept inline in a saved document. */
+.kop-logo-left { width: 190px; }
+.kop-logo-left img { width: 190px !important; height: auto !important; max-width: none !important; max-height: none !important; }
 .ul-h { font-size: 10pt; font-weight: bold; color: #0b2545; margin: 10px 0 4px; }
 .ul-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
 .ul-table th, .ul-table td { border: 0.7px solid #000; padding: 2px 4px; font-size: 8pt; }

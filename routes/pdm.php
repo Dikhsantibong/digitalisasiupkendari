@@ -3,6 +3,7 @@
 use App\Http\Controllers\Pdm\DocumentController;
 use App\Http\Controllers\Pdm\FormInputController;
 use App\Http\Controllers\Pdm\FormulirHubController;
+use App\Http\Controllers\Pdm\InputAplikasiController;
 use App\Http\Controllers\Pdm\InputHubController;
 use App\Http\Controllers\Pdm\InstruksiKerjaController;
 use App\Http\Controllers\Pdm\JadwalController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Pdm\PermitToWorkController;
 use App\Http\Controllers\Pdm\Program5s5rController;
 use App\Http\Controllers\Pdm\RealisasiPrediktifController;
 use App\Http\Controllers\Pdm\SampleMonitoringController;
+use App\Http\Middleware\EnsureReportPeriodIsOpen;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -73,6 +75,10 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/realisasi-prediktif', [RealisasiPrediktifController::class, 'index'])->name('input.realisasi-prediktif.index');
         Route::post('input/realisasi-prediktif', [RealisasiPrediktifController::class, 'store'])->name('input.realisasi-prediktif.store');
         Route::get('input/realisasi-prediktif/pdf', [RealisasiPrediktifController::class, 'pdf'])->name('input.realisasi-prediktif.pdf');
+        // Laporan Input Data Aplikasi PdM Pembangkit (user, 2027-01-02).
+        Route::get('input/input-aplikasi', [InputAplikasiController::class, 'index'])->name('input.input-aplikasi.index');
+        Route::post('input/input-aplikasi', [InputAplikasiController::class, 'store'])->name('input.input-aplikasi.store');
+        Route::get('input/input-aplikasi/pdf', [InputAplikasiController::class, 'pdf'])->name('input.input-aplikasi.pdf');
         Route::get('input/forms/{form}', [FormInputController::class, 'index'])->name('input.forms.index');
         Route::post('input/forms/{form}', [FormInputController::class, 'store'])->name('input.forms.store');
         Route::delete('input/forms/{form}', [FormInputController::class, 'destroy'])->name('input.forms.destroy');
@@ -92,9 +98,12 @@ Route::middleware(['auth', 'verified'])
             Route::delete("formulir/{$slug}/{record}", [$controller, 'destroy'])->name("formulir.{$slug}.destroy")->whereNumber('record');
         }
 
-        Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
-        Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
-        Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
-        Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
-        Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
+        // A month not open yet is refused here (ReportPeriodLock).
+        Route::middleware(EnsureReportPeriodIsOpen::class)->group(function (): void {
+            Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
+            Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');
+            Route::post('laporan/dokumen/muat-ulang', [DocumentController::class, 'regenerate'])->name('laporan.document.regenerate');
+            Route::get('laporan/dokumen/pdf', [DocumentController::class, 'pdf'])->name('laporan.document.pdf');
+        });
     });
