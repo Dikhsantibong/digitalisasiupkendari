@@ -62,6 +62,8 @@ type Template = {
     name: string;
     description: string | null;
     is_default: boolean;
+    /** Filled as one sheet for all mesin of this unit (PLTD Langara); null = a form per mesin. */
+    unit: string | null;
     time_slots: string[];
     sheets: SheetDef[];
     patrol_items: { system: string; peralatan: string }[];
@@ -278,7 +280,10 @@ function TemplateList({
                             {t.sheets.length > 1
                                 ? `${t.sheets.length} lembar`
                                 : `${t.time_slots.length} jam`}{' '}
-                            · {count} mesin
+                            ·{' '}
+                            {t.unit
+                                ? `${t.unit}, semua mesin`
+                                : `${count} mesin`}
                         </div>
                     </button>
                 );
@@ -1317,7 +1322,13 @@ function TemplateEditor({
 
             {tab === 'mesin' && (
                 <div className="flex flex-col gap-3">
-                    {template.is_default ? (
+                    {template.unit ? (
+                        <p className="text-[12.5px] text-muted-foreground">
+                            Form ini diisi satu lembar per hari untuk semua
+                            mesin {template.unit}, di menu Logsheet Operator.
+                            Tidak perlu dipasangkan ke mesin.
+                        </p>
+                    ) : template.is_default ? (
                         <p className="text-[12.5px] text-muted-foreground">
                             Template bawaan dipakai oleh semua mesin yang belum
                             diberi template lain:{' '}
@@ -1333,7 +1344,7 @@ function TemplateEditor({
                             tidak dicentang kembali ke template bawaan.
                         </p>
                     )}
-                    {!template.is_default && (
+                    {!template.is_default && !template.unit && (
                         <div className="grid gap-3 md:grid-cols-2">
                             {units.map(([unit, list]) => (
                                 <div

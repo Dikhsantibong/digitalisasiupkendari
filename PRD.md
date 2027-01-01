@@ -937,6 +937,19 @@ Detail Logsheet:
   Satu lembar, tampilan halaman, PDF & Excel-nya sama dengan template bawaan (`LogsheetTemplate::hasFlatHead()`).
   Bacaan logsheet lama unit ini ikut dipindah ke template barunya. Template bawaan tetap dipakai unit lain yang
   belum punya template sendiri dan tidak berubah.
+- **Logsheet satu lembar untuk semua mesin** (user 2027-01-01, PLTD Langara): form **Beban Mesin dan Penyulang**
+  (FMKD-306-14.2.1-Ff Rev. 01, template `beban-mesin-penyulang-pltd-langara`) diisi **sekali per jam untuk seluruh
+  mesin** (01:00–24:00), bukan per mesin. Kolomnya: beban MAN #1–2, Caterpillar, Cummins #1–2, Mitsubishi #1–2,
+  TOTAL (kW), Feeder Langara dan Feeder Munse (Load, R, S, T), TEG., FREQ., KET.
+  - Di halaman Logsheet Operator (desktop & HP, operator & peninjau) unit ini mendapat pilihan **Per Mesin |
+    Beban Mesin dan Penyulang**, lengkap dengan jumlah jam terisi. Unit lain tidak berubah.
+  - Tidak memakai status mesin: tanpa Langkah 1 dan tetap bisa diisi saat mesin tidak beroperasi. Kunci jam 90 menit,
+    koreksi, mode koreksi, dan hak akses sama dengan logsheet per mesin.
+  - **TOTAL** terisi sendiri dari beban mesin saat diketik dan masih dapat diubah.
+  - PDF & Excel memakai kop form aslinya; ekspor "Semua Mesin" PLTD Langara ikut memuat lembar ini di akhir.
+  - Ditandai `logsheet_templates.unit_id`; isiannya di `operator_unit_logsheets` & `operator_unit_logsheet_readings`,
+    terpisah dari logsheet per mesin. Karena itu Beban Tertinggi, Jam Mesin, kWh, kepatuhan, pengingat, dan monitoring
+    tetap dihitung dari logsheet per mesin saja.
 - Kode parameter **LOAD** (beban) — serta **L01_BEBAN** Lokal 01 PLTD Poasia — dibaca Beban Tertinggi Operasi dari semua template; **KWH_METER** (dan **L01_KWH_INCOMING_EXPORT** pada Lokal 01 PLTD Poasia) untuk
   ringkasan kWh Meter Akhir.
 - **Template Form Mesin** (menu Master Data, `/operator/template-logsheet`): Super Admin (`setting.manage`)
@@ -3094,6 +3107,7 @@ Aturan data:
 | 2026-12-31 | **Laporan Project Pemeliharaan: Resume Statistik di halaman awal, centang hijau, tanda tangan meeting rapi** (§9). (1) Resume Statistik dua lembar landscape dengan grafik 3D, tepat setelah Sampul, bentuknya sama dengan Laporan Project Operasi dan K3 (`HarResumeStatistik`). Resume lama mencetak angka bawaan bila data kosong (100–136% untuk bulan tanpa isian); kini semua dari data nyata dan yang kosong tertulis *Belum ada input*. (2) Centang di Jadwal Kegiatan, Jadwal Pembuatan IK, dan Patrol Check berlatar hijau seperti halaman inputnya; huruf R di Jadwal IK diganti sel kuning. (3) Tanda tangan di daftar hadir Daily Meeting tidak lagi naik keluar baris dan menutup garis tabel; nomor genap menandatangani di sisi kanan. `BODY_VERSION` tidak dinaikkan agar suntingan dokumen tersimpan tidak hilang: dokumen yang sudah disimpan memakai bentuk baru setelah *Muat Ulang dari Data*. Laporan Pemeliharaan non project tidak berubah. Tes: `Har\ResumeStatistikTest`, `Har\DailyMeetingTest` |
 | 2027-01-01 | **Halaman Persetujuan: terlihat sudah sampai tahap mana dan siapa berikutnya** (§8.10, `components/approval-steps.tsx`, `SuperAdminApprovals`, `ApprovalInbox`, `UlReportWorkflow::queue()`): tiap laporan dan SPKL menampilkan semua tahap dengan jabatan, nama, dan waktu tanda tangan; giliran sekarang berlatar biru, berikutnya ditandai. Satu komponen dipakai halaman Super Admin, antrean penanda tangan, Dashboard, dan panel Jenjang Approval. Di halaman Super Admin absensi dan mutasi menulis siapa yang memutuskan, logsheet menjadi tabel per unit (7 hari pertama, sisanya lewat tombol), dan bagian yang kosong cukup satu kalimat. Alur, izin, dan tombol persetujuan tidak berubah; tidak ada migrasi. Tes: `SuperAdminApprovalsTest`, `FormLemburTest`. |
 | 2027-01-01 | **Master Tangki BBM PLTD Langara diisi** (§8.1 Detail Opname, migrasi `2027_01_01_105842_seed_pltd_langara_fuel_tanks`): 11 tangki bulanan (T-1 s.d. T-11, total 285 KL, Storage). Tangki tiap mesin sengaja tidak dimasukkan (keputusan user di hari yang sama). Jenis BBM mengikuti tangki unit yang sudah ada, supaya jenis BBM di lembar dan laporan tidak berubah. Dua tangki contoh bawaan (*Tangki Timbun #1* dan *Tangki Harian #1*) dinonaktifkan, tidak dihapus, sehingga opname lamanya tetap tersimpan. Tes: `LangaraFuelTanksMigrationTest`. |
+| 2027-01-01 | **Logsheet Beban Mesin dan Penyulang PLTD Langara: satu lembar untuk semua mesin, diisi per jam** (§8.1 Detail Logsheet). Templatenya sudah ada sejak 2026-12-19 tetapi tidak dipakai mesin mana pun sehingga tidak bisa dibuka operator; kini menjadi milik unit (`logsheet_templates.unit_id`) dan muncul sebagai pilihan kedua di Logsheet Operator, di samping Per Mesin. TOTAL terisi sendiri, PDF & Excel memakai kop FMKD-306-14.2.1-Ff. Isian disimpan di tabel sendiri, jadi logsheet per mesin dan semua hitungannya tidak berubah. Migrasi: `2027_01_01_121906_create_operator_unit_logsheets_tables`, `2027_01_01_121909_let_pltd_langara_fill_beban_mesin_penyulang_for_all_machines`. Tes: `LogsheetUnitLangaraTest`. |
 
 ## 17. Standar Teknis
 

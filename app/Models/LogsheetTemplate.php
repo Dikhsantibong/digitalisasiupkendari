@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\MachineStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -13,16 +14,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * through machines.logsheet_template_id; without one they use the default
  * template ({@see LogsheetTemplate::default()}).
  *
+ * A template with a `unit_id` is filled once per hour for that whole unit (user,
+ * 2027-01-01: Beban Mesin dan Penyulang PLTD Langara), next to the logsheets of
+ * its mesin; its readings are {@see OperatorUnitLogsheet} rows.
+ *
  * @property int $id
+ * @property int|null $unit_id
  * @property string $code
  * @property string $name
  * @property string|null $description
+ * @property string|null $document_info No. Dokumen line of the paper form
  * @property list<string>|null $time_slots
  * @property list<array{key: string, name: string, interval?: string|null, slots: list<string>, summary?: bool}>|null $sheets
  * @property list<array{system: string, peralatan: string}>|null $patrol_items
  * @property bool $is_default
  */
-#[Fillable(['code', 'name', 'description', 'time_slots', 'sheets', 'patrol_items', 'is_default'])]
+#[Fillable(['unit_id', 'code', 'name', 'description', 'document_info', 'time_slots', 'sheets', 'patrol_items', 'is_default'])]
 class LogsheetTemplate extends Model
 {
     /**
@@ -72,6 +79,58 @@ class LogsheetTemplate extends Model
     public function machines(): HasMany
     {
         return $this->hasMany(Machine::class, 'logsheet_template_id');
+    }
+
+    /**
+     * @return BelongsTo<Unit, $this>
+     */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
+    }
+
+    /**
+     * The form a unit fills as one sheet for all its mesin, if it has one.
+     */
+    public static function forUnit(int $unitId): ?self
+    {
+        return static::query()->where('unit_id', $unitId)->orderBy('id')->first();
+    }
+
+    /**
+     * What a sheet of the whole unit is called: the template's name without
+     * "Logsheet" and the unit between brackets.
+     */
+    public function unitSheetName(): string
+    {
+        return trim((string) preg_replace(['/^logsheet\s+/i', '/\s*\([^()]*\)\s*$/'], '', $this->name)) ?: $this->name;
+    }
+
+    /**
+     * The kop of a sheet of the whole unit, as on the paper form.
+     *
+     * @return array{title: string, document: string|null}
+     */
+    public function unitSheetHeading(Unit $unit): array
+    {
+        return [
+            'title' => 'FORM LOGSHEET '.mb_strtoupper($this->unitSheetName().' SENTRAL '.$unit->name),
+            'document' => $this->document_info,
+        ];
+    }
+
+    /**
+     * The stand-in for the mesin of a sheet of the whole unit: never saved
+     * (`exists` is false, id 0), so the logsheet code can treat both alike.
+     */
+    public function unitSubject(): Machine
+    {
+        return (new Machine)->forceFill([
+            'id' => 0,
+            'unit_id' => $this->unit_id,
+            'logsheet_template_id' => $this->id,
+            'name' => $this->unitSheetName(),
+        ]);
     }
 
     public static function default(): ?self

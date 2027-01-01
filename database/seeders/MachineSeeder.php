@@ -220,6 +220,9 @@ class MachineSeeder extends Seeder
                     ->whereNull('logsheet_template_id')
                     ->update(['logsheet_template_id' => $templateId]);
             }
+
+            // Beban Mesin dan Penyulang, one sheet for all its mesin: on a fresh database the migration found no unit yet.
+            (require database_path('migrations/2027_01_01_121909_let_pltd_langara_fill_beban_mesin_penyulang_for_all_machines.php'))->up();
         }
     }
 }

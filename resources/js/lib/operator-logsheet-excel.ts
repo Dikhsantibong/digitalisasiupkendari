@@ -21,14 +21,16 @@ import type { LayoutParameter } from '@/lib/logsheet-layout';
 export type LogsheetExcel = {
     unit: string;
     engine: string;
+    /** The sheet filled for all mesin of a unit: its own kop, and no status mesin. */
+    unitSheet?: { title: string; document: string | null } | null;
     logDate?: string;
     shortDate?: string;
     hariTanggal: string;
     shift: string | null;
     operatorName?: string | null;
     status: string;
-    machineStatus?: string;
-    machineStatusLabel?: string;
+    machineStatus?: string | null;
+    machineStatusLabel?: string | null;
     machineStatusNote?: string | null;
     parameters: ({
         id: number;
@@ -196,11 +198,17 @@ function populateLogsheetWorksheet(
 
     addLogos(workbook, sheet, totalCols, logos);
 
-    put(sheet, 2, 1, `LOGSHEET OPERATOR ${data.unit.toUpperCase()}`, {
-        bold: true,
-        size: 13,
-        align: 'center',
-    });
+    put(
+        sheet,
+        2,
+        1,
+        data.unitSheet?.title ?? `LOGSHEET OPERATOR ${data.unit.toUpperCase()}`,
+        {
+            bold: true,
+            size: 13,
+            align: 'center',
+        },
+    );
     mergeCells(sheet, 1, 0, 1, totalCols - 1);
 
     const statusInfo = data.machineStatus
@@ -213,11 +221,16 @@ function populateLogsheetWorksheet(
         ? ` · ${data.sheet.name}${data.sheet.interval ? ` (${data.sheet.interval})` : ''}`
         : '';
 
+    const unitInfo = data.unitSheet
+        ? `${data.unitSheet.document ? `${data.unitSheet.document} · ` : ''}${data.hariTanggal} · Semua mesin · Regu/Shift: ${data.shift ?? '-'}${operatorInfo} · Status: ${data.status}`
+        : null;
+
     put(
         sheet,
         3,
         1,
-        `${data.engine.toUpperCase()} — ${data.hariTanggal} · Regu/Shift: ${data.shift ?? '-'}${statusInfo}${operatorInfo} · Status: ${data.status}${data.grouped && data.templateName ? ` · Form ${data.templateName}` : ''}${sheetInfo}`,
+        unitInfo ??
+            `${data.engine.toUpperCase()} — ${data.hariTanggal} · Regu/Shift: ${data.shift ?? '-'}${statusInfo}${operatorInfo} · Status: ${data.status}${data.grouped && data.templateName ? ` · Form ${data.templateName}` : ''}${sheetInfo}`,
         { size: 9, align: 'center', italic: true, wrap: true },
     );
     mergeCells(sheet, 2, 0, 2, totalCols - 1);
@@ -434,9 +447,11 @@ function populateSummaryWorksheet(
 
     payload.summary.forEach((item, idx) => {
         const r = headerRow + 1 + idx;
-        const statusDesc = item.machine_status_note
-            ? `${item.machine_status_code} - ${item.machine_status_label} (${item.machine_status_note})`
-            : `${item.machine_status_code} - ${item.machine_status_label}`;
+        const statusDesc = !item.machine_status_code
+            ? item.machine_status_label
+            : item.machine_status_note
+              ? `${item.machine_status_code} - ${item.machine_status_label} (${item.machine_status_note})`
+              : `${item.machine_status_code} - ${item.machine_status_label}`;
 
         put(sheet, r, 1, idx + 1, CELL);
         put(sheet, r, 2, item.date_label, CELL);

@@ -73,7 +73,7 @@
                         <td><b>{{ $item['engine'] }}</b></td>
                         <td class="c">{{ $item['shift'] }}</td>
                         <td>
-                            <b>{{ $item['machine_status_code'] }}</b> — {{ $item['machine_status_label'] }}
+                            @if($item['machine_status_code'] !== '')<b>{{ $item['machine_status_code'] }}</b> — @endif{{ $item['machine_status_label'] }}
                             @if(!empty($item['machine_status_note']))
                                 ({{ $item['machine_status_note'] }})
                             @endif

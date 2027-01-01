@@ -15,6 +15,7 @@ use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReading;
+use App\Models\OperatorUnitLogsheet;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
@@ -24,6 +25,7 @@ use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operator\LogsheetCorrectionMode;
 use App\Services\Operator\LogsheetDailyReview;
 use App\Services\Operator\LogsheetExportBuilder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,6 +48,10 @@ use Inertia\Response;
  *
  * Parameters & slots follow the machine's {@see LogsheetTemplate} (jenis mesin,
  * user 2026-11-21): PLTD Poasia (Mirrlees) and Containerized (Cummins) differ.
+ *
+ * With `gabungan` the request is about the one sheet of the whole unit (user,
+ * 2027-01-01: Beban Mesin dan Penyulang PLTD Langara): `$engine` is then the
+ * stand-in of {@see LogsheetTemplate::unitSubject()} and has no status mesin.
  *
  * The OPERASI module may later aggregate these readings into its daily engine
  * reports via {@see LogsheetAggregator} — that hook is
@@ -156,6 +162,13 @@ class LogsheetController extends Controller
             $overviewUnits = $unit;
         }
 
+        $machineId = $engine?->id;
+        $unitTemplate = LogsheetTemplate::forUnit($unit->id);
+        $unitSheetOpen = $unitTemplate !== null && $request->boolean('gabungan');
+        if ($unitSheetOpen) {
+            $engine = $unitTemplate->unitSubject();
+        }
+
         $template = LogsheetTemplate::forMachine($engine);
         // The active lembar (sheet) of the form: PLTD Poasia has several, each with its own interval.
         $activeSheet = $template?->sheet($request->string('lembar')->toString() ?: null);
@@ -164,17 +177,20 @@ class LogsheetController extends Controller
         [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
 
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
-        $machineStatus = $this->statusOn($engine?->id, $logDate, $logsheet);
+        $machineStatus = $this->statusOn($engine?->exists ? $engine->id : null, $logDate, $logsheet);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
         $monthTable = $listedMonth !== null || $reviewMode
             ? $this->dailyReview->monthlyOverview($overviewUnits, $logDate, $machines, $user, withEmptyDays: $listedMonth !== null)
             : null;
 
         return Inertia::render('operator/logsheet/index', [
-            'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
+            'filters' => ['unit_id' => $unit->id, 'engine_id' => $machineId, 'log_date' => $logDate, 'lembar' => $lembar, ...($unitSheetOpen ? ['gabungan' => 1] : [])],
+            // The one sheet for all mesin of the unit, offered next to the logsheets per mesin; null = the unit has none.
+            'unit_sheet' => $unitTemplate === null ? null : $this->unitSheet($unitTemplate, $unit, $logDate, $unitSheetOpen),
             // Daily review marks — Koordinator Operasi, then TL Operasi — and whether this account can mark it now (user, 2026-12-11).
             'daily_review' => $this->dailyReview->status($unit, $logDate, $user),
-            'stats' => $engine === null ? [] : $this->dayStats($parameters, $logsheet, count($slots)),
+            // A sheet of the whole unit has no kWh meter.
+            'stats' => $engine === null ? [] : array_slice($this->dayStats($parameters, $logsheet, count($slots)), 0, $unitSheetOpen ? 3 : null),
             'header' => [
                 // The saved shift on the sheet, plus the signed-in operator's own regu from Jadwal Shift.
                 'shift' => $logsheet?->shift ?? $operatorRegu,
@@ -195,6 +211,7 @@ class LogsheetController extends Controller
                 'normal_value' => $p->normal_value,
                 'alarm_value' => $p->alarm_value,
                 'trip_value' => $p->trip_value,
+                'sum_of' => $unitSheetOpen ? $this->summedBy($p, $parameters) : [],
             ])->all(),
             'template' => $template === null ? null : ['id' => $template->id, 'name' => $template->name, 'is_default' => $template->is_default, 'flat_head' => $template->hasFlatHead()],
             // The template's lembar (only shown when there is more than one) and the active one.
@@ -285,19 +302,19 @@ class LogsheetController extends Controller
         ]);
         $this->checkValues($validated['values'] ?? [], $parameters, 'values');
         // The status picked for the hour; a client that sends none saves as before (only while OPS).
-        $explicitSlotStatus = isset($validated['machine_status']) ? MachineStatus::from($validated['machine_status']) : null;
+        $explicitSlotStatus = $engine->exists && isset($validated['machine_status']) ? MachineStatus::from($validated['machine_status']) : null;
         $slotStatus = $explicitSlotStatus;
         $sheetDef = $this->sheetDefOf($engine, $lembar);
         if ($slotStatus === null) {
             // A lembar filled outside OPS (CCR 2 while RSH) keeps the day's status instead of marking OPS.
-            $slotStatus = $this->ensureOperating($engine->id, $validated['log_date'], $sheetDef);
+            $slotStatus = $this->ensureOperating($engine, $validated['log_date'], $sheetDef);
         }
         if (! ($sheetDef['always_open'] ?? false) && in_array($validated['time_slot'], $this->lockedSlots($validated['log_date'], [$validated['time_slot']], $user), true)) {
             throw ValidationException::withMessages(['time_slot' => "Jam {$validated['time_slot']} sudah lewat, tidak bisa diisi lagi."]);
         }
 
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
-        $logsheet = $this->findOrNewSheet($engine->id, $logDate);
+        $logsheet = $this->findOrNewSheet($engine, $logDate);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
         $resolvedSlotStatus = $slotStatus ?? MachineStatus::Ops;
         $preserveDayStatus = ! $resolvedSlotStatus->allowsReadings()
@@ -305,8 +322,8 @@ class LogsheetController extends Controller
             ? $resolvedSlotStatus
             : null;
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $resolvedSlotStatus, $sheetDef, $operatorRegu, $preserveDayStatus): void {
-            $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
+        DB::transaction(function () use ($logsheet, $validated, $unit, $user, $parameters, $resolvedSlotStatus, $sheetDef, $operatorRegu, $preserveDayStatus): void {
+            $logsheet->fill(['unit_id' => $unit->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated) && $validated['shift'] !== null) {
                 $logsheet->shift = $validated['shift'];
             } elseif ($operatorRegu !== null) {
@@ -371,13 +388,13 @@ class LogsheetController extends Controller
         // The status picked per hour; hours sent without one save as before (only while OPS).
         $statuses = [];
         foreach ($slots as $slot) {
-            $code = $validated['statuses'][$slot] ?? null;
+            $code = $engine->exists ? ($validated['statuses'][$slot] ?? null) : null;
             $statuses[$slot] = $code === null ? null : MachineStatus::from($code);
         }
         $sheetDef = $this->sheetDefOf($engine, $lembar);
         $defaultStatus = MachineStatus::Ops;
         if (in_array(null, $statuses, true)) {
-            $defaultStatus = $this->ensureOperating($engine->id, $validated['log_date'], $sheetDef);
+            $defaultStatus = $this->ensureOperating($engine, $validated['log_date'], $sheetDef);
         }
         $statuses = array_map(fn (?MachineStatus $status): MachineStatus => $status ?? $defaultStatus, $statuses);
         $locked = ($sheetDef['always_open'] ?? false) ? [] : $this->lockedSlots($validated['log_date'], $slots, $user);
@@ -386,7 +403,7 @@ class LogsheetController extends Controller
         }
 
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
-        $logsheet = $this->findOrNewSheet($engine->id, $logDate);
+        $logsheet = $this->findOrNewSheet($engine, $logDate);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
         $preserveDayStatus = ! $logsheet->currentMachineStatus()->allowsReadings()
             && $statuses !== []
@@ -394,8 +411,8 @@ class LogsheetController extends Controller
             ? $logsheet->currentMachineStatus()
             : null;
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses, $sheetDef, $operatorRegu, $preserveDayStatus): void {
-            $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
+        DB::transaction(function () use ($logsheet, $validated, $unit, $user, $parameters, $statuses, $sheetDef, $operatorRegu, $preserveDayStatus): void {
+            $logsheet->fill(['unit_id' => $unit->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated) && $validated['shift'] !== null) {
                 $logsheet->shift = $validated['shift'];
             } elseif ($operatorRegu !== null) {
@@ -485,7 +502,7 @@ class LogsheetController extends Controller
     private function markStatus(User $user, Unit $unit, Machine $engine, string $logDate, MachineStatus $status, ?string $note = null): OperatorLogsheet
     {
         $note = trim((string) $note);
-        $logsheet = $this->findOrNewSheet($engine->id, $logDate);
+        $logsheet = $this->findOrNewSheet($engine, $logDate);
 
         // Marked today: the change is also recorded at this minute for Jam Pembangkit.
         $now = Carbon::now('Asia/Makassar');
@@ -530,6 +547,7 @@ class LogsheetController extends Controller
         abort_unless($this->writes($user), 403);
 
         [$unit, $engine] = $this->resolveTarget($request);
+        abort_unless($engine->exists, 404);
         $validated = $request->validate([
             'log_date' => ['required', 'date'],
             'machine_status' => ['required', Rule::enum(MachineStatus::class)],
@@ -624,9 +642,9 @@ class LogsheetController extends Controller
         $parameters = $this->parametersOf($engine, $lembar);
         $slots = $this->slotsOf($engine, $lembar);
 
-        $logsheet = $engine === null ? null : OperatorLogsheet::query()
+        $logsheet = $engine === null ? null : $this->logsheetsOf($engine)
             ->with(['readings', 'inputBy:id,name'])
-            ->where('engine_id', $engine->id)->whereDate('log_date', $logDate)->first();
+            ->whereDate('log_date', $logDate)->first();
 
         $stored = $logsheet?->readings->groupBy(fn ($r): string => substr((string) $r->time_slot, 0, 5)) ?? collect();
 
@@ -859,6 +877,13 @@ class LogsheetController extends Controller
         $unit = Unit::query()->findOrFail($request->integer('unit_id'));
         abort_unless($request->user()->canAccessUnit($unit), 403);
 
+        if ($request->boolean('gabungan')) {
+            $template = LogsheetTemplate::forUnit($unit->id);
+            abort_if($template === null, 404);
+
+            return [$unit, $template->unitSubject()];
+        }
+
         $engine = Machine::query()->where('unit_id', $unit->id)->findOrFail($request->integer('engine_id'));
 
         return [$unit, $engine];
@@ -920,11 +945,15 @@ class LogsheetController extends Controller
      *
      * @param  array<string, mixed>|null  $sheet
      */
-    private function ensureOperating(int $engineId, string $logDate, ?array $sheet = null): MachineStatus
+    private function ensureOperating(Machine $engine, string $logDate, ?array $sheet = null): MachineStatus
     {
+        // The sheet of the whole unit is filled whatever its mesin do.
+        if (! $engine->exists) {
+            return MachineStatus::Ops;
+        }
+
         $date = Carbon::parse($logDate)->toDateString();
-        $status = $this->statusOn($engineId, $date, OperatorLogsheet::query()
-            ->where('engine_id', $engineId)->whereDate('log_date', $date)->first())['status'];
+        $status = $this->statusOn($engine->id, $date, $this->logsheetsOf($engine)->whereDate('log_date', $date)->first())['status'];
 
         if ($status->allowsReadings()) {
             return MachineStatus::Ops;
@@ -980,7 +1009,7 @@ class LogsheetController extends Controller
      */
     private function statusPerSlot(?Machine $engine, ?OperatorLogsheet $logsheet, string $logDate, array $slots): array
     {
-        if ($engine === null) {
+        if ($engine === null || ! $engine->exists) {
             return [];
         }
 
@@ -1014,6 +1043,10 @@ class LogsheetController extends Controller
      */
     private function recordStatuses(OperatorLogsheet $logsheet, array $statuses, ?string $note = null, ?MachineStatus $preserveStatus = null): void
     {
+        if ($logsheet instanceof OperatorUnitLogsheet) {
+            return;
+        }
+
         foreach ($statuses as $slot => $status) {
             $logsheet->recordSlotStatus((string) $slot, $status);
         }
@@ -1122,11 +1155,62 @@ class LogsheetController extends Controller
         })->values()->all();
     }
 
-    private function findOrNewSheet(int $engineId, string $logDate): OperatorLogsheet
+    private function findOrNewSheet(Machine $engine, string $logDate): OperatorLogsheet
     {
-        return OperatorLogsheet::query()
-            ->where('engine_id', $engineId)->whereDate('log_date', $logDate)->first()
-            ?? new OperatorLogsheet(['engine_id' => $engineId, 'log_date' => $logDate]);
+        return $this->logsheetsOf($engine)->whereDate('log_date', $logDate)->first()
+            ?? ($engine->exists
+                ? new OperatorLogsheet(['engine_id' => $engine->id, 'log_date' => $logDate])
+                : new OperatorUnitLogsheet(['unit_id' => $engine->unit_id, 'template_id' => $engine->logsheet_template_id, 'log_date' => $logDate]));
+    }
+
+    /**
+     * The stored logsheets of a mesin, or of the whole unit for its stand-in.
+     *
+     * @return Builder<covariant OperatorLogsheet>
+     */
+    private function logsheetsOf(Machine $engine): Builder
+    {
+        return $engine->exists
+            ? OperatorLogsheet::query()->where('engine_id', $engine->id)
+            : OperatorUnitLogsheet::query()->where('unit_id', $engine->unit_id)->where('template_id', $engine->logsheet_template_id);
+    }
+
+    /**
+     * The one sheet for all mesin of the unit, with its filled hours of the day.
+     *
+     * @return array{name: string, open: bool, filled: int, total: int, title: string, document: string|null}
+     */
+    private function unitSheet(LogsheetTemplate $template, Unit $unit, string $logDate, bool $open): array
+    {
+        $logsheet = $this->logsheetsOf($template->unitSubject())->with('readings')->whereDate('log_date', $logDate)->first();
+        $sheets = collect($template->sheetList());
+
+        return [
+            'name' => $template->unitSheetName(),
+            'open' => $open,
+            'filled' => $sheets->sum(fn (array $sheet): int => $this->filledSlots($template, $sheet, $logsheet)),
+            'total' => $sheets->sum(fn (array $sheet): int => count($sheet['slots'])),
+            ...$template->unitSheetHeading($unit),
+        ];
+    }
+
+    /**
+     * The mesin columns the TOTAL of a unit's sheet adds up: every kW column
+     * without a sub channel (a feeder's load has one).
+     *
+     * @param  Collection<int, LogsheetParameter>  $parameters
+     * @return list<int>
+     */
+    private function summedBy(LogsheetParameter $total, Collection $parameters): array
+    {
+        if ($total->code !== 'LOAD') {
+            return [];
+        }
+
+        return $parameters
+            ->filter(fn (LogsheetParameter $p): bool => $p->id !== $total->id && $p->isNumeric()
+                && $p->sub_channel === null && strcasecmp((string) $p->unit_of_measure, 'kW') === 0)
+            ->pluck('id')->values()->all();
     }
 
     /**

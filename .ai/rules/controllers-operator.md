@@ -208,3 +208,10 @@ User (2026-12-24): Coolant Temp of PLTD Poasia Containerized has sub-columns 1 |
 - Template `cummins-pltd-poasia-containerized`, made by migration 2026_12_24_100113, which also moves the unit's saved readings to the copied parameter ids. Without that step old logsheets show empty, because readings are matched by parameter_id.
 - `LogsheetTemplate::hasFlatHead()` (default + FLAT_HEAD_CODES) decides the flat or grouped head on the page (`template.flat_head`), PDF and Excel; do not test `is_default` for the look.
 - On a fresh database `PoasiaContainerizedLogsheetSeeder` runs the migration again after the units and parameters are seeded.
+
+## One logsheet for all mesin of a unit: `gabungan` (PLTD Langara, 2027-01-01)
+User (2027-01-01): Beban Mesin dan Penyulang of PLTD Langara is one sheet per day for every mesin, filled each hour, never per mesin.
+- `logsheet_templates.unit_id` marks such a form (`LogsheetTemplate::forUnit()`); do not assign it to a mesin. Saved in `operator_unit_logsheets` / `operator_unit_logsheet_readings` (`OperatorUnitLogsheet extends OperatorLogsheet`), so everything that reads `operator_logsheets` (Beban Tertinggi, Jam Mesin, kepatuhan, reminders, monitoring) stays per mesin. Never store it there: its TOTAL uses the code `LOAD`.
+- The same routes serve it with `gabungan=1`. The controller and `LogsheetExportBuilder` then work on `LogsheetTemplate::unitSubject()`, an unsaved Machine with id 0: test `$engine->exists` before using its id, and read sheets through `logsheetsOf($engine)`.
+- It has no status mesin: no Langkah 1, always fillable; the hour lock and mode koreksi apply as usual. On the page `forUnit` is that state.
+- Before deleting a parameter or template check both reading tables (`LogsheetTemplateController::hasReadings()`).

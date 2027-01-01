@@ -9,6 +9,7 @@ use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
+use App\Models\OperatorUnitLogsheet;
 use App\Models\Unit;
 use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Reports\MergedReportPdf;
@@ -120,6 +121,14 @@ class LogsheetExportBuilder
         $lembar = $options['lembar'];
         $onlyFilled = $options['only_filled'];
 
+        // "Semua mesin" also prints the one sheet the unit fills for all of them (user, 2027-01-01).
+        $machineCount = $machines->count();
+        $unitTemplate = $options['engine_scope'] === 'all' && $sheetScope === 'all' ? LogsheetTemplate::forUnit($unit->id) : null;
+        if ($unitTemplate !== null) {
+            $machines = $machines->toBase()->push($unitTemplate->unitSubject());
+        }
+        $unitSubject = $machines->first(fn (Machine $machine): bool => ! $machine->exists);
+
         $defaultTemplate = LogsheetTemplate::default();
         $templateIds = $machines->pluck('logsheet_template_id')->filter()->unique()->values()->all();
         $templatesById = $templateIds === []
@@ -139,6 +148,15 @@ class LogsheetExportBuilder
             ->whereDate('log_date', '>=', $dateFrom->toDateString())
             ->whereDate('log_date', '<=', $dateTo->toDateString())
             ->get();
+        if ($unitSubject !== null) {
+            $logsheets = $logsheets->toBase()->concat(OperatorUnitLogsheet::query()
+                ->with(['readings', 'inputBy:id,name'])
+                ->where('unit_id', $unit->id)
+                ->where('template_id', $unitSubject->logsheet_template_id)
+                ->whereDate('log_date', '>=', $dateFrom->toDateString())
+                ->whereDate('log_date', '<=', $dateTo->toDateString())
+                ->get());
+        }
 
         /** @var array<string, OperatorLogsheet> $logsheetsByKey */
         $logsheetsByKey = [];
@@ -146,7 +164,8 @@ class LogsheetExportBuilder
             if ($sheet->log_date === null) {
                 continue;
             }
-            $logsheetsByKey[$sheet->engine_id.'|'.$sheet->log_date->toDateString()] = $sheet;
+            // 0 = the stand-in of the unit's own sheet.
+            $logsheetsByKey[(int) $sheet->engine_id.'|'.$sheet->log_date->toDateString()] = $sheet;
         }
 
         // A day without a logsheet while the machine was left standby / out prints that status (user, 2026-12-23).
@@ -241,6 +260,7 @@ class LogsheetExportBuilder
 
                     $machineHasAnyOutput = true;
                     $stats = $this->dayStats($parameters, $logsheet, count($slots));
+                    $unitSheet = $machine->exists ? null : $template?->unitSheetHeading($unit);
 
                     $entries[] = [
                         'unit' => $unit,
@@ -253,8 +273,9 @@ class LogsheetExportBuilder
                         'shift' => $shift,
                         'operatorName' => $operatorName,
                         'status' => $statusText,
-                        'machineStatus' => $machineStatus->value,
-                        'machineStatusLabel' => $machineStatus->label(),
+                        'unitSheet' => $unitSheet,
+                        'machineStatus' => $unitSheet === null ? $machineStatus->value : null,
+                        'machineStatusLabel' => $unitSheet === null ? $machineStatus->label() : null,
                         'machineStatusNote' => $machineStatusNote,
                         'parameters' => $parameters,
                         'headerRows' => LogsheetLayout::headerRows($parameters),
@@ -264,7 +285,7 @@ class LogsheetExportBuilder
                         'summaryRows' => LogsheetLayout::footerRows($sheetDef, $parameters, $rows),
                         'groupedHead' => $template !== null && ! $template->hasFlatHead(),
                         'rows' => $rows,
-                        'stats' => $stats,
+                        'stats' => $unitSheet === null ? $stats : array_slice($stats, 0, 3),
                         'filledSlots' => $filledSlots,
                         'totalSlots' => count($slots),
                     ];
@@ -283,8 +304,8 @@ class LogsheetExportBuilder
                     'engine_id' => $machine->id,
                     'engine' => $machine->name,
                     'shift' => $shift ?: '-',
-                    'machine_status_code' => $machineStatus->value,
-                    'machine_status_label' => $machineStatus->label(),
+                    'machine_status_code' => $machine->exists ? $machineStatus->value : '',
+                    'machine_status_label' => $machine->exists ? $machineStatus->label() : 'Satu lembar untuk semua mesin',
                     'machine_status_note' => $machineStatusNote,
                     'operator_name' => $operatorName ?: '-',
                     'sheets_filled' => $machineSheetsFilled,
@@ -305,12 +326,12 @@ class LogsheetExportBuilder
             : Indonesian::longDate($dateFrom).' - '.Indonesian::longDate($dateTo);
 
         $machineLabel = match (true) {
-            $options['engine_scope'] === 'all' && $machines->count() > 1 => 'Semua Mesin ('.$machines->count().')',
-            $machines->count() === 1 => $machines->first()->name,
-            default => $machines->count().' Mesin Terpilih',
+            $options['engine_scope'] === 'all' && $machineCount > 1 => 'Semua Mesin ('.$machineCount.')',
+            $machineCount === 1 => $machines->first()->name,
+            default => $machineCount.' Mesin Terpilih',
         };
 
-        $filenameBase = $this->buildFilenameBase($unit, $machines, $options, $entries[0]['sheetInfo']['name'] ?? null);
+        $filenameBase = $this->buildFilenameBase($unit, $options['machines'], $options, $entries[0]['sheetInfo']['name'] ?? null);
 
         return [
             'meta' => [
@@ -320,7 +341,7 @@ class LogsheetExportBuilder
                 'period_label' => $periodLabel,
                 'machine_label' => $machineLabel,
                 'total_days' => $totalDays,
-                'total_machines' => $machines->count(),
+                'total_machines' => $machineCount,
                 'total_entries' => count($entries),
                 'total_filled_slots' => $totalFilledSlots,
                 'only_filled' => $onlyFilled,
@@ -431,6 +452,7 @@ class LogsheetExportBuilder
             return [
                 'unit' => $entry['unit']->name,
                 'engine' => $entry['engine']->name,
+                'unitSheet' => $entry['unitSheet'],
                 'logDate' => $entry['logDate'],
                 'shortDate' => $entry['shortDate'],
                 'hariTanggal' => $entry['hariTanggal'],
@@ -541,6 +563,13 @@ class LogsheetExportBuilder
      */
     private function resolveMachines(Request $request, Unit $unit): array
     {
+        if ($request->boolean('gabungan')) {
+            $template = LogsheetTemplate::forUnit($unit->id);
+            abort_if($template === null, 404);
+
+            return [collect([$template->unitSubject()]), 'single'];
+        }
+
         $rawEngineId = $request->input('engine_id');
         $rawScope = strtolower(trim($request->string('engine_scope')->toString()));
 

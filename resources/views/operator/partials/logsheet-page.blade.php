@@ -2,20 +2,24 @@
     <tr>
         <td style="width: 20%;">@if($logoLeft)<img src="{{ $logoLeft }}" alt="PLN Nusantara Power">@endif</td>
         <td>
-            <div class="title">LOGSHEET OPERATOR {{ strtoupper($unit->name) }}</div>
+            <div class="title">{{ $unitSheet['title'] ?? 'LOGSHEET OPERATOR '.strtoupper($unit->name) }}</div>
             @if(!empty($sheetInfo))
                 <div class="sub" style="font-weight: bold;">{{ strtoupper($sheetInfo['name']) }}@if(!empty($sheetInfo['interval'])) — {{ strtoupper($sheetInfo['interval']) }}@endif</div>
             @endif
+            @if(!empty($unitSheet))
+                <div class="sub">{{ $hariTanggal }}@if(!empty($unitSheet['document'])) · {{ $unitSheet['document'] }}@endif</div>
+            @else
             <div class="sub">{{ strtoupper($engine->name) }} — {{ $hariTanggal }}@if(!empty($groupedHead) && !empty($templateName)) · Form {{ $templateName }}@endif</div>
+            @endif
         </td>
         <td style="width: 20%; text-align: right;">@if($logoRight)<img src="{{ $logoRight }}" alt="Mitra Karya Prima">@endif</td>
     </tr>
 </table>
 <table class="info" style="margin: 4px 0;">
     <tr>
-        <td style="width: 26%;"><b>Mesin:</b> {{ $engine->name }}</td>
+        <td style="width: 26%;"><b>Mesin:</b> {{ empty($unitSheet) ? $engine->name : 'Semua mesin' }}</td>
         <td style="width: 18%;"><b>Regu / Shift:</b> {{ $shift ?? '-' }}</td>
-        <td style="width: 30%;"><b>Status Mesin:</b> {{ $machineStatus ?? 'OPS' }}{{ !empty($machineStatusLabel) ? ' - '.$machineStatusLabel : '' }}{{ !empty($machineStatusNote) ? ' ('.$machineStatusNote.')' : '' }}</td>
+        <td style="width: 30%;">@if(empty($unitSheet))<b>Status Mesin:</b> {{ $machineStatus ?? 'OPS' }}{{ !empty($machineStatusLabel) ? ' - '.$machineStatusLabel : '' }}{{ !empty($machineStatusNote) ? ' ('.$machineStatusNote.')' : '' }}@endif</td>
         <td style="text-align: right;">@if(!empty($operatorName))<b>Operator:</b> {{ $operatorName }} · @endif<b>Status:</b> {{ $status }}</td>
     </tr>
 </table>

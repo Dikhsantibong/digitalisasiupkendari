@@ -54,6 +54,8 @@ type Props = {
     unitId: number;
     unitName: string;
     machines: IdName[];
+    /** Set while the sheet for all mesin of the unit is open: only that sheet is exported. */
+    unitSheetName?: string | null;
     activeEngineId: number | null;
     activeDate: string;
     activeSheetKey: string | null;
@@ -90,6 +92,7 @@ function LogsheetExportBody({
     unitId,
     unitName,
     machines,
+    unitSheetName = null,
     activeEngineId,
     activeDate,
     activeSheetKey,
@@ -108,7 +111,7 @@ function LogsheetExportBody({
 
     const [format, setFormat] = useState<ExportFormat>(initialFormat);
     const [engineScope, setEngineScope] = useState<EngineScope>(
-        machines.length > 1 ? 'all' : 'single',
+        machines.length > 1 && !unitSheetName ? 'all' : 'single',
     );
     const [selectedEngineIds, setSelectedEngineIds] = useState<number[]>(
         activeEngineId ? [activeEngineId] : machines.map((m) => m.id),
@@ -166,7 +169,9 @@ function LogsheetExportBody({
 
     const isExactActiveSingleSheet =
         engineScope === 'single' &&
-        (activeEngineId !== null || machines.length === 1) &&
+        (activeEngineId !== null ||
+            machines.length === 1 ||
+            unitSheetName !== null) &&
         periodMode === 'single_day' &&
         singleDate === activeDate &&
         sheetScope === 'single' &&
@@ -234,6 +239,7 @@ function LogsheetExportBody({
             sheet_scope: sheetScope,
             only_filled: onlyFilled ? 1 : 0,
             include_summary: includeSummary ? 1 : 0,
+            ...(unitSheetName ? { gabungan: 1 } : {}),
         };
 
         if (engineScope === 'single' && activeEngineId !== null) {
@@ -362,8 +368,10 @@ function LogsheetExportBody({
                     Download &amp; Gabung Logsheet Operator
                 </DialogTitle>
                 <DialogDescription>
-                    Unit {unitName} — ekspor 1 lembar aktif, gabungan semua
-                    mesin dalam 1 hari, atau gabungan per periode (PDF / Excel).
+                    Unit {unitName} —{' '}
+                    {unitSheetName
+                        ? `${unitSheetName}: 1 hari atau gabungan per periode (PDF / Excel).`
+                        : 'ekspor 1 lembar aktif, gabungan semua mesin dalam 1 hari, atau gabungan per periode (PDF / Excel).'}
                 </DialogDescription>
             </DialogHeader>
 
@@ -383,15 +391,17 @@ function LogsheetExportBody({
                         >
                             Lembar Aktif
                         </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => applyPreset('day_all')}
-                            className="h-auto min-h-8 px-3 py-1.5 text-left text-xs leading-tight whitespace-normal"
-                        >
-                            1 Hari · Semua Mesin
-                        </Button>
+                        {!unitSheetName && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => applyPreset('day_all')}
+                                className="h-auto min-h-8 px-3 py-1.5 text-left text-xs leading-tight whitespace-normal"
+                            >
+                                1 Hari · Semua Mesin
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             variant="outline"
@@ -449,7 +459,12 @@ function LogsheetExportBody({
                 </div>
 
                 {/* Cakupan Mesin */}
-                <div className="flex flex-col gap-2">
+                <div
+                    className={cn(
+                        'flex flex-col gap-2',
+                        unitSheetName && 'hidden',
+                    )}
+                >
                     <span className="text-xs font-medium text-muted-foreground">
                         Cakupan Mesin
                     </span>
@@ -549,7 +564,8 @@ function LogsheetExportBody({
                 </div>
 
                 {/* Cakupan Lembar */}
-                {(multiSheet || engineScope !== 'single') && (
+                {(multiSheet ||
+                    (engineScope !== 'single' && !unitSheetName)) && (
                     <div className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium text-muted-foreground">
                             Cakupan Lembar Form Mesin

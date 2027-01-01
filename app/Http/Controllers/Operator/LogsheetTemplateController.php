@@ -9,6 +9,7 @@ use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheetReading;
+use App\Models\OperatorUnitLogsheetReading;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +38,7 @@ class LogsheetTemplateController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperasiMasterViewAny) || $user->hasPermissionTo(PermissionName::SettingManage), 403);
 
-        $templates = LogsheetTemplate::query()->orderByDesc('is_default')->orderBy('name')->get();
+        $templates = LogsheetTemplate::query()->with('unit:id,name')->orderByDesc('is_default')->orderBy('name')->get();
         $machines = Machine::query()->visibleTo($user)->with('unit:id,name')->where('is_active', true)
             ->orderBy('unit_id')->orderBy('name')->get(['id', 'unit_id', 'name', 'logsheet_template_id']);
 
@@ -48,6 +49,8 @@ class LogsheetTemplateController extends Controller
                 'name' => $template->name,
                 'description' => $template->description,
                 'is_default' => $template->is_default,
+                // Filled as one sheet for all mesin of this unit (user, 2027-01-01); null = a form per mesin.
+                'unit' => $template->unit?->name,
                 'time_slots' => $template->slots(),
                 // Lembar (sheets) of the form, each with its interval & slots; one sheet when the template has none.
                 'sheets' => array_map(fn (array $sheet): array => [
@@ -218,8 +221,7 @@ class LogsheetTemplateController extends Controller
         $this->authorizeManage($request);
         abort_if($template->is_default, 422, 'Template bawaan tidak dapat dihapus.');
 
-        $used = OperatorLogsheetReading::query()->whereIn('parameter_id', $template->parameters()->pluck('id'))->exists();
-        if ($used) {
+        if ($this->hasReadings($template->parameters()->pluck('id')->all())) {
             Inertia::flash('toast', ['type' => 'error', 'message' => 'Template sudah dipakai pada logsheet tersimpan, tidak dapat dihapus.']);
 
             return back();
@@ -295,12 +297,23 @@ class LogsheetTemplateController extends Controller
         }
 
         foreach ($existing->except($kept) as $removed) {
-            if (OperatorLogsheetReading::query()->where('parameter_id', $removed->id)->exists()) {
+            if ($this->hasReadings([$removed->id])) {
                 $removed->update(['is_active' => false, 'sort_order' => 9999]);
             } else {
                 $removed->delete();
             }
         }
+    }
+
+    /**
+     * Whether a logsheet, of a mesin or of a whole unit, holds a value of these parameters.
+     *
+     * @param  list<int>  $parameterIds
+     */
+    private function hasReadings(array $parameterIds): bool
+    {
+        return OperatorLogsheetReading::query()->whereIn('parameter_id', $parameterIds)->exists()
+            || OperatorUnitLogsheetReading::query()->whereIn('parameter_id', $parameterIds)->exists();
     }
 
     /**

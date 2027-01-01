@@ -33,6 +33,8 @@ import {
 } from '@/components/operator/logsheet-daily-review';
 import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
 import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
+import { LogsheetKindSwitch } from '@/components/operator/logsheet-kind-switch';
+import type { UnitSheet } from '@/components/operator/logsheet-kind-switch';
 import { LogsheetMonthList } from '@/components/operator/logsheet-month-list';
 import { LogsheetReviewPanel } from '@/components/operator/logsheet-review-panel';
 import {
@@ -87,6 +89,8 @@ type Parameter = {
     normal_value?: string | null;
     alarm_value?: string | null;
     trip_value?: string | null;
+    /** TOTAL of the sheet for all mesin: the parameters it adds up. */
+    sum_of?: number[];
 };
 type Values = Record<string, number | string | null>;
 type Row = { time_slot: string; values: Values; filled: boolean };
@@ -107,7 +111,11 @@ type Props = {
         log_date: string;
         lembar?: string | null;
         service_unit_id?: number | null;
+        /** Set while the sheet for all mesin of the unit is open. */
+        gabungan?: number | null;
     };
+    /** PLTD Langara: one more logsheet, filled once per hour for all mesin (user, 2027-01-01). */
+    unit_sheet?: UnitSheet | null;
     stats: Stat[];
     header: {
         shift: string | null;
@@ -350,6 +358,7 @@ export default function LogsheetInput(props: Props) {
 
 function LogsheetSheet({
     filters,
+    unit_sheet = null,
     stats,
     header,
     parameters,
@@ -360,7 +369,7 @@ function LogsheetSheet({
     can_write: canWritePermission,
     machine_status = DEFAULT_MACHINE_STATUS,
     slot_status_at = {},
-    machine_statuses = [],
+    machine_statuses: machineStatusList = [],
     review_mode = false,
     status_required = false,
     is_submitted,
@@ -380,6 +389,10 @@ function LogsheetSheet({
     // In review mode (Super Admin, TL Operasi, Koordinator Operasi), the table opens read-only
     // unless the leader explicitly toggles "Buka Mode Koreksi".
     const isReview = review_mode;
+    // The one sheet for all mesin (user, 2027-01-01) has no mesin and no status mesin:
+    // Langkah 1, the status bars and the list of mesin belong to the logsheets per mesin.
+    const forUnit = unit_sheet?.open ?? false;
+    const machine_statuses = forUnit ? [] : machineStatusList;
     const isUlMode = Boolean(ul_scope?.enabled);
     // A lembar may stay fillable outside OPS (fill_statuses, e.g. CCR 2 while RSH — user, 2026-12-11).
     const operating =
@@ -448,7 +461,7 @@ function LogsheetSheet({
     const [dirtySlots, setDirtySlots] = useState<string[]>([]);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    const periodKey = `${filters.unit_id}-${filters.engine_id ?? ''}-${filters.log_date}-${filters.lembar ?? ''}`;
+    const periodKey = `${filters.unit_id}-${filters.engine_id ?? ''}-${filters.log_date}-${filters.lembar ?? ''}${forUnit ? '-gabungan' : ''}`;
     const [prevPeriodKey, setPrevPeriodKey] = useState(periodKey);
     // Two steps (user, 2026-12-09): 1. Status Mesin Hari Ini — every machine;
     // 2. the readings, offered only for the OPS machines. The list can be reopened any time.
@@ -522,6 +535,10 @@ function LogsheetSheet({
 
     /** The status of the hour: a picker in mode koreksi, else a tag when not OPS. */
     const slotStatusMark = (slotValue: string) => {
+        if (forUnit) {
+            return null;
+        }
+
         const code = statusOf(slotValue);
 
         if (corrects(slotValue) && canWritePermission) {
@@ -574,10 +591,41 @@ function LogsheetSheet({
         );
     };
 
+    /**
+     * The TOTAL of the sheet for all mesin follows the loads typed in its hour;
+     * a total typed by hand stays until one of those loads changes.
+     */
+    const withTotal = (values: Record<string, string>, key: string) => {
+        const total = parameters.find((p) =>
+            p.sum_of?.some((id) => `p_${id}` === key),
+        );
+
+        if (!total) {
+            return values;
+        }
+
+        const loads = (total.sum_of ?? [])
+            .map((id) => values[`p_${id}`] ?? '')
+            .filter((value) => value !== '')
+            .map(Number);
+        const sum = loads.reduce((carry, load) => carry + load, 0);
+
+        return Number.isFinite(sum)
+            ? {
+                  ...values,
+                  [`p_${total.id}`]:
+                      loads.length === 0 ? '' : String(Number(sum.toFixed(4))),
+              }
+            : values;
+    };
+
     const setCell = (slotValue: string, key: string, value: string) => {
         setGrid((current) => ({
             ...current,
-            [slotValue]: { ...current[slotValue], [key]: value },
+            [slotValue]: withTotal(
+                { ...current[slotValue], [key]: value },
+                key,
+            ),
         }));
         setDirtySlots((current) =>
             current.includes(slotValue) ? current : [...current, slotValue],
@@ -611,6 +659,7 @@ function LogsheetSheet({
             {
                 unit_id: filters.unit_id,
                 engine_id: filters.engine_id,
+                ...(forUnit ? { gabungan: 1 } : {}),
                 log_date: filters.log_date,
                 lembar: active_sheet?.key ?? filters.lembar ?? null,
                 shift: shift || operatorShift || null,
@@ -618,7 +667,7 @@ function LogsheetSheet({
                     dirtySlots.map((slotValue) => [slotValue, grid[slotValue]]),
                 ),
                 // Mode koreksi: every corrected hour is saved with its status mesin.
-                ...(dirtySlots.some(corrects)
+                ...(!forUnit && dirtySlots.some(corrects)
                     ? {
                           statuses: Object.fromEntries(
                               dirtySlots
@@ -786,6 +835,7 @@ function LogsheetSheet({
             {
                 unit_id: filters.unit_id,
                 engine_id: filters.engine_id,
+                ...(forUnit ? { gabungan: 1 } : {}),
                 log_date: filters.log_date,
                 lembar: active_sheet?.key ?? filters.lembar ?? null,
                 shift:
@@ -832,7 +882,7 @@ function LogsheetSheet({
         dirty: open && can_write && !isLocked(slot),
     });
 
-    const noEngine = filters.engine_id === null;
+    const noEngine = filters.engine_id === null && !forUnit;
     const runningMachines = machine_statuses.filter((m) => m.code === 'OPS');
     // OPS machines, plus stopped ones with a lembar still filled in that status.
     const canFill = (m: MachineDayStatus) =>
@@ -865,6 +915,7 @@ function LogsheetSheet({
     const hasAnyFilledRow = rows.some((r) => r.filled);
     const reviewEmptyStopped =
         isReview &&
+        !forUnit &&
         !correcting &&
         !showEmptyReviewTable &&
         selectedMachine?.code !== 'OPS' &&
@@ -944,7 +995,10 @@ function LogsheetSheet({
         setExportDialogOpen(true);
     };
     const engineName =
-        options.machines.find((m) => m.id === filters.engine_id)?.name ?? '';
+        (forUnit
+            ? unit_sheet?.name
+            : options.machines.find((m) => m.id === filters.engine_id)?.name) ??
+        '';
     const unitName =
         options.units.find((u) => u.id === filters.unit_id)?.name ?? '';
     const scopeDisplayName = isUlMode ? (ul_scope?.name ?? unitName) : unitName;
@@ -988,9 +1042,13 @@ function LogsheetSheet({
                 shift: header.shift,
                 operatorName: header.input_by_name,
                 status: is_submitted ? 'Terkirim' : 'Draft',
-                machineStatus: machine_status.code,
-                machineStatusLabel: machine_status.label,
-                machineStatusNote: machine_status.note,
+                ...(forUnit
+                    ? { unitSheet: unit_sheet }
+                    : {
+                          machineStatus: machine_status.code,
+                          machineStatusLabel: machine_status.label,
+                          machineStatusNote: machine_status.note,
+                      }),
                 parameters,
                 rows,
                 stats,
@@ -1243,9 +1301,11 @@ function LogsheetSheet({
                     <PageHeader
                         title="Logsheet Operator"
                         description={
-                            can_write
-                                ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lockDurationLabel} terkunci.`
-                                : 'Hasil inputan parameter mesin per jam dari operator. Satu lembar per mesin per hari (mode baca saja).'
+                            forUnit
+                                ? `Satu lembar per hari untuk semua mesin, diisi setiap jam. TOTAL terisi sendiri dari beban mesin.${can_write ? ` Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lockDurationLabel} terkunci.` : ''}`
+                                : can_write
+                                  ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lockDurationLabel} terkunci.`
+                                  : 'Hasil inputan parameter mesin per jam dari operator. Satu lembar per mesin per hari (mode baca saja).'
                         }
                         actions={
                             can_write && !noEngine ? (
@@ -1275,6 +1335,19 @@ function LogsheetSheet({
                         }
                     />
                 ) : null}
+
+                {unit_sheet && (
+                    <LogsheetKindSwitch
+                        sheet={unit_sheet}
+                        onPick={(all) =>
+                            visit({
+                                gabungan: all ? 1 : undefined,
+                                lembar: null,
+                            })
+                        }
+                        className="w-full md:w-fit"
+                    />
+                )}
 
                 {!noEngine && !compact && !isReview && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1335,7 +1408,7 @@ function LogsheetSheet({
                                 'grid gap-2',
                                 isUlMode || options.units.length > 1
                                     ? 'grid-cols-1 sm:grid-cols-3'
-                                    : statusStep
+                                    : statusStep || forUnit
                                       ? 'grid-cols-1'
                                       : 'grid-cols-2',
                             )}
@@ -1384,7 +1457,7 @@ function LogsheetSheet({
                                     />
                                 )
                             )}
-                            {!statusStep && (
+                            {!statusStep && !forUnit && (
                                 <OperasiSelect
                                     label="Mesin"
                                     value={
@@ -1470,7 +1543,7 @@ function LogsheetSheet({
                             }))}
                             className={compact ? 'w-full' : undefined}
                         />
-                        {!statusStep && (
+                        {!statusStep && !forUnit && (
                             <OperasiSelect
                                 label="Mesin"
                                 value={
@@ -1567,7 +1640,7 @@ function LogsheetSheet({
                                         {selectedMachine.unit_name}
                                     </span>
                                 )}
-                                {selectedMachine?.code ? (
+                                {forUnit ? null : selectedMachine?.code ? (
                                     <MachineStatusBadge
                                         code={selectedMachine.code}
                                     />
@@ -1577,9 +1650,11 @@ function LogsheetSheet({
                                     </span>
                                 )}
                                 <span className="text-xs text-muted-foreground">
-                                    {selectedMachine?.code
-                                        ? selectedMachine.label
-                                        : 'Belum ada status pada tanggal ini'}
+                                    {forUnit
+                                        ? 'Satu lembar untuk semua mesin'
+                                        : selectedMachine?.code
+                                          ? selectedMachine.label
+                                          : 'Belum ada status pada tanggal ini'}
                                 </span>
                                 {(header.shift || header.input_by_name) && (
                                     <span className="text-xs text-muted-foreground">
@@ -1606,14 +1681,15 @@ function LogsheetSheet({
                                         )}
                                     </span>
                                 )}
-                                {(selectedMachine?.note ||
-                                    machine_status.note) && (
-                                    <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                                        Catatan:{' '}
-                                        {selectedMachine?.note ||
-                                            machine_status.note}
-                                    </span>
-                                )}
+                                {!forUnit &&
+                                    (selectedMachine?.note ||
+                                        machine_status.note) && (
+                                        <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                            Catatan:{' '}
+                                            {selectedMachine?.note ||
+                                                machine_status.note}
+                                        </span>
+                                    )}
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -1667,7 +1743,7 @@ function LogsheetSheet({
                             </div>
                         </div>
 
-                        {correcting && can_correct && (
+                        {correcting && can_correct && !forUnit && (
                             <MachineStatusBar
                                 status={machine_status}
                                 canChange={canWritePermission}
@@ -1743,7 +1819,7 @@ function LogsheetSheet({
                         </button>
                     )}
 
-                {!isReview && !noEngine && !statusStep && (
+                {!isReview && !noEngine && !statusStep && !forUnit && (
                     <MachineStatusBar
                         status={machine_status}
                         canChange={canWritePermission}
@@ -1841,7 +1917,9 @@ function LogsheetSheet({
                             className={
                                 compact
                                     ? 'grid grid-cols-2 gap-3'
-                                    : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
+                                    : forUnit
+                                      ? 'grid gap-4 sm:grid-cols-3'
+                                      : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
                             }
                         >
                             {stats.map((stat) => (
@@ -1906,6 +1984,7 @@ function LogsheetSheet({
                     (can_correct || locked_slots.length > 0) &&
                     canWritePermission &&
                     !noEngine &&
+                    !forUnit &&
                     !formHidden &&
                     !compact && (
                         <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
@@ -2285,6 +2364,8 @@ function LogsheetSheet({
                                                     cell.colspan === 1
                                                         ? 'min-w-14'
                                                         : '',
+                                                    // Its 19 columns fit a 1366 px laptop.
+                                                    forUnit && 'min-w-0 px-0.5',
                                                 )}
                                             >
                                                 {cell.label}
@@ -2434,12 +2515,23 @@ function LogsheetSheet({
                                                                           )
                                                                       }
                                                                       label={`${p.group_label ? `${p.group_label} ` : ''}${p.label} jam ${row.time_slot}`}
-                                                                      className={
-                                                                          sheetInput
-                                                                      }
+                                                                      className={cn(
+                                                                          sheetInput,
+                                                                          forUnit &&
+                                                                              (p.input_type ===
+                                                                              'text'
+                                                                                  ? 'min-w-20'
+                                                                                  : 'min-w-10 px-0.5'),
+                                                                      )}
                                                                   />
                                                               ) : (
-                                                                  <span className="block px-1.5 tabular-nums">
+                                                                  <span
+                                                                      className={cn(
+                                                                          'block px-1.5 tabular-nums',
+                                                                          forUnit &&
+                                                                              'px-0.5',
+                                                                      )}
+                                                                  >
                                                                       {toStr(
                                                                           row
                                                                               .values[
@@ -2974,13 +3066,17 @@ function LogsheetSheet({
                                                                         setForm(
                                                                             (
                                                                                 current,
-                                                                            ) => ({
-                                                                                ...current,
-                                                                                [`p_${m.id}`]:
-                                                                                    e
-                                                                                        .target
-                                                                                        .value,
-                                                                            }),
+                                                                            ) =>
+                                                                                withTotal(
+                                                                                    {
+                                                                                        ...current,
+                                                                                        [`p_${m.id}`]:
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                    },
+                                                                                    `p_${m.id}`,
+                                                                                ),
                                                                         )
                                                                     }
                                                                 />
@@ -3056,6 +3152,7 @@ function LogsheetSheet({
                 initialFormat={exportInitialFormat}
                 unitId={filters.unit_id}
                 unitName={unitName}
+                unitSheetName={forUnit ? engineName : null}
                 machines={
                     isUlMode
                         ? options.machines.filter(
