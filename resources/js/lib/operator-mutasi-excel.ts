@@ -61,6 +61,7 @@ export type MutasiExcel = {
         from_patrol: boolean;
     }[];
     catatan: string | null;
+    catatan_meeting_shift: string | null;
     regu_penyerah: string | null;
     penyerah_nama: string | null;
     /** "mewakili Leader Shift Regu D (Budi)" when not the Leader Shift (user, 2026-12-21). */
@@ -337,6 +338,25 @@ export async function downloadMutasiWorkbook(
     }
 
     r += statusRows + 1;
+
+    // Catatan meeting shift: merged rows do not grow by themselves, so one row per line.
+    const meeting = (data.catatan_meeting_shift ?? '').trim();
+    const meetingRows = Math.max(
+        3,
+        meeting
+            .split(/\r?\n/)
+            .reduce(
+                (n, line) => n + Math.max(1, Math.ceil(line.length / 110)),
+                0,
+            ),
+    );
+    block(sheet, r, 1, r, COLS, 'Catatan Meeting Shift', {
+        ...HEAD,
+        align: 'left',
+    });
+    r++;
+    block(sheet, r, 1, r + meetingRows - 1, COLS, meeting, TOP_LEFT);
+    r += meetingRows + 1;
 
     // Serah terima.
     block(sheet, r, 1, r, 2, 'REGU PENYERAH', HEAD);

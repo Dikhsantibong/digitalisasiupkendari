@@ -513,6 +513,35 @@ class MutasiTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
     }
 
+    /** User (2027-01-02): "tambahkan kolom catatan meeting shift … di bagian bawah sebelum form tanda tangan". */
+    public function test_the_meeting_shift_note_is_saved_and_printed_above_the_signatures(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $leader = $this->leader($unit);
+        $note = "Beban puncak dipantau tiap jam\nAPD <wajib> di ruang mesin";
+
+        $this->actingAs($leader)->post(route('operator.mutasi.store'), $this->payload($unit, ['catatan_meeting_shift' => "  {$note}  "]))->assertSessionHasNoErrors();
+        $mutasi = OperatorMutasi::query()->sole();
+        $this->assertSame($note, $mutasi->catatan_meeting_shift);
+        $this->assertNull($mutasi->catatan);
+
+        $query = ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore'];
+        $this->actingAs($leader)->get(route('operator.mutasi.index', $query))
+            ->assertInertia(fn ($page) => $page->where('mutasi.catatan_meeting_shift', $note));
+        // The next shift has its own meeting: the note is not carried over.
+        $this->actingAs($leader)->get(route('operator.mutasi.index', [...$query, 'shift' => 'malam']))
+            ->assertInertia(fn ($page) => $page->where('mutasi.status', 'baru')->where('mutasi.catatan_meeting_shift', null));
+
+        $html = (string) $this->actingAs($leader)->get(route('operator.mutasi.preview', $mutasi))->assertOk()->viewData('page')['props']['html'];
+        $this->assertStringContainsString("Beban puncak dipantau tiap jam<br />\nAPD &lt;wajib&gt; di ruang mesin", $html);
+        $this->assertLessThan(strpos($html, 'REGU PENYERAH'), strpos($html, 'Catatan Meeting Shift'));
+        $this->assertGreaterThan(strpos($html, 'Gangguan Mesin'), strpos($html, 'Catatan Meeting Shift'));
+
+        $this->actingAs($leader)->post(route('operator.mutasi.store'), $this->payload($unit, ['catatan_meeting_shift' => str_repeat('a', 3001)]))
+            ->assertSessionHasErrors('catatan_meeting_shift');
+        $this->assertSame($note, $mutasi->fresh()->catatan_meeting_shift);
+    }
+
     public function test_flm_and_abnormal_rows_without_jam_are_placed_by_their_report_time(): void
     {
         // Dates read from the models are CarbonImmutable (Date::use): the

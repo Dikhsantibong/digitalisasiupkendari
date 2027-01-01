@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property list<array{jam: string|null, uraian: string}> $kejadian
  * @property string|null $gangguan_mesin
  * @property string|null $catatan
+ * @property string|null $catatan_meeting_shift
  * @property string|null $regu_penyerah
  * @property string|null $penyerah_nama
  * @property string|null $penyerah_mewakili the Leader Shift the penyerah stood in for, e.g. "Leader Shift Regu D (Budi)"; null = the Leader Shift itself
@@ -36,7 +37,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $diterima_at
  */
 #[Fillable([
-    'unit_id', 'tanggal', 'shift', 'mesin', 'tangki', 'peralatan', 'kejadian', 'gangguan_mesin', 'catatan',
+    'unit_id', 'tanggal', 'shift', 'mesin', 'tangki', 'peralatan', 'kejadian', 'gangguan_mesin', 'catatan', 'catatan_meeting_shift',
     'regu_penyerah', 'penyerah_nama', 'penyerah_mewakili', 'paraf_penyerah', 'diserahkan_at',
     'regu_penerima', 'penerima_nama', 'penerima_mewakili', 'paraf_penerima', 'diterima_at', 'input_by',
 ])]

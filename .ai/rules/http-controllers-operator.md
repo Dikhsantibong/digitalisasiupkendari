@@ -11,7 +11,7 @@ User (2026-12-22): the TL step of the Logsheet daily review on PLTD Langara (and
 - Koordinator Operasi: assigned to the unit.
 - TL: a tl_operasi or tl_ophar role assignment on the unit itself. A containerized unit is the exception: the TL Operasi leading it via AccessControl.
 - On screen, `tlLabel(unit)` shows "TL Ophar" for Ophar units. It is exposed as `tl_label` on daily_review, review_table, logsheet_reviews items, the Super Admin status/history and the toast/activity log.
-- The signature block keeps `ReportSignatories::positionLabel` ("TL Operasi B", per the report rule).
+- The signature block keeps `ReportSignatories::positionLabel` ("TL Operasi B", per the report rule). It is printed in the PDF only (user, 2027-01-01): the page shows no signatures and `daily_review` carries no `signers`.
 - Real data, checked 2026-12-22: tl_operasi sits only on terpisah units (4) and tl_ophar only on ophar units (17).
 
 ## Data fix: TL logsheet marks by another unit's TL Operasi on Ophar units

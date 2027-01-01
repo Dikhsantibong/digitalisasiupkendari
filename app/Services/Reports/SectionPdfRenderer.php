@@ -54,6 +54,15 @@ class SectionPdfRenderer
      */
     private const WORKER_WEIGHT = 10_000;
 
+    /**
+     * 'auto' at most: shared hosting counts the memory of all processes together
+     * (± 100 MB each) and its share of the CPU is a few cores.
+     */
+    private const MAX_PROCESSES = 4;
+
+    /** A Patrol Check checklist takes this part of the time its elements suggest (PatrolChecklistRows). */
+    private const CHECKLIST_SHARE = 6;
+
     /** A render longer than this is logged with its slowest sections. */
     private const SLOW_SECONDS = 15;
 
@@ -63,6 +72,17 @@ class SectionPdfRenderer
      * @var (Closure(int, int): void)|null
      */
     public static ?Closure $progress = null;
+
+    /**
+     * No more processes than this, whatever the config says: a render the server
+     * cut off goes on with fewer (BackgroundReportPdf). Null = no limit.
+     */
+    public static ?int $processLimit = null;
+
+    /** @var array{0: int, 1: int} sections done and in all, as last told to */
+    private static array $lastProgress = [0, 0];
+
+    private static float $lastBeat = 0.0;
 
     /** @var array<int, float> index of a part => seconds its render took */
     private array $seconds = [];
@@ -135,18 +155,44 @@ class SectionPdfRenderer
      */
     public static function renderDocument(string $document, string $orientation, array $trackIds): array
     {
+        if (! PatrolChecklistRows::in($document)) {
+            return self::renderHtml($document, $orientation, $trackIds, checklist: false);
+        }
+
+        try {
+            return self::renderHtml($document, $orientation, $trackIds, checklist: true);
+        } catch (Throwable $exception) {
+            Log::warning('The Patrol Check rows could not be drawn; dompdf lays them out.', ['error' => $exception->getMessage()]);
+
+            return self::renderHtml($document, $orientation, $trackIds, checklist: false);
+        }
+    }
+
+    /**
+     * @param  list<string>  $trackIds
+     * @param  bool  $checklist  draw the marks of the Patrol Check checklist instead of laying them out
+     * @return array{pdf: string, pages: int, anchors: array<string, int>}
+     */
+    private static function renderHtml(string $document, string $orientation, array $trackIds, bool $checklist): array
+    {
         // Never the whole DejaVu font (~350 KB) in every section: PdfCanvas embeds the kept copy of
         // PdfFonts, or only the glyphs used.
-        $pdf = Pdf::loadHTML($document)->setPaper('a4', $orientation)->setOption('isFontSubsettingEnabled', true);
+        $pdf = Pdf::setPaper('a4', $orientation)->setOption('isFontSubsettingEnabled', true);
         $dompdf = $pdf->getDomPDF();
         $dompdf->setCanvas(new PdfCanvas('a4', $orientation, $dompdf));
         // A canvas of its own for measuring text, so a font only measured is not embedded.
         $dompdf->getFontMetrics()->setCanvas(new PdfCanvas('a4', $orientation, $dompdf));
 
+        $callbacks = [];
+        if ($checklist) {
+            [$document, $rows] = PatrolChecklistRows::compact($document, $dompdf->getFontMetrics());
+            $callbacks = $rows->callbacks();
+        }
+
         $anchors = [];
         if ($trackIds !== []) {
             $wanted = array_flip($trackIds);
-            $dompdf->setCallbacks([[
+            $callbacks[] = [
                 'event' => 'begin_frame',
                 'f' => function (Frame $frame, Canvas $canvas) use (&$anchors, $wanted): void {
                     $node = $frame->get_node();
@@ -159,10 +205,11 @@ class SectionPdfRenderer
                         $anchors[$id] = $canvas->get_page_number();
                     }
                 },
-            ]]);
+            ];
         }
 
-        $output = $pdf->output();
+        $dompdf->setCallbacks($callbacks);
+        $output = $pdf->loadHTML($document)->output();
 
         return ['pdf' => $output, 'pages' => $dompdf->getCanvas()->get_page_count(), 'anchors' => $anchors];
     }
@@ -172,12 +219,10 @@ class SectionPdfRenderer
     {
         $configured = config('reports.pdf_workers', 'auto');
 
-        if (is_numeric($configured)) {
-            return max(1, (int) $configured);
-        }
+        // The render runs after the response (BackgroundReportPdf), so it may use several cores.
+        $workers = is_numeric($configured) ? (int) $configured : min(self::MAX_PROCESSES, self::cpuCount());
 
-        // The render runs after the response (BackgroundReportPdf), so it may use every core, up to 8.
-        return max(1, min(8, self::cpuCount()));
+        return max(1, min($workers, self::$processLimit ?? PHP_INT_MAX));
     }
 
     /**
@@ -227,7 +272,8 @@ class SectionPdfRenderer
         // The time goes into the number of elements: the length of the HTML is mostly the inline logos and photos.
         $weights = [];
         foreach (array_keys($missing) as $index) {
-            $weights[$index] = self::FIXED_WEIGHT + substr_count($parts[$index]['html'], '<');
+            $elements = substr_count($parts[$index]['html'], '<');
+            $weights[$index] = self::FIXED_WEIGHT + (PatrolChecklistRows::in($parts[$index]['html']) ? intdiv($elements, self::CHECKLIST_SHARE) : $elements);
         }
 
         $this->processes = self::processesFor($weights);
@@ -488,10 +534,20 @@ class SectionPdfRenderer
         return (new PhpExecutableFinder)->find(false) ?: 'php';
     }
 
+    /** Shows that the render is still at work where no section gets finished (putting the PDF together). */
+    public static function keepAlive(): void
+    {
+        if (self::$progress !== null && microtime(true) - self::$lastBeat >= 2.0) {
+            self::reportProgress(...self::$lastProgress);
+        }
+    }
+
     private static function reportProgress(int $done, int $total): void
     {
         if (self::$progress !== null) {
-            (self::$progress)(max(0, $done), $total);
+            self::$lastProgress = [max(0, $done), $total];
+            self::$lastBeat = microtime(true);
+            (self::$progress)(...self::$lastProgress);
         }
     }
 

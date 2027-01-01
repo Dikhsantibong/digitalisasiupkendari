@@ -39,6 +39,15 @@ class PrintLogo
         return self::$dataUris[$key] = 'data:'.$mime.';base64,'.base64_encode($bytes);
     }
 
+    /** The file of a letterhead logo on white, for a report with many letterheads; null when it cannot be made. */
+    public static function whiteFile(string $relativePath): ?string
+    {
+        $path = public_path($relativePath);
+        $png = is_file($path) ? ($relativePath === 'logo/sidebar-logo.png' ? self::png($path) : (string) file_get_contents($path)) : '';
+
+        return $png !== '' && self::flatten($png) !== null && is_file(self::flatFile($png)) ? self::flatFile($png) : null;
+    }
+
     /** The logo at most 600 px wide, transparency kept. */
     public static function png(string $path): string
     {
@@ -100,9 +109,14 @@ class PrintLogo
         return $logos;
     }
 
+    private static function flatFile(string $png): string
+    {
+        return storage_path('app/pdf-assets/logo-putih-'.sha1($png).'.png');
+    }
+
     private static function flatten(string $png): ?string
     {
-        $target = storage_path('app/pdf-assets/logo-putih-'.sha1($png).'.png');
+        $target = self::flatFile($png);
         if (is_file($target)) {
             return (string) file_get_contents($target);
         }

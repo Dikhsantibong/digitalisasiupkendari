@@ -12,7 +12,10 @@
     $statusRows = max(3, $operasi->count(), $standby->count());
     // Start / stop from Start Stop Engine first, then what the regu wrote (user, 2026-11-24).
     $kejadian = [...array_map(fn (array $e): array => ['jam' => $e['jam'], 'uraian' => $e['uraian']], $startStop ?? []), ...($mutasi->kejadian ?? [])];
-    $kejadianRows = max(18, count($kejadian));
+    // Catatan meeting shift (user, 2027-01-02) takes its lines from the blank event rows, so the sheet stays one page.
+    $catatanMeeting = trim((string) ($mutasi->catatan_meeting_shift ?? ''));
+    $catatanMeetingLines = max(3, collect(preg_split('/\R/', $catatanMeeting))->sum(fn (string $line): int => max(1, (int) ceil(mb_strlen($line) / 120))));
+    $kejadianRows = max(6, 17 - $catatanMeetingLines, count($kejadian));
     $peralatan = $mutasi->peralatan ?? [];
     $peralatanRows = max(6, count($peralatan));
     $tangki = $mutasi->tangki ?? [];
@@ -163,6 +166,18 @@
                     <td>{{ $i + 1 }}. {{ $standby[$i]['nama'] ?? '' }}</td>
                 </tr>
             @endfor
+        </tbody>
+    </table>
+
+    <div class="gap"></div>
+
+    {{-- Catatan meeting shift --}}
+    <table class="grid">
+        <thead>
+            <tr><th style="text-align: left;">Catatan Meeting Shift</th></tr>
+        </thead>
+        <tbody>
+            <tr><td style="height: 36px; vertical-align: top;">{!! nl2br(e($catatanMeeting)) !!}</td></tr>
         </tbody>
     </table>
 

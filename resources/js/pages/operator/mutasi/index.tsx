@@ -11,6 +11,7 @@ import {
     Fuel,
     Handshake,
     Lock,
+    MessagesSquare,
     NotebookPen,
     Plus,
     Power,
@@ -129,6 +130,7 @@ type Mutasi = {
     kejadian: Kejadian[];
     gangguan_mesin: string | null;
     catatan: string | null;
+    catatan_meeting_shift: string | null;
     regu_penyerah: string | null;
     penyerah_nama: string | null;
     /** "mewakili Leader Shift Regu D (Budi)" when not done by the Leader Shift (user, 2026-12-21). */
@@ -396,6 +398,9 @@ function MutasiForm({
     const [kejadian, setKejadian] = useState<Kejadian[]>(mutasi.kejadian);
     const [gangguan, setGangguan] = useState(mutasi.gangguan_mesin ?? '');
     const [catatan, setCatatan] = useState(mutasi.catatan ?? '');
+    const [catatanMeeting, setCatatanMeeting] = useState(
+        mutasi.catatan_meeting_shift ?? '',
+    );
     const [reguPenyerah, setReguPenyerah] = useState(
         mutasi.regu_penyerah ?? me.regu ?? '',
     );
@@ -415,6 +420,9 @@ function MutasiForm({
     const [exporting, setExporting] = useState(false);
     const canCreate = can_create ?? can_write;
     const locked = !can_write;
+    const meetingPlaceholder = locked
+        ? undefined
+        : 'mis. pembagian tugas, arahan Leader Shift, hal yang perlu dipantau';
     const status = STATUS_LABEL[mutasi.status];
     const shiftInfo = options.shifts.find((s) => s.value === filters.shift);
 
@@ -484,6 +492,7 @@ function MutasiForm({
                 kejadian: kejadian.filter((k) => k.uraian.trim() !== ''),
                 gangguan_mesin: gangguan,
                 catatan,
+                catatan_meeting_shift: catatanMeeting,
                 regu_penyerah: reguPenyerah || null,
                 penyerah_nama: penyerahNama,
                 serahkan: serahkan ? 1 : 0,
@@ -541,6 +550,7 @@ function MutasiForm({
                     abnormal_findings: abnormal_findings,
                     gangguan_mesin: mutasi.gangguan_mesin,
                     catatan: mutasi.catatan,
+                    catatan_meeting_shift: mutasi.catatan_meeting_shift,
                     regu_penyerah: mutasi.regu_penyerah,
                     penyerah_nama: mutasi.penyerah_nama,
                     penyerah_mewakili: mutasi.penyerah_mewakili,
@@ -1689,6 +1699,26 @@ function MutasiForm({
                                 />
                             </Section>
                         </div>
+
+                        {/* 7. Catatan meeting shift */}
+                        <Section
+                            icon={<MessagesSquare className="size-4" />}
+                            title="Catatan Meeting Shift"
+                            hint="Hasil meeting saat pergantian shift."
+                        >
+                            <Textarea
+                                value={catatanMeeting}
+                                onChange={(e) => {
+                                    setCatatanMeeting(e.target.value);
+                                    touch();
+                                }}
+                                disabled={locked}
+                                rows={4}
+                                maxLength={3000}
+                                placeholder={meetingPlaceholder}
+                                aria-label="Catatan meeting shift"
+                            />
+                        </Section>
                     </>
                 ) : (
                     <>
@@ -2751,6 +2781,30 @@ function MutasiForm({
                                     </table>
                                 </div>
 
+                                {/* Catatan meeting shift */}
+                                <div className="mt-3 flex flex-col border-2 border-black dark:border-white">
+                                    <div
+                                        className={cn(
+                                            paperTh,
+                                            'border-0 border-b border-black text-left',
+                                        )}
+                                    >
+                                        Catatan Meeting Shift
+                                    </div>
+                                    <textarea
+                                        value={catatanMeeting}
+                                        onChange={(e) => {
+                                            setCatatanMeeting(e.target.value);
+                                            touch();
+                                        }}
+                                        disabled={locked}
+                                        maxLength={3000}
+                                        placeholder={meetingPlaceholder}
+                                        className="min-h-28 resize-y bg-transparent bg-[repeating-linear-gradient(transparent,transparent_27px,#94a3b8_28px)] p-2 text-xs leading-7 outline-none focus:bg-yellow-50/60 dark:focus:bg-yellow-950/30"
+                                        aria-label="Catatan meeting shift"
+                                    />
+                                </div>
+
                                 {/* Regu penyerah · tanggal & pukul · regu penerima (paraf di bagian Serah Terima) */}
                                 <table className="mt-3 w-full border-collapse border-2 border-black text-xs dark:border-white">
                                     <thead>
@@ -2915,7 +2969,7 @@ function MutasiForm({
                     </>
                 )}
 
-                {/* 7. Serah terima */}
+                {/* 8. Serah terima */}
                 <Section
                     icon={<Handshake className="size-4" />}
                     title="Serah Terima Tugas"

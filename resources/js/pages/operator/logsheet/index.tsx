@@ -27,16 +27,25 @@ import type { CorrectionMode } from '@/components/operator/correction-mode';
 import type { LogsheetReviewTableData } from '@/components/operator/logsheet-approval-table';
 import { LogsheetApprovalTable } from '@/components/operator/logsheet-approval-table';
 import type { LogsheetDailyReviewStatus } from '@/components/operator/logsheet-daily-review';
-import {
-    LogsheetDailyReview,
-    LogsheetSignatureBlock,
-} from '@/components/operator/logsheet-daily-review';
+import { LogsheetDailyReview } from '@/components/operator/logsheet-daily-review';
 import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
 import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
 import { LogsheetKindSwitch } from '@/components/operator/logsheet-kind-switch';
 import type { UnitSheet } from '@/components/operator/logsheet-kind-switch';
 import { LogsheetMonthList } from '@/components/operator/logsheet-month-list';
+import { LogsheetReviewDetail } from '@/components/operator/logsheet-review-detail';
 import { LogsheetReviewPanel } from '@/components/operator/logsheet-review-panel';
+import {
+    EmptyHoursCell,
+    LogsheetReviewSheets,
+} from '@/components/operator/logsheet-review-sheets';
+import type { ReviewSheet } from '@/components/operator/logsheet-review-sheets';
+import {
+    sheetJamTh,
+    sheetSubTh,
+    sheetTd,
+    sheetTh,
+} from '@/components/operator/logsheet-sheet-style';
 import {
     MachineStatusBadge,
     MachineStatusBar,
@@ -126,6 +135,8 @@ type Props = {
     };
     parameters: Parameter[];
     rows: Row[];
+    /** Every lembar with its readings, for a reviewer who picked none (user, 2027-01-01). */
+    review_sheets?: ReviewSheet[];
     slots: string[];
     shifts: string[];
     options: {
@@ -275,12 +286,6 @@ function CellInput({
 const toStr = (v: number | string | null | undefined) =>
     v === null || v === undefined ? '' : String(v);
 
-/** Spreadsheet cells of the logsheet (same grid as the Patrol Check sheet). */
-const sheetTh =
-    'border border-black bg-yellow-300 px-1.5 py-1 text-[11px] font-bold text-black uppercase dark:border-white dark:bg-yellow-700 dark:text-yellow-50';
-const sheetSubTh = 'bg-yellow-200 text-[10px] dark:bg-yellow-800';
-const sheetJamTh = 'bg-yellow-400 dark:bg-yellow-600';
-const sheetTd = 'h-7 border border-black px-1.5 py-0.5 dark:border-white/60';
 const sheetInput =
     'h-7 w-full min-w-12 border-0 bg-transparent px-1 text-center text-xs tabular-nums outline-none focus:bg-yellow-50 focus:ring-0 dark:focus:bg-yellow-950/40';
 
@@ -375,6 +380,7 @@ function LogsheetSheet({
     is_submitted,
     template,
     sheets = [],
+    review_sheets = [],
     active_sheet = null,
     lembar_dipilih = false,
     locked_slots = [],
@@ -752,6 +758,10 @@ function LogsheetSheet({
     // Koordinator Operasi, Project Leader) presses "Buka Akses Koreksi" (user, 2026-12-05).
     const isLocked = (slotValue: string) =>
         !correctionOpen && locked_slots.includes(slotValue);
+    // The reviewer's desktop (user, 2027-01-01): all lembar under each other, or the one picked.
+    const readsReview = isReview && !compact && !correcting;
+    const showsAllSheets = readsReview && review_sheets.length > 0;
+    const showsReviewSheets = readsReview && grouped && !forUnit;
     // Phone: a form with several lembar first shows the interval choice, then that lembar's hours.
     const choosingSheet = compact && multiSheet && !lembar_dipilih;
     // Logsheet Lokal 03 (MIN / MAX / RATA2) and CBM (MAX / MIN): live from what is typed.
@@ -777,6 +787,7 @@ function LogsheetSheet({
         patch: Omit<Partial<Props['filters']>, 'unit_id'> & {
             unit_id?: number | null;
         },
+        onSuccess?: () => void,
     ) => {
         if (dirtySlots.length > 0 && !(await confirmDiscard())) {
             return;
@@ -784,6 +795,7 @@ function LogsheetSheet({
 
         const nextParams: Record<string, string | number | null | undefined> = {
             ...filters,
+            ...(showsAllSheets ? { lembar: null } : {}),
             ...patch,
         };
 
@@ -794,6 +806,7 @@ function LogsheetSheet({
         router.get(logsheet.index().url, nextParams, {
             preserveScroll: true,
             replace: true,
+            onSuccess,
         });
     };
 
@@ -913,7 +926,15 @@ function LogsheetSheet({
         (compact || !correctionOpen || locked_slots.length === 0);
     const formHidden = statusStep || stoppedHidden;
     const hasAnyFilledRow = rows.some((r) => r.filled);
+    // A day without readings of a mesin that did not run is one line under the parameters.
+    const emptyReviewDay =
+        readsReview &&
+        !forUnit &&
+        !hasAnyFilledRow &&
+        selectedMachine?.code !== 'OPS';
+    // The phone keeps a short card instead of the empty hours; the desktop always shows every parameter.
     const reviewEmptyStopped =
+        compact &&
         isReview &&
         !forUnit &&
         !correcting &&
@@ -1012,11 +1033,28 @@ function LogsheetSheet({
             (target.fill_sheets?.length ?? 0) > 0
                 ? target.fill_sheets![0]
                 : null;
-        visit({
-            unit_id: target?.unit_id ?? filters.unit_id,
-            engine_id: engineId,
-            lembar: targetLembar,
-        });
+        visit(
+            {
+                unit_id: target?.unit_id ?? filters.unit_id,
+                engine_id: engineId,
+                lembar: targetLembar,
+            },
+            () => {
+                // A long list of mesin leaves the opened logsheet below the screen: bring it in view.
+                const detail = document.getElementById('logsheet-mesin');
+
+                if (
+                    detail &&
+                    detail.getBoundingClientRect().top >
+                        window.innerHeight * 0.6
+                ) {
+                    detail.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                    });
+                }
+            },
+        );
     };
     const dateLabel = new Date(
         `${filters.log_date}T00:00:00`,
@@ -1072,7 +1110,7 @@ function LogsheetSheet({
             ),
         ];
         const copied = await copyTablesToClipboard(tables, [
-            `LOGSHEET ${engineName}${multiSheet && active_sheet ? ` — ${active_sheet.name}` : ''}`,
+            `LOGSHEET ${engineName}${multiSheet && active_sheet && !showsReviewSheets ? ` — ${active_sheet.name}` : ''}`,
             `${unitName} · ${dateLabel}${header.shift ? ` · Shift ${header.shift}` : ''}`,
         ]);
 
@@ -1088,6 +1126,15 @@ function LogsheetSheet({
     };
     const filledCount = (row: Row) =>
         parameters.filter((p) => toStr(row.values[`p_${p.id}`]) !== '').length;
+
+    const dailyReview = (
+        <LogsheetDailyReview
+            review={daily_review}
+            unitId={filters.unit_id}
+            logDate={filters.log_date}
+            unitName={isUlMode ? unitName : null}
+        />
+    );
 
     return (
         <>
@@ -1612,6 +1659,9 @@ function LogsheetSheet({
                     />
                 )}
 
+                {/* The review is of the unit's whole day, so it stands above the mesin. */}
+                {!compact && isReview && dailyReview}
+
                 {isReview && machine_statuses.length > 0 && (
                     <LogsheetReviewPanel
                         machines={machine_statuses}
@@ -1628,7 +1678,75 @@ function LogsheetSheet({
                     />
                 )}
 
-                {isReview && !noEngine && (
+                {!compact && isReview && !noEngine && (
+                    <LogsheetReviewDetail
+                        title={engineName}
+                        unitName={isUlMode ? selectedMachine?.unit_name : null}
+                        // The page's own sheet already names its form.
+                        formName={
+                            showsReviewSheets || !grouped
+                                ? template?.name
+                                : null
+                        }
+                        status={
+                            forUnit
+                                ? {
+                                      code: null,
+                                      label: 'Satu lembar untuk semua mesin',
+                                  }
+                                : {
+                                      code: selectedMachine?.code ?? null,
+                                      label:
+                                          selectedMachine?.label ??
+                                          'Belum ada status pada tanggal ini',
+                                  }
+                        }
+                        note={
+                            forUnit
+                                ? undefined
+                                : selectedMachine?.note || machine_status.note
+                        }
+                        facts={[
+                            ...stats.map(({ label, value, unit }) => ({
+                                label,
+                                value,
+                                unit,
+                            })),
+                            { label: 'Shift', value: header.shift || '—' },
+                            {
+                                label: 'Diisi Oleh',
+                                value: header.input_by_name || '—',
+                            },
+                            {
+                                label: 'Terakhir Diubah',
+                                value: header.updated_at
+                                    ? `${header.updated_at} WITA`
+                                    : '—',
+                            },
+                        ]}
+                        sheets={sheets}
+                        activeSheet={
+                            showsAllSheets ? null : (active_sheet?.key ?? null)
+                        }
+                        allSheets={!correcting}
+                        onSelectSheet={(key) => visit({ lembar: key })}
+                    >
+                        {correcting && can_correct && !forUnit ? (
+                            <MachineStatusBar
+                                status={machine_status}
+                                canChange={canWritePermission}
+                                target={{
+                                    unit_id: filters.unit_id,
+                                    engine_id: filters.engine_id,
+                                    log_date: filters.log_date,
+                                }}
+                                multiSheet={multiSheet}
+                            />
+                        ) : null}
+                    </LogsheetReviewDetail>
+                )}
+
+                {compact && isReview && !noEngine && (
                     <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -1714,7 +1832,7 @@ function LogsheetSheet({
                                             )}
                                         </div>
                                     ))}
-                                {compact && can_correct && (
+                                {can_correct && (
                                     <Button
                                         type="button"
                                         size="sm"
@@ -1766,11 +1884,7 @@ function LogsheetSheet({
                     />
                 )}
 
-                <LogsheetDailyReview
-                    review={daily_review}
-                    unitId={filters.unit_id}
-                    logDate={filters.log_date}
-                />
+                {(compact || !isReview) && dailyReview}
 
                 {statusStep && (
                     <MachineStatusStep
@@ -2033,73 +2147,68 @@ function LogsheetSheet({
                         </div>
                     )}
 
-                {!noEngine && !formHidden && multiSheet && !compact && (
-                    <div
-                        className={cn(
-                            isReview
-                                ? 'flex flex-wrap gap-1.5'
-                                : 'flex flex-wrap gap-2',
-                        )}
-                        role="tablist"
-                        aria-label="Lembar logsheet"
-                    >
-                        {sheets.map((sheet) => {
-                            const selected = sheet.key === active_sheet?.key;
-                            const sheetAllowed =
-                                machine_status.code === 'OPS' ||
-                                (sheet.fill_statuses ?? []).includes(
-                                    machine_status.code,
-                                );
+                {!isReview &&
+                    !noEngine &&
+                    !formHidden &&
+                    multiSheet &&
+                    !compact && (
+                        <div
+                            className="flex flex-wrap gap-2"
+                            role="tablist"
+                            aria-label="Lembar logsheet"
+                        >
+                            {sheets.map((sheet) => {
+                                const selected =
+                                    sheet.key === active_sheet?.key;
+                                const sheetAllowed =
+                                    machine_status.code === 'OPS' ||
+                                    (sheet.fill_statuses ?? []).includes(
+                                        machine_status.code,
+                                    );
 
-                            return (
-                                <button
-                                    key={sheet.key}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={selected}
-                                    onClick={() =>
-                                        !selected &&
-                                        visit({ lembar: sheet.key })
-                                    }
-                                    className={cn(
-                                        'flex min-w-0 shrink-0 rounded-lg border text-left transition',
-                                        isReview
-                                            ? 'items-center gap-1.5 rounded-md px-2.5 py-1'
-                                            : 'flex-col items-start px-3 py-2',
-                                        selected
-                                            ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
-                                            : 'border-border bg-card hover:bg-muted/50',
-                                    )}
-                                >
-                                    <span
+                                return (
+                                    <button
+                                        key={sheet.key}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={selected}
+                                        onClick={() =>
+                                            !selected &&
+                                            visit({ lembar: sheet.key })
+                                        }
                                         className={cn(
-                                            'font-semibold whitespace-nowrap',
-                                            isReview
-                                                ? 'text-xs'
-                                                : 'text-[13px]',
+                                            'flex min-w-0 shrink-0 flex-col items-start rounded-lg border px-3 py-2 text-left transition',
                                             selected
-                                                ? 'text-primary'
-                                                : 'text-foreground',
+                                                ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
+                                                : 'border-border bg-card hover:bg-muted/50',
                                         )}
                                     >
-                                        {sheet.name}
-                                    </span>
-                                    {sheet.interval && (
-                                        <span className="text-[11px] whitespace-nowrap text-muted-foreground">
-                                            {sheet.interval}
+                                        <span
+                                            className={cn(
+                                                'text-[13px] font-semibold whitespace-nowrap',
+                                                selected
+                                                    ? 'text-primary'
+                                                    : 'text-foreground',
+                                            )}
+                                        >
+                                            {sheet.name}
                                         </span>
-                                    )}
-                                    {!sheetAllowed && (
-                                        <MachineStatusBadge
-                                            code={machine_status.code}
-                                            className={isReview ? '' : 'mt-1'}
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
+                                        {sheet.interval && (
+                                            <span className="text-[11px] whitespace-nowrap text-muted-foreground">
+                                                {sheet.interval}
+                                            </span>
+                                        )}
+                                        {!sheetAllowed && (
+                                            <MachineStatusBadge
+                                                code={machine_status.code}
+                                                className="mt-1"
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
                 {formHidden ? null : noEngine ? (
                     <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
@@ -2315,6 +2424,22 @@ function LogsheetSheet({
                             })}
                         </div>
                     </div>
+                ) : showsReviewSheets && active_sheet ? (
+                    <LogsheetReviewSheets
+                        sheets={
+                            showsAllSheets
+                                ? review_sheets
+                                : [
+                                      {
+                                          ...active_sheet,
+                                          parameters,
+                                          rows,
+                                          slot_status_at,
+                                      },
+                                  ]
+                        }
+                        statusLabel={statusLabel}
+                    />
                 ) : grouped ? (
                     <div className="overflow-x-auto rounded-md border border-border bg-card">
                         <div className="border-b border-border px-3 py-1.5 text-[12px] text-muted-foreground">
@@ -2610,7 +2735,9 @@ function LogsheetSheet({
                                                 rowSpan={2}
                                                 className={cn(
                                                     sheetTh,
-                                                    'min-w-20 whitespace-nowrap',
+                                                    readsReview
+                                                        ? 'min-w-9 px-0.5'
+                                                        : 'min-w-20 whitespace-nowrap',
                                                 )}
                                             >
                                                 {g.name}
@@ -2639,7 +2766,9 @@ function LogsheetSheet({
                                                     className={cn(
                                                         sheetTh,
                                                         sheetSubTh,
-                                                        'min-w-12 whitespace-nowrap',
+                                                        readsReview
+                                                            ? 'min-w-9 px-0.5'
+                                                            : 'min-w-12 whitespace-nowrap',
                                                     )}
                                                 >
                                                     {m.sub_channel}
@@ -2649,7 +2778,24 @@ function LogsheetSheet({
                                 </tr>
                             </thead>
                             <tbody>
-                                {rows.map((row) => {
+                                {emptyReviewDay && (
+                                    <tr>
+                                        <td
+                                            className={cn(
+                                                sheetTd,
+                                                'sticky left-0 z-10 bg-muted font-semibold whitespace-nowrap tabular-nums',
+                                            )}
+                                        >
+                                            {slots[0]} – {slots.at(-1)}
+                                        </td>
+                                        <EmptyHoursCell
+                                            code={selectedMachine?.code ?? null}
+                                            label={selectedMachine?.label ?? ''}
+                                            span={mainParameters.length}
+                                        />
+                                    </tr>
+                                )}
+                                {(emptyReviewDay ? [] : rows).map((row) => {
                                     const filledNow = Object.values(
                                         grid[row.time_slot] ?? {},
                                     ).some((value) => value !== '');
@@ -2748,7 +2894,14 @@ function LogsheetSheet({
                                                                       }
                                                                   />
                                                               ) : (
-                                                                  <span className="block px-1.5 tabular-nums">
+                                                                  <span
+                                                                      className={cn(
+                                                                          'block tabular-nums',
+                                                                          readsReview
+                                                                              ? 'px-0.5'
+                                                                              : 'px-1.5',
+                                                                      )}
+                                                                  >
                                                                       {toStr(
                                                                           row
                                                                               .values[
@@ -2770,7 +2923,6 @@ function LogsheetSheet({
 
                 {!noEngine &&
                     !formHidden &&
-                    !reviewEmptyStopped &&
                     !compact &&
                     !grouped &&
                     bearingParam && (
@@ -2807,7 +2959,9 @@ function LogsheetSheet({
                                                 className={cn(
                                                     sheetTh,
                                                     sheetSubTh,
-                                                    'min-w-12',
+                                                    readsReview
+                                                        ? 'min-w-9 px-0.5'
+                                                        : 'min-w-12',
                                                 )}
                                             >
                                                 {row.time_slot}
@@ -2860,7 +3014,14 @@ function LogsheetSheet({
                                                         className={sheetInput}
                                                     />
                                                 ) : (
-                                                    <span className="block px-1.5 tabular-nums">
+                                                    <span
+                                                        className={cn(
+                                                            'block tabular-nums',
+                                                            readsReview
+                                                                ? 'px-0.5'
+                                                                : 'px-1.5',
+                                                        )}
+                                                    >
                                                         {toStr(
                                                             row.values[
                                                                 `p_${bearingParam.id}`
@@ -2875,10 +3036,6 @@ function LogsheetSheet({
                             </table>
                         </div>
                     )}
-
-                {!noEngine && !formHidden && !choosingSheet && (
-                    <LogsheetSignatureBlock signers={daily_review?.signers} />
-                )}
             </div>
 
             {compact &&

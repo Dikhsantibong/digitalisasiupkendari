@@ -30,6 +30,7 @@ use App\Services\Reports\Chart3d;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\Indonesian;
+use App\Support\SafeRegex;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
@@ -277,7 +278,8 @@ class OperasiReportTables
             foreach ($variants as $variant) {
                 $fragment = $this->fragments->extract(View::make($view, $variant)->render(), $scope);
                 $css = $fragment['css'];
-                $sheets[] = $fragment['body'];
+                // Half of a sheet is the indentation of the view, hundreds of times in the report.
+                $sheets[] = SafeRegex::replace('/\s{2,}/', ' ', $fragment['body']);
             }
         }
 

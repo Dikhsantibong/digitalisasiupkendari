@@ -257,7 +257,7 @@ class LogsheetDailyReview
      * The review marks of a unit-day for the sheet, and whether the user can
      * mark it now.
      *
-     * @return array{applies: bool, koordinator: array{name: string, at: string}|null, tl: array{name: string, at: string}|null, can_review: bool, stage: string|null, tl_label: string, review_url: string, signers: list<array{key: string, caption: string, position: string, name: ?string, approved: bool, always_visible: bool, mode: ?string, qr: ?string, image: ?string, verify_url: ?string, signed_at: ?string, signed_at_label: ?string}>}
+     * @return array{applies: bool, koordinator: array{name: string, at: string}|null, tl: array{name: string, at: string}|null, can_review: bool, stage: string|null, tl_label: string, review_url: string}
      */
     public function status(Unit|int $unit, string $logDate, ?User $user = null, ?Carbon $now = null): array
     {
@@ -290,7 +290,6 @@ class LogsheetDailyReview
             'stage' => $stage,
             'tl_label' => $this->tlLabel($unitModel ?? $unitId),
             'review_url' => route('operator.logsheet.review', absolute: false),
-            'signers' => $unitModel !== null ? $this->signers($unitModel, $logDate, $review, reviewLoaded: true) : [],
         ];
     }
 

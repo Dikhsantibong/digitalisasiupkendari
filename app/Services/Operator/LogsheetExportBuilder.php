@@ -13,6 +13,7 @@ use App\Models\OperatorUnitLogsheet;
 use App\Models\Unit;
 use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Reports\MergedReportPdf;
+use App\Services\Reports\OrientationPdfMerger;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -396,8 +397,8 @@ class LogsheetExportBuilder
             ])->setPaper('a4', 'landscape')->output();
         }
 
-        @ini_set('memory_limit', '512M');
-        @set_time_limit(300);
+        // Raises the limits, never lowers them.
+        OrientationPdfMerger::ensureResources(512, 300);
 
         $segments = [];
 

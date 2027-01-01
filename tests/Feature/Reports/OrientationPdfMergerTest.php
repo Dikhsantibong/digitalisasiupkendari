@@ -21,6 +21,24 @@ class OrientationPdfMergerTest extends TestCase
         $this->assertSame('PLLP', $this->orientations($pdf));
     }
 
+    public function test_the_limits_of_php_are_raised_but_never_lowered(): void
+    {
+        $memory = (string) ini_get('memory_limit');
+
+        try {
+            // The render process has 1024M: 512M halfway ended it without a word.
+            ini_set('memory_limit', '1500M');
+            OrientationPdfMerger::ensureResources(512, 180);
+            $this->assertSame('1500M', ini_get('memory_limit'));
+
+            ini_set('memory_limit', '-1');
+            OrientationPdfMerger::ensureResources(512, 180);
+            $this->assertSame('-1', ini_get('memory_limit'));
+        } finally {
+            ini_set('memory_limit', $memory);
+        }
+    }
+
     public function test_large_inline_photos_are_moved_to_downscaled_temp_files(): void
     {
         $photo = imagecreatetruecolor(3200, 2400);

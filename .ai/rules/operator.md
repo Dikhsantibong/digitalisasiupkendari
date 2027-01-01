@@ -14,6 +14,14 @@ The presensi page reads the location with resources/js/hooks/use-geolocation.ts 
 ## Review logsheet: Salin ke Excel (user, 2026-12-11)
 Review mode toolbar has "Salin ke Excel": copies every `table[data-logsheet-copy]` via `lib/copy-table-excel.ts` (`copyTablesToClipboard`: text/html with colspan/rowspan + inline fills/borders, plus TSV; execCommand fallback). New logsheet tables that should be copied need the `data-logsheet-copy` attribute; mark cells/elements to leave out with `data-copy-skip`. Don't replace Export Excel with it — both stay.
 
+## Review logsheet (desktop): every parameter in view, no signatures (user, 2027-01-01)
+User: the reviewer's page must be easy to understand, with no parameter left out.
+- Order: Review harian (whole unit-day) → Kondisi Mesin (`LogsheetReviewPanel`) → `LogsheetReviewDetail` (mesin, figures, lembar tabs) → `LogsheetReviewSheets`.
+- All lembar show under each other (`review_sheets`, sent only to a reviewer without `lembar`, when the template has more than one). Don't hide a table behind a button or an "empty" card; a stopped mesin without readings keeps its full header and gets one line per status.
+- Mode koreksi, the flat Cummins form and Beban Mesin dan Penyulang use the page's own table. The phone keeps its own layout.
+- Give each copied table its name in `data-logsheet-copy`; it becomes the line above it in Excel. Inside such a table a figure is read as stored ("8.713" = 8,713), not as an Indonesian thousand.
+- Columns use `min-w-9 px-0.5` in the review tables so that about 20 parameters fit 1366 px; check `offsetWidth` against the wrapper when adding columns.
+
 ## Lists with truncated text in phone banners: `grid-cols-1` + `min-w-0`
 User 2026-12-20: the logsheet reminder (components/operator/logsheet-alert-banner.tsx) made the phone page scroll sideways. A `grid` without an explicit phone column gets an `auto` track that grows with `truncate`d (nowrap) text. Always start from `grid-cols-1` (= minmax(0,1fr)) and put `min-w-0` on the items; check `document.documentElement.scrollWidth <= innerWidth` at 360 px.
 

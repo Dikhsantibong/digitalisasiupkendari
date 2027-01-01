@@ -50,6 +50,22 @@ trait EmbedsReportLogo
             .substr($html, $end + 8);
     }
 
+    /**
+     * Points the PLN logo of many sheets at one file (on white, {@see PrintLogo})
+     * instead of carrying the picture in each of them. Not for a cover: its
+     * background is coloured.
+     */
+    protected function linkPrintLogo(string $html): string
+    {
+        $file = PrintLogo::whiteFile('logo/sidebar-logo.png');
+
+        return $file === null ? $html : SafeRegex::replace(
+            '#src=(["\'])(?!data:)[^"\']*logo/(?:sidebar-logo|logo)\.png\1#i',
+            'src="'.str_replace(['\\', '$'], ['/', '\\$'], $file).'"',
+            $html,
+        );
+    }
+
     protected function embedAssets(string $html): string
     {
         $plnPath = public_path('logo/sidebar-logo.png');

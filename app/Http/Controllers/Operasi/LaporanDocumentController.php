@@ -83,6 +83,20 @@ class LaporanDocumentController extends Controller
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN OPERASI PEMBANGKIT';
 
+    /**
+     * The tables of this report that hold a whole month without an upper limit
+     * (found in the section => rows per PDF sheet, LongTableSheets). Patrol Check
+     * and 5S5R in the Lampiran are one part per entry / day already.
+     */
+    private const ROWS_PER_SHEET = [
+        'id="sec-4-12"' => 48,
+        'id="sec-4-14"' => 60,
+        'op-v-operasi-input-flm-monitoring-pdf' => 30,
+        'op-v-operasi-input-kondisi-abnormal-pdf' => 40,
+        'op-v-operasi-input-material-peralatan-pdf' => 100,
+        'op-v-operasi-input-permit-to-work-pdf' => 40,
+    ];
+
     public function __construct(
         private readonly ReportRegistry $registry,
         private readonly DocumentGridBuilder $gridBuilder,
@@ -194,7 +208,8 @@ class LaporanDocumentController extends Controller
         $lampiran = $this->tables->lampiran($unit, $month, $year);
 
         $styles = $this->styles().PHP_EOL.$lampiran['css'];
-        $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
+        // Hundreds of sheets: their logo is a file, not a copy of the picture in every one of them.
+        $body = $this->embedAssets(self::withPdfLampiran($content, $this->linkPrintLogo($lampiran['html'])));
         $sections = max(self::sectionCount($saved ?? ''), self::sectionCount($body), 1);
 
         // dompdf needs 15–60 s+ for this report — longer than the web server waits — so
@@ -210,7 +225,7 @@ class LaporanDocumentController extends Controller
                 $attachments,
             ],
             static function () use ($merger, $styles, $body, $sections, $appendAttachments, $unitId, $month, $year): string {
-                $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1);
+                $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1, rowsPerSheet: self::ROWS_PER_SHEET);
 
                 // Every section starts a page: fewer pages means a failed render — never keep it.
                 if (self::pdfPageCount($pdf) < $sections) {

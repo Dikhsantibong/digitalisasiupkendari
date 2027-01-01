@@ -22,13 +22,16 @@ class OrientationPdfMerger
     /** Longest side, in pixels, of a photo printed in a report. */
     private const MAX_IMAGE_SIDE = 1600;
 
+    /** Patrol Check sheets printed in one document: fonts and logos are then written once for all of them. */
+    private const SHEETS_PER_DOCUMENT = 10;
+
     /**
      * @param  list<array{show: string, orientation: string}>  $segments  in output order
      * @param  list<string>  $allSegments  every segment class
      */
     public function render(string $stylesCss, string $bodyHtml, array $segments, array $allSegments, string $footerLabel): string
     {
-        $this->ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
+        self::ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
 
         $pdfs = [];
 
@@ -61,10 +64,10 @@ class OrientationPdfMerger
      * cover) carry no footer and are not counted. A body without sections is
      * rendered whole in portrait.
      *
-     * A section holding one of the `$rowsPerSheet` classes prints its long table
+     * A section holding one of the `$rowsPerSheet` texts prints its long table
      * as sheets of at most about that many rows (LongTableSheets).
      *
-     * @param  array<string, int>  $rowsPerSheet  class in the section => rows per sheet
+     * @param  array<string, int>  $rowsPerSheet  class or id in the section => rows per sheet
      */
     public function renderSections(
         string $stylesCss,
@@ -75,7 +78,7 @@ class OrientationPdfMerger
         int $unnumberedPages = 0,
         array $rowsPerSheet = [],
     ): string {
-        $this->ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
+        self::ensureResources(minMemoryMb: 1024, minTimeoutSeconds: 300);
 
         // Multi-MB base64 photos make the HTML too big for libxml on some servers
         // (the whole body is then dropped → one blank page): they go to temp files.
@@ -91,12 +94,13 @@ class OrientationPdfMerger
 
     /**
      * Raises PHP memory and execution time only when currently lower than the
-     * minimums — never downgrading BackgroundReportPdf's 1024M / unlimited CLI limits.
+     * minimums — never downgrading BackgroundReportPdf's 1024M / unlimited CLI limits
+     * (a lower limit set halfway ends the render process without a word).
      */
-    private function ensureResources(int $minMemoryMb = 1024, int $minTimeoutSeconds = 300): void
+    public static function ensureResources(int $minMemoryMb = 1024, int $minTimeoutSeconds = 300): void
     {
         $currentMemory = trim((string) ini_get('memory_limit'));
-        $currentMb = $this->parseMemoryLimitMb($currentMemory);
+        $currentMb = self::parseMemoryLimitMb($currentMemory);
         if ($currentMb !== -1 && $currentMb < $minMemoryMb) {
             @ini_set('memory_limit', $minMemoryMb.'M');
         }
@@ -107,7 +111,7 @@ class OrientationPdfMerger
         }
     }
 
-    private function parseMemoryLimitMb(string $limit): int
+    private static function parseMemoryLimitMb(string $limit): int
     {
         if ($limit === '' || $limit === '-1') {
             return -1;
@@ -162,7 +166,7 @@ class OrientationPdfMerger
         if ($sections === []) {
             $sections = [['orientation' => 'portrait', 'html' => $bodyHtml]];
         }
-        $sections = $this->splitLongTables($sections, $rowsPerSheet);
+        $sections = self::joinChecklistSheets($this->splitLongTables($sections, $rowsPerSheet));
 
         preg_match_all('/href=(["\'])[^"\']*#([A-Za-z][\w-]*)\1/', $bodyHtml, $matches);
         $linkedIds = array_values(array_unique($matches[2]));
@@ -391,8 +395,8 @@ class OrientationPdfMerger
         $sheets = [];
         foreach ($sections as $section) {
             $limit = 0;
-            foreach ($rowsPerSheet as $class => $rows) {
-                if (str_contains($section['html'], $class)) {
+            foreach ($rowsPerSheet as $mark => $rows) {
+                if (str_contains($section['html'], $mark)) {
                     $limit = $rows;
                     break;
                 }
@@ -404,6 +408,43 @@ class OrientationPdfMerger
         }
 
         return $sheets;
+    }
+
+    /**
+     * Neighbouring Patrol Check sheets go into one document of a few pages: each
+     * sheet on its own carried its own fonts and logos, hundreds of times over.
+     * A sheet with an id (the Daftar Isi links to it) stays by itself.
+     *
+     * The documents follow the sheet numbers of a machine ("Hal. 1" to "Hal. 10",
+     * "Hal. 11" …), so a new entry changes the last document of its machine only;
+     * the others are kept (SectionPdfRenderer).
+     *
+     * @param  list<array{orientation: string, html: string}>  $sections
+     * @return list<array{orientation: string, html: string}>
+     */
+    private static function joinChecklistSheets(array $sections): array
+    {
+        $joined = [];
+        $open = false;
+
+        foreach ($sections as $section) {
+            $html = $section['html'];
+            $tag = substr($html, 0, (int) strpos($html, '>'));
+            $isSheet = PatrolChecklistRows::in($html) && str_starts_with($tag, '<div class="') && ! str_contains($tag, ' style=') && ! str_contains($html, ' id="');
+            $number = $isSheet && ($label = strpos($html, 'Hal. ')) !== false ? (int) substr($html, $label + 5, 6) : 0;
+            $last = array_key_last($joined);
+
+            if ($open && $number > 0 && $number % self::SHEETS_PER_DOCUMENT !== 1 && $joined[$last]['orientation'] === $section['orientation']) {
+                $joined[$last]['html'] .= '<div style="page-break-before: always;" '.substr($html, strlen('<div '));
+
+                continue;
+            }
+
+            $joined[] = $section;
+            $open = $number > 0;
+        }
+
+        return $joined;
     }
 
     /**
@@ -491,6 +532,7 @@ class OrientationPdfMerger
                 $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
                 $pdf->useTemplate($tpl);
             }
+            SectionPdfRenderer::keepAlive();
         }
 
         return (string) $pdf->Output('S');

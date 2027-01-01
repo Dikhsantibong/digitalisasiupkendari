@@ -35,7 +35,9 @@ use function Illuminate\Support\defer;
  *   kept waiting, user 2026-12-09); when that process cannot start, it runs in
  *   the web process after the response (Laravel `defer()`).
  * - The render beats a heartbeat with its progress; a render whose heartbeat
- *   stops is dead: it is restarted once, then reported as failed.
+ *   stops is dead. Its finished sections are kept, so it is started again and goes
+ *   on where it stopped, with fewer processes, as long as it gets further than the
+ *   time before; otherwise it is restarted once, then reported as failed.
  * - While rendering, the request gets a small waiting page that polls the status
  *   (with progress) and goes on to the PDF when it is ready (works in the preview
  *   iframe, a new tab and for downloads alike). Both are signed links to
@@ -52,8 +54,17 @@ class BackgroundReportPdf
     /** Upper bound of one render; its lock expires after this long. */
     private const RENDER_SECONDS = 1800;
 
-    /** No heartbeat for this long = the render process is gone. */
+    /** No heartbeat for this long = the render process is gone (when the process itself cannot be seen). */
     private const STALE_SECONDS = 180;
+
+    /** The same for a process known to have ended. */
+    private const ENDED_SECONDS = 20;
+
+    /** The same for a process that is still there: one slow section on a busy server is not a dead render. */
+    private const BUSY_SECONDS = 600;
+
+    /** A render cut off this often is given up, even when it gets further every time. */
+    private const MAX_RESTARTS = 12;
 
     /** Seconds the web process waits for the render process to claim the job. */
     private const CLAIM_WAIT_SECONDS = 12;
@@ -105,7 +116,8 @@ class BackgroundReportPdf
 
             if ($request->boolean('pdf_retry')) {
                 $this->cache()->forget(self::failedKey($key));
-                $this->cache()->forget(self::attemptsKey($key));
+                // From the start, but not with all the processes the server cut off before.
+                $this->cache()->put(self::attemptsKey($key), ['stuck' => 0, 'restarts' => min(1, $this->attempts($key)['restarts']), 'done' => 0], 3600);
             }
 
             $this->status($path, $key); // clears a dead render, so it can start again
@@ -261,6 +273,9 @@ class BackgroundReportPdf
 
         $file = storage_path('app'.DIRECTORY_SEPARATOR.'pdf-tmp'.DIRECTORY_SEPARATOR.'jobs'.DIRECTORY_SEPARATOR.$key.'.job');
 
+        // The process of an earlier render of this report says nothing about this one.
+        $this->cache()->forget(self::processKey($key));
+
         try {
             File::ensureDirectoryExists(dirname($file));
             file_put_contents($file, serialize([
@@ -281,7 +296,13 @@ class BackgroundReportPdf
 
         $deadline = microtime(true) + self::CLAIM_WAIT_SECONDS;
         while (microtime(true) < $deadline) {
-            if ($this->cache()->has(self::claimedKey($key))) {
+            $process = $this->cache()->get(self::claimedKey($key));
+            if ($process !== null) {
+                // Only a process this server can see tells anything later on.
+                if (self::isRunning((int) $process)) {
+                    $this->cache()->put(self::processKey($key), (int) $process, self::RENDER_SECONDS);
+                }
+
                 return true;
             }
 
@@ -301,7 +322,7 @@ class BackgroundReportPdf
      */
     private function execute(string $identity, string $path, string $key, Closure $render, ?Closure $cleanup): void
     {
-        if (! $this->cache()->add(self::claimedKey($key), now()->getTimestamp(), self::RENDER_SECONDS)) {
+        if (! $this->cache()->add(self::claimedKey($key), (int) getmypid(), self::RENDER_SECONDS)) {
             return;
         }
 
@@ -310,7 +331,25 @@ class BackgroundReportPdf
         @ini_set('memory_limit', '1024M');
 
         $this->beat($key, 0, 0);
-        SectionPdfRenderer::$progress = fn (int $done, int $total) => $this->beat($key, $done, $total);
+        $shown = [0, 0];
+        SectionPdfRenderer::$progress = function (int $done, int $total) use ($key, &$shown): void {
+            // Filling in the Daftar Isi prints a section or two again: the count of the whole report stays.
+            $shown = $total >= $shown[1] ? [$done, $total] : $shown;
+            $this->beat($key, ...$shown);
+        };
+        // Cut off before: the server allows less than was asked of it.
+        SectionPdfRenderer::$processLimit = match ($this->attempts($key)['restarts']) {
+            0 => null,
+            1 => 2,
+            default => 1,
+        };
+
+        $finished = false;
+        register_shutdown_function(function () use (&$finished, $key, $identity): void {
+            if (! $finished) {
+                $this->recordSuddenEnd($key, $identity);
+            }
+        });
 
         try {
             $this->store($identity, $path, $render());
@@ -319,9 +358,12 @@ class BackgroundReportPdf
             Log::error('Background report PDF failed.', ['identity' => $identity, 'error' => $exception->getMessage()]);
             $this->cache()->put(self::failedKey($key), 'PDF gagal dibuat: '.mb_substr($exception->getMessage(), 0, 200), self::FAILED_SECONDS);
         } finally {
+            $finished = true;
             SectionPdfRenderer::$progress = null;
+            SectionPdfRenderer::$processLimit = null;
             $this->cache()->forget(self::renderingKey($key));
             $this->cache()->forget(self::claimedKey($key));
+            $this->cache()->forget(self::processKey($key));
 
             if ($cleanup !== null) {
                 try {
@@ -330,6 +372,29 @@ class BackgroundReportPdf
                     // Temp files only.
                 }
             }
+        }
+    }
+
+    /**
+     * PHP ended in the middle of a render, past every catch (out of memory or
+     * time): says so in the log and to the waiting page, which otherwise only
+     * sees the heartbeat stop.
+     */
+    private function recordSuddenEnd(string $key, string $identity): void
+    {
+        @ini_set('memory_limit', '-1');
+        $error = error_get_last();
+
+        Log::error('Report PDF render process ended before the report was done.', [
+            'identity' => $identity, 'error' => $error['message'] ?? 'tidak diketahui',
+            'at' => $error === null ? null : basename($error['file']).':'.$error['line'],
+            'memory_peak_mb' => (int) round(memory_get_peak_usage(true) / 1048576),
+        ]);
+
+        $rendering = $this->cache()->get(self::renderingKey($key));
+        if (is_array($rendering)) {
+            $outOfMemory = str_contains($error['message'] ?? '', 'Allowed memory size');
+            $this->cache()->put(self::renderingKey($key), [...$rendering, 'beat' => 0, 'reason' => $outOfMemory ? 'memori PHP habis' : 'batas waktu PHP'], self::RENDER_SECONDS);
         }
     }
 
@@ -373,24 +438,63 @@ class BackgroundReportPdf
             return ['state' => 'idle'];
         }
 
-        if (now()->getTimestamp() - (int) ($rendering['beat'] ?? 0) <= self::STALE_SECONDS) {
-            return ['state' => 'rendering', 'done' => (int) ($rendering['done'] ?? 0), 'total' => (int) ($rendering['total'] ?? 0)];
+        [$done, $total] = [(int) ($rendering['done'] ?? 0), (int) ($rendering['total'] ?? 0)];
+        $silent = now()->getTimestamp() - (int) ($rendering['beat'] ?? 0);
+        $process = $this->cache()->get(self::processKey($key));
+        [$patience, $seen] = match (true) {
+            $process === null => [self::STALE_SECONDS, 'tidak terlihat'],
+            self::isRunning((int) $process) => [self::BUSY_SECONDS, 'masih ada'],
+            default => [self::ENDED_SECONDS, 'sudah berakhir'],
+        };
+
+        if ($silent <= $patience) {
+            return ['state' => 'rendering', 'done' => $done, 'total' => $total];
         }
 
-        // The render process stopped beating (killed by a server limit): restart once, then give up.
+        // The render process stopped beating (killed by a server limit).
         $this->cache()->forget(self::renderingKey($key));
         $this->cache()->forget(self::claimedKey($key));
-        $attempts = (int) $this->cache()->get(self::attemptsKey($key), 0) + 1;
-        $this->cache()->put(self::attemptsKey($key), $attempts, 3600);
-        Log::warning('Report PDF render stopped without finishing.', ['key' => $key, 'attempts' => $attempts]);
+        $this->cache()->forget(self::processKey($key));
 
-        if ($attempts >= 2) {
-            $this->cache()->put(self::failedKey($key), 'Pembuatan PDF terhenti di server sebelum selesai (kemungkinan batas waktu/memori PHP). Silakan coba lagi atau hubungi admin.', self::FAILED_SECONDS);
+        // Further than the time before: the rest is less work, go on. Stuck at the same place twice: give up.
+        $before = $this->attempts($key);
+        $attempts = [
+            'stuck' => $done > $before['done'] ? 1 : $before['stuck'] + 1,
+            'restarts' => $before['restarts'] + 1,
+            'done' => max($done, $before['done']),
+        ];
+        $this->cache()->put(self::attemptsKey($key), $attempts, 3600);
+        Log::warning('Report PDF render stopped without finishing.', [
+            'key' => $key, 'section' => $done.' dari '.$total, 'silent_seconds' => min($silent, self::RENDER_SECONDS),
+            'process' => $seen, ...$attempts,
+        ]);
+
+        if ($attempts['stuck'] >= 2 || $attempts['restarts'] >= self::MAX_RESTARTS) {
+            $reason = (string) ($rendering['reason'] ?? 'kemungkinan batas waktu/memori PHP');
+            $this->cache()->put(self::failedKey($key), 'Pembuatan PDF terhenti di server sebelum selesai ('.$reason.'). Silakan coba lagi atau hubungi admin.', self::FAILED_SECONDS);
 
             return ['state' => 'failed'];
         }
 
         return ['state' => 'idle'];
+    }
+
+    /**
+     * How often the render of this report was cut off, and how far it got.
+     *
+     * @return array{stuck: int, restarts: int, done: int}
+     */
+    private function attempts(string $key): array
+    {
+        $attempts = $this->cache()->get(self::attemptsKey($key));
+
+        return is_array($attempts) ? $attempts : ['stuck' => 0, 'restarts' => 0, 'done' => 0];
+    }
+
+    /** Whether the process is there; false as well where processes cannot be seen. */
+    private static function isRunning(int $process): bool
+    {
+        return PHP_OS_FAMILY === 'Linux' && $process > 0 && @is_dir('/proc/'.$process);
     }
 
     private function pdfResponse(string $pdf, string $filename, bool $download): Response
@@ -415,6 +519,11 @@ class BackgroundReportPdf
     private static function claimedKey(string $key): string
     {
         return 'report-pdf-claimed:'.$key;
+    }
+
+    private static function processKey(string $key): string
+    {
+        return 'report-pdf-process:'.$key;
     }
 
     private static function attemptsKey(string $key): string

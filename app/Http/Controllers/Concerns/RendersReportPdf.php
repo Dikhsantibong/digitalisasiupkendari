@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\PdfViewRecorder;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -49,8 +50,8 @@ trait RendersReportPdf
      */
     protected function renderReportPdf(string $view, array $data, string $orientation = 'portrait'): string
     {
-        @ini_set('memory_limit', '512M');
-        @set_time_limit(180);
+        // Raises the limits, never lowers them: in the background this runs in a process with 1024M and no time limit.
+        OrientationPdfMerger::ensureResources(512, 180);
 
         $pdf = Pdf::loadView($view, $data)->setPaper('a4', $orientation);
 

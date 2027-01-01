@@ -133,7 +133,12 @@ class LogsheetController extends Controller
                 })
                 ->values();
 
-            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
+            // A link to one unit's day (e.g. from Persetujuan) opens a mesin of that unit.
+            $requested = $machines->where('unit_id', (int) $request->integer('unit_id'))->values();
+            $candidates = $requested->isNotEmpty() ? $requested : $machines;
+            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id'))
+                ?? $this->firstRunning($candidates, $logDate)
+                ?? $candidates->first();
             $unit = $engine !== null
                 ? ($scopeUnits->firstWhere('id', $engine->unit_id) ?? $scopeUnits->first())
                 : $scopeUnits->first();
@@ -155,7 +160,7 @@ class LogsheetController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'unit_id', 'name', 'logsheet_template_id']);
             $engine = $machines->firstWhere('id', (int) $request->integer('engine_id'))
-                ?? ($reviewMode ? null : $this->firstRunning($machines, $logDate))
+                ?? $this->firstRunning($machines, $logDate)
                 ?? $machines->first();
             $unitNamesById = [$unit->id => $unit->name];
             $ulScope = null;
@@ -176,6 +181,9 @@ class LogsheetController extends Controller
         $slots = $this->slotsOf($engine, $lembar);
         [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
 
+        // A reviewer reads every lembar of the mesin under each other until one is picked (user, 2027-01-01).
+        $allSheets = $reviewMode && ! $unitSheetOpen && $template !== null && ! $request->filled('lembar') && count($template->sheetList()) > 1;
+
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
         $machineStatus = $this->statusOn($engine?->exists ? $engine->id : null, $logDate, $logsheet);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
@@ -190,7 +198,11 @@ class LogsheetController extends Controller
             // Daily review marks — Koordinator Operasi, then TL Operasi — and whether this account can mark it now (user, 2026-12-11).
             'daily_review' => $this->dailyReview->status($unit, $logDate, $user),
             // A sheet of the whole unit has no kWh meter.
-            'stats' => $engine === null ? [] : array_slice($this->dayStats($parameters, $logsheet, count($slots)), 0, $unitSheetOpen ? 3 : null),
+            'stats' => match (true) {
+                $engine === null => [],
+                $allSheets => $this->dayStats($this->templateParameters($template), $logsheet, $this->templateSlots($template)->count()),
+                default => array_slice($this->dayStats($parameters, $logsheet, count($slots)), 0, $unitSheetOpen ? 3 : null),
+            },
             'header' => [
                 // The saved shift on the sheet, plus the signed-in operator's own regu from Jadwal Shift.
                 'shift' => $logsheet?->shift ?? $operatorRegu,
@@ -200,17 +212,7 @@ class LogsheetController extends Controller
                 'updated_at' => $logsheet?->updated_at?->timezone('Asia/Makassar')->format('d/m/Y H:i'),
             ],
             'parameters' => $parameters->map(fn (LogsheetParameter $p): array => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'sub_channel' => $p->sub_channel,
-                'label' => $p->label(),
-                'unit_of_measure' => $p->unit_of_measure,
-                'group_label' => $p->group_label,
-                'input_type' => $p->input_type ?: 'number',
-                'options' => $p->options ?? [],
-                'normal_value' => $p->normal_value,
-                'alarm_value' => $p->alarm_value,
-                'trip_value' => $p->trip_value,
+                ...$this->parameterRow($p),
                 'sum_of' => $unitSheetOpen ? $this->summedBy($p, $parameters) : [],
             ])->all(),
             'template' => $template === null ? null : ['id' => $template->id, 'name' => $template->name, 'is_default' => $template->is_default, 'flat_head' => $template->hasFlatHead()],
@@ -227,6 +229,7 @@ class LogsheetController extends Controller
             'lembar_dipilih' => $request->filled('lembar'),
             'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary'], 'min_max' => $activeSheet['min_max'], 'always_open' => $activeSheet['always_open'], 'fill_statuses' => $activeSheet['fill_statuses']],
             'rows' => $rows,
+            'review_sheets' => $allSheets ? $this->reviewSheets($template, $engine, $logsheet, $logDate) : [],
             'slots' => $slots,
             // Hours already past (+ LOCK_AFTER_MINUTES): shown read-only and refused on save.
             // The hours whose time is over — shown locked to everyone; a corrector
@@ -646,9 +649,21 @@ class LogsheetController extends Controller
             ->with(['readings', 'inputBy:id,name'])
             ->whereDate('log_date', $logDate)->first();
 
+        return [$parameters, $logsheet, $this->readingRows($parameters, $slots, $logsheet)];
+    }
+
+    /**
+     * The hours of a lembar with the value read for each parameter.
+     *
+     * @param  Collection<int, LogsheetParameter>  $parameters
+     * @param  list<string>  $slots
+     * @return list<array{time_slot: string, values: array<string, string|null>, filled: bool}>
+     */
+    private function readingRows(Collection $parameters, array $slots, ?OperatorLogsheet $logsheet): array
+    {
         $stored = $logsheet?->readings->groupBy(fn ($r): string => substr((string) $r->time_slot, 0, 5)) ?? collect();
 
-        $rows = collect($slots)->map(function (string $slot) use ($stored, $parameters): array {
+        return collect($slots)->map(function (string $slot) use ($stored, $parameters): array {
             $byParam = ($stored->get($slot) ?? collect())->keyBy('parameter_id');
             $values = [];
             $filled = false;
@@ -661,8 +676,81 @@ class LogsheetController extends Controller
 
             return ['time_slot' => $slot, 'values' => $values, 'filled' => $filled];
         })->all();
+    }
 
-        return [$parameters, $logsheet, $rows];
+    /**
+     * Every lembar of the mesin with its parameters and readings, for the reviewer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function reviewSheets(LogsheetTemplate $template, Machine $engine, ?OperatorLogsheet $logsheet, string $logDate): array
+    {
+        $parameters = $this->templateParameters($template);
+        $statusAt = $this->statusPerSlot($engine, $logsheet, $logDate, $this->templateSlots($template)->all());
+
+        $first = $template->sheetList()[0]['key'];
+
+        return array_map(function (array $sheet) use ($first, $parameters, $logsheet, $statusAt): array {
+            $own = $parameters->filter(fn (LogsheetParameter $p): bool => ($p->sheet_key ?? $first) === $sheet['key'])->values();
+
+            return [
+                'key' => $sheet['key'],
+                'name' => $sheet['name'],
+                'interval' => $sheet['interval'],
+                'summary' => $sheet['summary'],
+                'min_max' => $sheet['min_max'],
+                'fill_statuses' => $sheet['fill_statuses'],
+                'parameters' => $own->map(fn (LogsheetParameter $p): array => $this->parameterRow($p))->all(),
+                'rows' => $this->readingRows($own, $sheet['slots'], $logsheet),
+                'slot_status_at' => (object) array_intersect_key($statusAt, array_flip($sheet['slots'])),
+            ];
+        }, $template->sheetList());
+    }
+
+    /**
+     * The active parameters of every lembar of a template: lembar by lembar, in column order.
+     *
+     * @return Collection<int, LogsheetParameter>
+     */
+    private function templateParameters(LogsheetTemplate $template): Collection
+    {
+        $order = array_flip(array_column($template->sheetList(), 'key'));
+
+        return LogsheetParameter::query()->ofTemplate($template)
+            ->where('is_active', true)
+            ->orderBy('sort_order')->orderBy('id')->get()
+            ->sortBy(fn (LogsheetParameter $p): int => $order[$p->sheet_key ?? ''] ?? 0)
+            ->values();
+    }
+
+    /**
+     * The reading hours of all lembar of a template together.
+     *
+     * @return Collection<int, string>
+     */
+    private function templateSlots(LogsheetTemplate $template): Collection
+    {
+        return collect($template->sheetList())->flatMap(fn (array $sheet): array => $sheet['slots'])->unique()->sort()->values();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parameterRow(LogsheetParameter $parameter): array
+    {
+        return [
+            'id' => $parameter->id,
+            'name' => $parameter->name,
+            'sub_channel' => $parameter->sub_channel,
+            'label' => $parameter->label(),
+            'unit_of_measure' => $parameter->unit_of_measure,
+            'group_label' => $parameter->group_label,
+            'input_type' => $parameter->input_type ?: 'number',
+            'options' => $parameter->options ?? [],
+            'normal_value' => $parameter->normal_value,
+            'alarm_value' => $parameter->alarm_value,
+            'trip_value' => $parameter->trip_value,
+        ];
     }
 
     /**
@@ -988,8 +1076,8 @@ class LogsheetController extends Controller
     }
 
     /**
-     * The first machine whose status on the date is OPS: the logsheet an
-     * operator opens without choosing a machine.
+     * The first machine whose status on the date is OPS: the logsheet that
+     * opens when no machine was chosen, for operators and reviewers alike.
      *
      * @param  Collection<int, Machine>  $machines
      */

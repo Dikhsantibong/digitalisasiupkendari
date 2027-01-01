@@ -149,26 +149,21 @@ class LogsheetDailyReviewTest extends TestCase
         $koordinator = $koordinator->fresh();
         $tl = $tl->fresh();
 
-        // 1. Before Koordinator or TL approve: Manager UL (Left) MUST already appear with QR; TL (Center) & Koordinator (Right) wait.
-        $initialResponse = $this->actingAs($tl)
+        // The signatures are only in the PDF, not on the page (user, 2027-01-01).
+        $this->actingAs($tl)
             ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('daily_review.signers', 3)
-                ->where('daily_review.signers.0.key', 'manager_ul')
-                ->where('daily_review.signers.0.name', 'Hendra Manager UL')
-                ->where('daily_review.signers.0.approved', true)
-                ->whereNot('daily_review.signers.0.qr', null)
-                ->where('daily_review.signers.1.key', 'tl')
-                ->where('daily_review.signers.1.approved', false)
-                ->where('daily_review.signers.1.qr', null)
-                ->where('daily_review.signers.2.key', 'koordinator')
-                ->where('daily_review.signers.2.approved', false)
-                ->where('daily_review.signers.2.qr', null)
-            );
+            ->assertInertia(fn ($page) => $page->has('daily_review.review_url')->missing('daily_review.signers'));
 
-        $initialProps = $initialResponse->viewData('page')['props']['daily_review']['signers'];
-        $managerVerifyUrl = (string) $initialProps[0]['verify_url'];
+        $signers = fn (): array => app(LogsheetDailyReview::class)->signers($unit, '2026-12-12');
+
+        // 1. Before Koordinator or TL approve: Manager UL (Left) MUST already appear with QR; TL (Center) & Koordinator (Right) wait.
+        $initial = $signers();
+        $this->assertSame(['manager_ul', 'tl', 'koordinator'], array_column($initial, 'key'));
+        $this->assertSame('Hendra Manager UL', $initial[0]['name']);
+        $this->assertSame([true, false, false], array_column($initial, 'approved'));
+        $this->assertSame([true, false, false], array_map(fn (array $signer): bool => $signer['qr'] !== null, $initial));
+        $managerVerifyUrl = (string) $initial[0]['verify_url'];
 
         // Verify Manager UL QR in Blade HTML too (and column order Left=Manager UL, Center=TL, Right=Koordinator).
         $htmlBefore = view('operator.logsheet-pdf', [
@@ -201,38 +196,20 @@ class LogsheetDailyReviewTest extends TestCase
             ->post(route('operator.logsheet.review'), ['unit_id' => $unit->id, 'log_date' => '2026-12-12'])
             ->assertSessionHasNoErrors();
 
-        $afterKoorProps = $this->actingAs($tl)
-            ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('daily_review.signers.0.approved', true)
-                ->whereNot('daily_review.signers.0.qr', null)
-                ->where('daily_review.signers.1.approved', false)
-                ->where('daily_review.signers.1.qr', null)
-                ->where('daily_review.signers.2.approved', true)
-                ->whereNot('daily_review.signers.2.qr', null)
-            )
-            ->viewData('page')['props']['daily_review']['signers'];
-        $koorVerifyUrl = (string) $afterKoorProps[2]['verify_url'];
+        $afterKoor = $signers();
+        $this->assertSame([true, false, true], array_column($afterKoor, 'approved'));
+        $this->assertSame([true, false, true], array_map(fn (array $signer): bool => $signer['qr'] !== null, $afterKoor));
+        $koorVerifyUrl = (string) $afterKoor[2]['verify_url'];
 
         // 3. TL Operasi approves -> all 3 slots have QRs and verify links.
         $this->actingAs($tl)
             ->post(route('operator.logsheet.review'), ['unit_id' => $unit->id, 'log_date' => '2026-12-12'])
             ->assertSessionHasNoErrors();
 
-        $afterTlProps = $this->actingAs($tl)
-            ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('daily_review.signers.0.approved', true)
-                ->whereNot('daily_review.signers.0.qr', null)
-                ->where('daily_review.signers.1.approved', true)
-                ->whereNot('daily_review.signers.1.qr', null)
-                ->where('daily_review.signers.2.approved', true)
-                ->whereNot('daily_review.signers.2.qr', null)
-            )
-            ->viewData('page')['props']['daily_review']['signers'];
-        $tlVerifyUrl = (string) $afterTlProps[1]['verify_url'];
+        $afterTl = $signers();
+        $this->assertSame([true, true, true], array_column($afterTl, 'approved'));
+        $this->assertSame([true, true, true], array_map(fn (array $signer): bool => $signer['qr'] !== null, $afterTl));
+        $tlVerifyUrl = (string) $afterTl[1]['verify_url'];
 
         // PDF download succeeds with 3 embedded QRs.
         $this->actingAs($tl)

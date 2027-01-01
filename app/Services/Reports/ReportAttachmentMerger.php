@@ -29,8 +29,8 @@ class ReportAttachmentMerger
             return $mainPdfBytes;
         }
 
-        @ini_set('memory_limit', '512M');
-        @set_time_limit(300);
+        // Raises the limits, never lowers them: the render process has 1024M and no time limit.
+        OrientationPdfMerger::ensureResources(512, 300);
 
         $unit = Unit::query()->with('serviceUnit:id,name')->find($unitId);
         $scopeLabel = $module->isPengusahaan()
@@ -289,6 +289,7 @@ class ReportAttachmentMerger
             $size = $fpdi->getTemplateSize($tpl);
             $fpdi->AddPage($size['orientation'], [$size['width'], $size['height']]);
             $fpdi->useTemplate($tpl);
+            SectionPdfRenderer::keepAlive();
         }
     }
 }

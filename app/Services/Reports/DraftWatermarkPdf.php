@@ -38,6 +38,7 @@ class DraftWatermarkPdf extends Fpdi
             $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
             $pdf->useTemplate($template);
             $pdf->drawWatermark((float) $size['width'], (float) $size['height']);
+            SectionPdfRenderer::keepAlive();
         }
 
         return (string) $pdf->Output('S');

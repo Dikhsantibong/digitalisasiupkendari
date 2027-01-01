@@ -150,6 +150,57 @@ class BackgroundReportPdfTest extends TestCase
         $this->assertSame('ready', $this->state(['a'], $render));
     }
 
+    public function test_a_render_that_is_cut_off_goes_on_as_long_as_it_gets_further(): void
+    {
+        $workers = [];
+        $render = function () use (&$workers): string {
+            $workers[] = SectionPdfRenderer::$processLimit;
+
+            return self::PDF;
+        };
+
+        // Cut off three times, every time some sections further (the finished ones are kept).
+        foreach ([40, 80, 110] as $done) {
+            $this->respond('/laporan/pdf', ['a'], $render);
+            $this->rendered(['a'], $done, 112);
+            $this->travel(4)->minutes();
+            $this->assertSame('idle', $this->state(['a'], $render));
+        }
+
+        // Stuck where it was: the server cannot finish it.
+        $this->respond('/laporan/pdf', ['a'], $render);
+        $this->rendered(['a'], 110, 112);
+        $this->travel(4)->minutes();
+        $this->assertSame('failed', $this->state(['a'], $render));
+
+        // "Coba lagi" does not ask for all the processes again.
+        $this->withoutDefer();
+        $this->respond('/laporan/pdf?pdf_retry=1', ['a'], $render);
+        $this->assertSame('ready', $this->state(['a'], $render));
+        $this->assertSame([2], $workers);
+        $this->assertNull(SectionPdfRenderer::$processLimit);
+    }
+
+    public function test_the_failure_names_the_limit_that_ended_the_process(): void
+    {
+        $render = fn (): string => self::PDF;
+        $report = app(BackgroundReportPdf::class);
+        $ended = new \ReflectionMethod($report, 'recordSuddenEnd');
+        $key = BackgroundReportPdf::key(['a']);
+
+        foreach (['idle', 'failed'] as $state) {
+            $this->respond('/laporan/pdf', ['a'], $render);
+            $limit = ini_get('memory_limit');
+            $ended->invoke($report, $key, 'laporan-1');
+            ini_set('memory_limit', (string) $limit);
+
+            // No waiting for the heartbeat: the process itself said that it ended.
+            $this->assertSame($state, $this->state(['a'], $render));
+        }
+
+        $this->assertStringContainsString('batas waktu PHP', (string) $this->respond('/laporan/pdf', ['a'], $render)->getContent());
+    }
+
     public function test_the_status_reports_the_sections_done(): void
     {
         $render = function (): string {
@@ -203,6 +254,17 @@ class BackgroundReportPdfTest extends TestCase
         $this->assertFileDoesNotExist($file);
         $this->assertSame(self::PDF.'dijalankan', Storage::disk('local')->get(BackgroundReportPdf::path('laporan-1', BackgroundReportPdf::key(['a']))));
         $this->artisan('reports:render-pdf', ['job' => $file])->assertFailed();
+    }
+
+    /**
+     * The last heartbeat of a render that got this far.
+     *
+     * @param  list<string>  $keyParts
+     */
+    private function rendered(array $keyParts, int $done, int $total): void
+    {
+        $report = app(BackgroundReportPdf::class);
+        (new \ReflectionMethod($report, 'beat'))->invoke($report, BackgroundReportPdf::key($keyParts), $done, $total);
     }
 
     /**

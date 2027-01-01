@@ -124,6 +124,23 @@ export function cellCopy(cell: HTMLTableCellElement): CellCopy {
         };
     }
 
+    // A logsheet shows its readings as they are stored: in "8.713" the point is the decimal separator.
+    const reading =
+        control === null &&
+        cell.closest('tbody') !== null &&
+        cell.closest('table[data-logsheet-copy]') !== null &&
+        /^-?(0|[1-9]\d*)(\.\d+)?$/.test(text)
+            ? typedNumber(text)
+            : null;
+
+    if (reading !== null) {
+        return {
+            text: excelNumberText(reading),
+            number: reading,
+            literal: false,
+        };
+    }
+
     // A field that keeps the figure as it was typed, or a figure on the page; a heading is a name.
     const isFigure =
         control === null
@@ -243,6 +260,10 @@ export function tableTsv(table: HTMLTableElement): string {
         .join('\n');
 }
 
+/** The name above one table of several, e.g. a lembar of the logsheet. */
+const tableCaption = (table: HTMLTableElement): string =>
+    table.dataset.logsheetCopy ?? '';
+
 /**
  * Copy the tables (with optional caption lines above) to the clipboard.
  * Returns false when the browser blocks the clipboard.
@@ -255,17 +276,24 @@ export async function copyTablesToClipboard(
         return false;
     }
 
-    const captionHtml = captionLines
+    const captionHtml = (line: string) =>
+        `<p style="margin:0;font-family:Calibri,Arial,sans-serif;font-size:10pt;font-weight:700">${escapeHtml(line)}</p>`;
+    const html = `${EXCEL_HTML_OPEN}${captionLines.map(captionHtml).join('')}${tables
         .map(
-            (line) =>
-                `<p style="margin:0;font-family:Calibri,Arial,sans-serif;font-size:10pt;font-weight:700">${escapeHtml(line)}</p>`,
+            (table) =>
+                `${tableCaption(table) ? captionHtml(tableCaption(table)) : ''}${tableHtml(table)}`,
         )
-        .join('');
-    const html = `${EXCEL_HTML_OPEN}${captionHtml}${tables.map(tableHtml).join('<br>')}</body></html>`;
+        .join('<br>')}</body></html>`;
     const text = [
         ...captionLines,
         ...(captionLines.length > 0 ? [''] : []),
-        tables.map(tableTsv).join('\n\n'),
+        tables
+            .map((table) =>
+                [tableCaption(table), tableTsv(table)]
+                    .filter(Boolean)
+                    .join('\n'),
+            )
+            .join('\n\n'),
     ].join('\n');
 
     try {
