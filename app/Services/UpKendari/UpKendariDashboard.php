@@ -6,7 +6,7 @@ use App\Enums\PermissionName;
 use App\Models\Unit;
 use App\Models\UpKendariFormulirRecord;
 use App\Models\User;
-use App\Services\Dashboard\DashboardSupport;
+use App\Services\Dashboard\DashboardPeriod;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use App\Support\UpKendariFormulir;
@@ -30,15 +30,16 @@ class UpKendariDashboard
     public function __construct(private readonly JadwalSheet $sheet) {}
 
     /**
+     * @param  Carbon|DashboardPeriod  $now  now, or the period of the dashboard
      * @return array{jadwal: array<string, mixed>|null, formulir: array<string, mixed>|null}
      */
-    public function build(User $user, Carbon $now): array
+    public function build(User $user, Carbon|DashboardPeriod $now): array
     {
-        $today = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
+        $period = DashboardPeriod::of($now)->inTimezone(PresenceRecorder::TIMEZONE);
 
         return [
-            'jadwal' => $user->hasPermissionTo(PermissionName::UpKendariJadwalView) ? $this->jadwal($today) : null,
-            'formulir' => $user->hasPermissionTo(PermissionName::UpKendariFormulirView) ? $this->formulir($today) : null,
+            'jadwal' => $user->hasPermissionTo(PermissionName::UpKendariJadwalView) ? $this->jadwal($period) : null,
+            'formulir' => $user->hasPermissionTo(PermissionName::UpKendariFormulirView) ? $this->formulir($period) : null,
         ];
     }
 
@@ -48,9 +49,13 @@ class UpKendariDashboard
      *
      * @return array<string, mixed>
      */
-    private function jadwal(Carbon $today): array
+    private function jadwal(DashboardPeriod $period): array
     {
-        $current = [$today->year, $today->month, intdiv($today->day - 1, 7) + 1];
+        $today = $period->end;
+        // Of a past period every week of its last month is over.
+        $current = $period->closed
+            ? [$today->year, $today->month + 1, 1]
+            : [$today->year, $today->month, intdiv($today->day - 1, 7) + 1];
         $sheets = [];
         $upcoming = [];
         $late = [];
@@ -132,13 +137,16 @@ class UpKendariDashboard
     /**
      * @return array<string, mixed>
      */
-    private function formulir(Carbon $today): array
+    private function formulir(DashboardPeriod $period): array
     {
-        $months = DashboardSupport::months($today, 6);
+        $today = $period->end;
+        $months = $period->trend();
         $start = $today->copy()->startOfMonth()->subMonths(self::TREND_MONTHS - 1)->toDateString();
 
         /** @var Collection<int, UpKendariFormulirRecord> $records */
-        $records = UpKendariFormulirRecord::query()->ofOpenSites()->with('site:id,name')->orderBy('measured_at')->orderBy('id')
+        $records = UpKendariFormulirRecord::query()->ofOpenSites()
+            ->when($period->closed, fn ($query) => $query->whereDate('measured_at', '<=', $today->toDateString()))
+            ->with('site:id,name')->orderBy('measured_at')->orderBy('id')
             ->get(['id', 'formulir', 'site_unit_id', 'measured_at', 'engine', 'titik_ambil_data', 'values', 'keterangan']);
         $latest = $records->groupBy('site_unit_id')->map(fn (Collection $perSite): Collection => $perSite->keyBy('formulir'));
 

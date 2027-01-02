@@ -490,7 +490,24 @@ Aturan tambahan:
   user (`app/Services/Dashboard/*Dashboard.php`). Setiap bagian modul dimuat
   sebagai deferred prop (skeleton dulu, satu request per modul). Sheet/input yang
   belum diisi = 0 atau "Belum ada data"; KPI tanpa sumber tampil "—"; persentase
-  perubahan dibanding bulan lalu hanya muncul bila bulan lalu ada angkanya.
+  perubahan hanya muncul bila periode pembandingnya ada angkanya.
+- **Filter Per Bulan | Per Tahun** (2027-01-02, desktop, kanan atas; `DashboardPeriod`,
+  `components/dashboard/period-filter.tsx`): bulan berjalan adalah bawaannya; bisa dipilih bulan atau tahun
+  mana pun sampai 3 tahun ke belakang, yang belum tiba tidak ditawarkan. Alamatnya `?month=&year=` atau
+  `?periode=tahun&year=`, jadi bisa disimpan atau dibagikan.
+  - **Per Bulan**: angka bulan itu, dibanding bulan sebelumnya; grafik tren 6 bulan sampai bulan itu.
+  - **Per Tahun**: jumlah Januari sampai Desember (tahun berjalan: sampai bulan ini), dibanding bulan yang sama
+    tahun sebelumnya; semua grafik digambar per bulan, juga Kurva S dan kepatuhan K3. Beban tertinggi = yang
+    tertinggi; EAF/EFOR/CF dan tara kalor = rata-rata bulan yang ada datanya.
+  - Periode lampau tidak memuat isian bertanggal sesudahnya; Riwayat Aktivitas User ikut periodenya.
+  - **Selalu kondisi saat ini** (ditulis "saat ini" di layar): Backlog WO, status sertifikat, dan APAR. Kelengkapan
+    Input Laporan Operasi pada mode tahun = bulan terakhir periode itu. Persetujuan, Lanjutkan Input, dan tugas
+    jadwal hari ini tidak mengikuti filter.
+  - Persediaan BBM setahun: awal = saldo awal bulan pertama yang terisi, sisa = bulan terakhir. Bila saldo awal
+    sebuah bulan diketik berbeda dari sisa bulan sebelumnya, selisihnya disebutkan di bawah tabel.
+  - Angka Operasi dan Logistik untuk bulan yang sudah lewat disimpan (`FinishedMonths`, cache 90 hari) agar setahun
+    tidak dihitung ulang setiap dibuka. Bulan itu dihitung lagi begitu isian bertanggal di atau sebelum bulan itu,
+    Data Master, atau rumusnya berubah.
 - **Sumbernya sama dengan halaman input dan laporan** (2026-12-29): yang belum diketik ditarik dari
   Opname Operator, Stand Flow Meter, dan Fuel Facility; lembar yang diisi sekali untuk beberapa unit
   dihitung bagi semua unitnya. Unit kantor (tipe UP) tidak masuk angka pembangkit.
@@ -3164,6 +3181,7 @@ Aturan data:
 | 2027-01-02 | **Bulan laporan terkunci sampai 10 hari sebelum tanggal pengajuan, kecuali untuk Super Admin** (§9.3, `ReportPeriodLock`, `EnsureReportPeriodIsOpen`, `use-report-period-lock.ts`, `ReportPeriodNotice`): keluhan laporan Januari bisa dibuka dan diajukan padahal yang harus diajukan Desember. Dikunci di filter tanggal, alamat langsung, PDF, simpan, dan pengajuan. Input, Resume Bulanan, SLA, dan Monitoring bulan berjalan tetap terbuka. Tanpa migrasi. |
 | 2027-01-02 | **Laporan Input Data Aplikasi di Laporan Project Operasi, Pemeliharaan, PdM, dan Logistik** (§8.2, `BaseInputAplikasiController`, `input_aplikasis`, `reports/input-aplikasi-pdf`): lembar input baru untuk Operasi, Pemeliharaan, dan PdM sesuai layout user; Logistik memakai lembarnya yang sudah ada dengan kop dan warna yang sama. Di Laporan Operasi lembar ini menjadi poin 14; tabel kWh/BBM harian yang dulu di sana dicetak sesudahnya sebagai *Data Harian Pembangkit* hanya bila terisi. Baris *Input Data Aplikasi* di Resume Statistik Operasi dan Pemeliharaan (sempat diminta dihapus, lalu diminta kembali pada hari yang sama) kini dihitung dari lembar ini, bukan dari hari kWh mesin; bulan yang lembarnya belum disimpan tidak menurunkan rata-rata. `BODY_VERSION` tetap, dokumen tersimpan memakainya setelah *Muat Ulang dari Data*. Perlu migrasi. |
 | 2027-01-02 | **Warna centang Patrol Check Mesin dan tindak lanjut Kondisi Abnormal; Jadwal Piket Patrol Check di Laporan Project Pemeliharaan dirapikan** (§8.2, §9.2, `patrol-check-mesin-pdf`, `kondisi-abnormal-pdf`, `har/laporan/document-body`, `har/jadwal/patrol-check-pdf`, `HarReportBuilder::buildJadwalSections`): permintaan user. Patrol Check bulanan: N hijau, T merah; halaman yang hanya berisi NOTE hilang. Kondisi Abnormal (Operasi dan Pemeliharaan): SR/FLM/Lainnya yang dicentang hijau. Jadwal Piket Patrol Check: daftar petugas dan angka sama dengan halaman jadwal (tanpa operator shift), tabel muat di kertas, baris tidak terbelah. Periode "DESEMBER 2026 2026" di lembar P0–P5, On Call, dan Patrol Check diperbaiki. `BODY_VERSION` tetap: lampiran Patrol Check Mesin langsung ikut, isi dokumen yang sudah disimpan ikut setelah *Muat Ulang dari Data*. Tanpa migrasi. |
+| 2027-01-02 | **Dashboard: filter Per Bulan dan Per Tahun** (§7.2, `DashboardPeriod`, `FinishedMonths`, `DashboardController::period()`, kelima `*Dashboard`, `UpKendariDashboard`, `period-filter.tsx`, `SCurve` berlabel bulan): permintaan user. Semua bagian modul, grafik, pembanding, dan riwayat aktivitas mengikuti periode; bulan berjalan tetap bawaan dan angka laporan tidak berubah. Persen perubahan di kartu angka pindah ke baris pembanding supaya angka besar tidak terpotong. Menyimpan logsheet selalu memperbarui `updated_at`-nya, juga bila hanya angkanya yang berubah. HP tidak berubah. Tanpa migrasi; perlu `npm run build`. Tes `Dashboard\DashboardPeriodTest`, `Dashboard\FinishedMonthsTest` |
 
 ## 17. Standar Teknis
 

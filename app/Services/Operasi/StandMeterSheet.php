@@ -476,7 +476,7 @@ class StandMeterSheet
                 ?? $reportPrevClosing[$mId]
                 ?? 0.0;
 
-            $calFactor = CalibrationFactor::query()
+            $calFactor = ! OperasiCalculator::hasFactors() ? null : CalibrationFactor::query()
                 ->where('unit_id', $mach->unit_id)
                 ->where(function ($q) use ($mach): void {
                     $q->where('engine_id', $mach->id)->orWhereNull('engine_id');

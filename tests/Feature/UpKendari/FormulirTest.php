@@ -15,6 +15,7 @@ use App\Models\UpKendariFormulirRecord;
 use App\Models\UpKendariJadwalRow;
 use App\Models\UpKendariJadwalSheet;
 use App\Models\User;
+use App\Services\Dashboard\DashboardPeriod;
 use App\Services\UpKendari\UpKendariDashboard;
 use App\Support\UpKendariFormulir;
 use App\Support\UpKendariJadwal;
@@ -234,6 +235,13 @@ class FormulirTest extends TestCase
         $this->assertSame(['id' => $latest->id, 'date' => '2026-12-21'], $data['formulir']['coverage'][0]['dates'][4]);
         $this->assertSame('Dibawah NAB', $data['formulir']['recent'][0]['status']);
         $this->assertSame([['workshop' => ['db' => 80.0]], ['workshop' => ['db' => 77.0]]], array_column($data['formulir']['measurements'], 'values'), 'twelve months, numbers only');
+
+        // A past month picked on the dashboard (user, 2027-01-02): as it stood at its end.
+        $november = app(UpKendariDashboard::class)->build($this->user, DashboardPeriod::month(11, 2026, Carbon::now()));
+        $this->assertSame([1, 0], collect($november['formulir']['forms'])->whereIn('key', ['kebisingan', 'kualitas-air'])->sortBy('key')->pluck('total')->all());
+        $april = app(UpKendariDashboard::class)->build($this->user, DashboardPeriod::month(4, 2026, Carbon::now()))['jadwal'];
+        $this->assertSame([1, 0], [$april['sheets'][0]['due'], $april['sheets'][0]['late']]);
+        $this->assertSame(['M1 Mei 2026', 'M3 September 2026', 'M5 Desember 2026'], array_column($april['upcoming'], 'week'));
 
         $this->actingAs($this->user)->get(route('up-kendari.dashboard'))->assertOk()
             ->assertInertia(fn ($page) => $page->component('up-kendari/dashboard/index')->loadDeferredProps(fn ($reload) => $reload->has('up_kendari.jadwal.sheets', 3)));

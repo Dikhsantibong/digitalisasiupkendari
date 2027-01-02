@@ -12,6 +12,7 @@ use App\Models\OperatorOpname;
 use App\Models\Unit;
 use App\Services\Operasi\PelumasOpname;
 use App\Services\Reports\UlReportScope;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
@@ -39,33 +40,43 @@ class LogistikDashboard
     public function __construct(
         private readonly FuelFigures $fuel,
         private readonly PelumasOpname $pelumasOpname,
+        private readonly FinishedMonths $finished,
     ) {}
 
     /**
      * @param  Collection<int, Unit>  $units
+     * @param  Carbon|DashboardPeriod  $now  a month by a date in it (the reports), or the period of the dashboard
      * @param  bool  $withOpname  inside {@see UlReportScope::withSheetsOf()} the units
      * @return array<string, mixed>
      */
-    public function build(Collection $units, Carbon $now, bool $withOpname = false): array
+    public function build(Collection $units, Carbon|DashboardPeriod $now, bool $withOpname = false): array
     {
         $unitIds = $units->pluck('id')->all();
-        $months = DashboardSupport::months($now);
-        $last = count($months) - 1;
-        $first = $months[0];
+        $period = DashboardPeriod::of($now);
+        $months = $period->trend();
+        $first = $period->all()[0];
         $since = fn ($query) => $query->where(fn ($q) => $q->where('year', '>', $first['year'])->orWhere(fn ($q2) => $q2->where('year', $first['year'])->where('month', '>=', $first['month'])));
 
-        $bbmIn = array_map(fn (array $m): float => round($this->fuel->received($units, $m['month'], $m['year'], $withOpname) / 1000, 2), $months);
+        // On the dashboard a month that is over is read once, one without any input not at all.
+        $ofMonth = fn (string $key, array $m, Closure $read): float => match (true) {
+            ! $now instanceof DashboardPeriod => $read(),
+            $this->finished->hasInput($m['month'], $m['year']) => $this->finished->remember($key, $m['month'], $m['year'], $read),
+            default => 0.0,
+        };
+
+        $bbmIn = $this->rounded($period->sums(fn (array $m): float => $ofMonth('terima-'.implode(',', $unitIds).'-'.(int) $withOpname, $m, fn (): float => $this->fuel->received($units, $m['month'], $m['year'], $withOpname))), 1000);
         $persediaan = $since(OperasiPersediaan::query()->whereIn('unit_id', $unitIds)->where('jenis', PersediaanJenis::Pelumas))->get(['unit_id', 'month', 'year', 'entries']);
-        $opnamePelumas = $withOpname ? $this->pelumasReceived($units, $months, $persediaan) : [];
-        $pelumasIn = array_map(fn (array $m): float => round((float) $persediaan
+        $opnamePelumas = $withOpname ? $this->pelumasReceived($units, $period->all(), $persediaan) : [];
+        $pelumasIn = $this->rounded($period->sums(fn (array $m): float => (float) $persediaan
             ->where('month', $m['month'])->where('year', $m['year'])
-            ->sum(fn (OperasiPersediaan $r): float => FuelFigures::penerimaan($r->entries ?? [])) + ($opnamePelumas[DashboardSupport::key($m['year'], $m['month'])] ?? 0), 2), $months);
+            ->sum(fn (OperasiPersediaan $r): float => FuelFigures::penerimaan($r->entries ?? [])) + ($opnamePelumas[DashboardSupport::key($m['year'], $m['month'])] ?? 0)));
         $usage = $withOpname ? null : $since(OperasiPemakaianBbm::query()->whereIn('unit_id', $unitIds))->get(['month', 'year', 'grand_total_liter']);
         $bbmOut = array_map(fn (array $m): float => round(($usage === null
-            ? (float) $units->sum(fn (Unit $unit): float => array_sum($this->fuel->usage($unit, $m['month'], $m['year'], true)['by_fuel']))
+            ? (float) $units->sum(fn (Unit $unit): float => $ofMonth("pakai-{$unit->id}", $m, fn (): float => (float) array_sum($this->fuel->usage($unit, $m['month'], $m['year'], true)['by_fuel'])))
             : (float) $usage->where('month', $m['month'])->where('year', $m['year'])->sum('grand_total_liter')) / 1000, 2), $months);
+        $this->finished->keep();
 
-        $stock = $this->stockRows($units, $now);
+        $stock = $this->stockRows($units, $period->end);
         $critical = array_values(array_filter($stock, fn (array $row): bool => $row['critical']));
         usort($critical, fn (array $a, array $b): int => ($a['stock'] - $a['min']) <=> ($b['stock'] - $b['min']));
 
@@ -74,14 +85,14 @@ class LogistikDashboard
                 DashboardSupport::kpi('nilai', 'Nilai Persediaan', round(array_sum(array_column($stock, 'value')), 2), null, 'rupiah', 'up'),
                 DashboardSupport::kpi('item', 'Item Material', count($stock), null, 'number', 'up'),
                 DashboardSupport::kpi('kritis', 'Stok Kritis', count($critical), 'item', 'number', 'down'),
-                DashboardSupport::kpi('bbm', 'Penerimaan BBM', $bbmIn[$last], 'kL', 'decimal', 'up', $bbmIn[$last - 1], $bbmIn),
-                DashboardSupport::kpi('pelumas', 'Penerimaan Pelumas', $pelumasIn[$last], 'L', 'number', 'up', $pelumasIn[$last - 1], $pelumasIn),
+                DashboardSupport::kpi('bbm', 'Penerimaan BBM', $bbmIn['value'], 'kL', 'decimal', 'up', $bbmIn['previous'], $bbmIn['trend']),
+                DashboardSupport::kpi('pelumas', 'Penerimaan Pelumas', $pelumasIn['value'], 'L', 'number', 'up', $pelumasIn['previous'], $pelumasIn['trend']),
             ],
-            'tanks' => $this->tanks($units, $withOpname ? $this->measuredTanks($units, $now) : []),
+            'tanks' => $this->tanks($units, $withOpname ? $this->measuredTanks($units, $period->end) : [], $period),
             'fuel_flow' => [
                 'labels' => array_column($months, 'label'),
                 'series' => [
-                    ['name' => 'Penerimaan (kL)', 'values' => $bbmIn],
+                    ['name' => 'Penerimaan (kL)', 'values' => $bbmIn['trend']],
                     ['name' => 'Pemakaian (kL)', 'values' => $bbmOut],
                 ],
             ],
@@ -92,6 +103,17 @@ class LogistikDashboard
             ],
             'critical' => array_map(fn (array $row): array => array_intersect_key($row, array_flip(['code', 'name', 'unit', 'stock', 'min', 'uom'])), array_slice($critical, 0, 10)),
         ];
+    }
+
+    /**
+     * @param  array{value: float|int, previous: float|int, trend: list<float|int>}  $figures
+     * @return array{value: float, previous: float, trend: list<float>}
+     */
+    private function rounded(array $figures, int $per = 1): array
+    {
+        $round = fn (float|int $amount): float => round($amount / $per, 2);
+
+        return ['value' => $round($figures['value']), 'previous' => $round($figures['previous']), 'trend' => array_map($round, $figures['trend'])];
     }
 
     /**
@@ -218,12 +240,13 @@ class LogistikDashboard
      * Fill level of each unit's active fuel tanks: the liter of the tanks
      * measured in its Opname BBM ÷ their capacity (Data Master), else the saldo
      * akhir of its latest Persediaan Bahan Bakar ÷ the capacity of all tanks.
+     * A closed period shows the level at its end.
      *
      * @param  Collection<int, Unit>  $units
      * @param  array<int, array<int, float>>  $measured  {@see self::measuredTanks()}
      * @return list<array{label: string, value: int, capacity: float}>
      */
-    private function tanks(Collection $units, array $measured): array
+    private function tanks(Collection $units, array $measured, DashboardPeriod $period): array
     {
         $capacity = FuelTank::query()->whereIn('unit_id', $units->pluck('id'))->where('is_active', true)->where('capacity_liter', '>', 0)
             ->get(['id', 'unit_id', 'capacity_liter'])->toBase()->groupBy('unit_id')
@@ -240,6 +263,7 @@ class LogistikDashboard
 
             $stock = $opname !== [] ? array_sum($opname) : array_sum(array_map('floatval', (array) (OperasiPersediaan::query()
                 ->where('unit_id', $unit->id)->where('jenis', PersediaanJenis::Bbm)
+                ->when($period->closed, fn ($query) => $query->where(fn ($q) => $q->where('year', '<', $period->end->year)->orWhere(fn ($q2) => $q2->where('year', $period->end->year)->where('month', '<=', $period->end->month))))
                 ->orderByDesc('year')->orderByDesc('month')->value('closing') ?? [])));
 
             $rows[] = [

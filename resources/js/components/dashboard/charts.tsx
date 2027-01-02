@@ -1224,14 +1224,21 @@ export function HBarsChart({
 type SCurvePoint = { day: number; plan: number; real: number | null };
 
 /** Cumulative plan-vs-realisation S-curve; realisation stops at today. */
-export function SCurve({ points }: { points: SCurvePoint[] }) {
+export function SCurve({
+    points,
+    labels,
+}: {
+    points: SCurvePoint[];
+    /** Name of each point when it is not a day of the month (Jan … Des). */
+    labels?: string[];
+}) {
     const [boxRef, { width: W, height: H }] = useBoxSize();
     const days = points.length || 1;
     const max = niceMax(
         Math.max(1, ...points.map((p) => Math.max(p.plan, p.real ?? 0))),
     );
     const padL = Math.ceil(textWidth(String(max))) + 14;
-    const padR = 12;
+    const padR = labels ? 16 : 12;
     const padT = 18;
     const padB = 24;
     const innerW = Math.max(10, W - padL - padR);
@@ -1268,7 +1275,10 @@ export function SCurve({ points }: { points: SCurvePoint[] }) {
                             max={max}
                             format="number"
                         />
-                        {[...new Set([1, 8, 15, 22, days])].map((d) => (
+                        {(labels
+                            ? points.map((p) => p.day)
+                            : [...new Set([1, 8, 15, 22, days])]
+                        ).map((d) => (
                             <text
                                 key={d}
                                 x={x(d)}
@@ -1277,7 +1287,7 @@ export function SCurve({ points }: { points: SCurvePoint[] }) {
                                 className="fill-muted-foreground"
                                 fontSize={AXIS_FONT}
                             >
-                                {d}
+                                {labels?.[d - 1] ?? d}
                             </text>
                         ))}
                         <path
@@ -1340,7 +1350,10 @@ export function SCurve({ points }: { points: SCurvePoint[] }) {
                 />
                 {last && (
                     <span className="text-[12px] text-muted-foreground">
-                        Hari ke-{last.day}:{' '}
+                        {labels
+                            ? `Sampai ${labels[last.day - 1]}`
+                            : `Hari ke-${last.day}`}
+                        :{' '}
                         <span className="font-semibold text-foreground">
                             {last.real}
                         </span>{' '}

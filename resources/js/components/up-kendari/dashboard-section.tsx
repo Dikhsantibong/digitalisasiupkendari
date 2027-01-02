@@ -106,8 +106,14 @@ export function UpKendariDashboardSkeleton() {
 /** The dashboard of UP Kendari: its Jadwal and its CBM/PDM Formulir (user, 2026-12-24). */
 export function UpKendariDashboardSection({
     data,
+    trend = '6 bulan terakhir',
+    past,
 }: {
     data: UpKendariDashboardData;
+    /** The months drawn per month. */
+    trend?: string;
+    /** Name of a past period picked on the dashboard. */
+    past?: string;
 }) {
     const { jadwal, formulir } = data;
 
@@ -173,7 +179,11 @@ export function UpKendariDashboardSection({
                         />
                         <VisitPanel
                             title="Kunjungan Berikutnya"
-                            subtitle="Rencana mulai minggu ini"
+                            subtitle={
+                                past
+                                    ? `Rencana sesudah ${past}`
+                                    : 'Rencana mulai minggu ini'
+                            }
                             visits={jadwal.upcoming}
                             total={jadwal.upcoming_count}
                             empty="Belum ada rencana berikutnya."
@@ -185,7 +195,7 @@ export function UpKendariDashboardSection({
                     <>
                         <Panel
                             title="Pengukuran per Bulan"
-                            subtitle="6 bulan terakhir, jumlah formulir terisi"
+                            subtitle={`${trend}, jumlah formulir terisi`}
                             className="lg:col-span-7"
                         >
                             <BarsChart data={formulir.monthly} mode="stacked" />

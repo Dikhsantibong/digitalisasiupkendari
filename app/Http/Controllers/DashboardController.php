@@ -11,6 +11,7 @@ use App\Models\LubricantType;
 use App\Models\ReportWorkflow;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Dashboard\DashboardPeriod;
 use App\Services\Dashboard\HarDashboard;
 use App\Services\Dashboard\K3Dashboard;
 use App\Services\Dashboard\LogistikDashboard;
@@ -19,7 +20,9 @@ use App\Services\Dashboard\OperasiDashboard;
 use App\Services\Dashboard\PdmDashboard;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
+use App\Services\Operasi\OperasiBookMemo;
 use App\Services\Operasi\UnitFuelTypes;
+use App\Services\Operator\PresenceRecorder;
 use App\Services\Reports\ApprovalInbox;
 use App\Services\Reports\UlReportScope;
 use App\Services\UpKendari\UpKendariDashboard;
@@ -53,6 +56,9 @@ class DashboardController extends Controller
         'pdm' => ['pdm'],
     ];
 
+    /** Years before this one that can be picked. */
+    private const YEARS_BACK = 3;
+
     public function __construct(
         private readonly InputCompleteness $completeness,
         private readonly UnitFuelTypes $fuelTypes,
@@ -80,6 +86,7 @@ class DashboardController extends Controller
         $plants = $units->reject(fn (Unit $unit): bool => $unit->type === UnitType::Up)->values();
 
         $now = Carbon::now();
+        $period = $this->period($request, $now);
 
         $hasAny = fn (PermissionName ...$permissions): bool => collect($permissions)
             ->contains(fn (PermissionName $permission): bool => $user->hasPermissionTo($permission));
@@ -97,32 +104,52 @@ class DashboardController extends Controller
         ];
 
         $modules = array_keys(array_filter(array_intersect_key($scope, self::MODULE_GROUPS)));
-        // Real: how complete the inputs are this month (Monitoring → Kelengkapan Input).
-        $completeness = $modules === [] ? null : $this->completeness->build(
-            $units,
-            $now->month,
-            $now->year,
-            groups: array_merge(...array_map(fn (string $module): array => self::MODULE_GROUPS[$module], $modules)),
-        );
+        // Real: how complete the inputs are this month (Monitoring → Kelengkapan Input). Read once, and only by the request that shows it.
+        $read = null;
+        $completeness = function () use (&$read, $modules, $units, $now): ?array {
+            return $read ??= $modules === [] ? null : $this->completeness->build(
+                $units,
+                $now->month,
+                $now->year,
+                groups: array_merge(...array_map(fn (string $module): array => self::MODULE_GROUPS[$module], $modules)),
+            );
+        };
 
         return Inertia::render('dashboard', [
             'scope' => $scope,
-            'periodLabel' => Indonesian::monthName($now->month).' '.$now->year,
+            'periodLabel' => $period->label(),
+            // Per month or per year (user, 2027-01-02): every module section follows it.
+            'period' => [
+                'yearly' => $period->yearly,
+                'month' => $period->end->month,
+                'year' => $period->end->year,
+                'closed' => $period->closed,
+                'compare' => $period->compareLabel(),
+                'months' => collect(range(1, 12))->map(fn (int $month): array => ['value' => $month, 'label' => Indonesian::monthName($month)])->all(),
+                'years' => $this->years($now),
+                'current' => ['month' => $now->month, 'year' => $now->year],
+            ],
             // Phone shell Beranda: missed tasks, own activity chart, attendance — only when the phone home asks.
             'beranda' => Inertia::optional(fn (): array => app(MobileHomeSummary::class)->build($user, $now)),
-            'moduleHealth' => $this->moduleHealth($modules, $completeness),
-            'moduleActivity' => $this->groupCompleteness($completeness),
+            'moduleHealth' => fn (): array => $this->moduleHealth($modules, $completeness()),
+            'moduleActivity' => fn (): array => $this->groupCompleteness($completeness()),
             // Each module reads many sheets of every visible unit: loaded right after the page, one request per module.
             // Operasi and Logistik read what nobody typed in from the operators' Opname, as the reports do (user, 2026-12-29).
             'operasi' => $scope['operasi'] ? Inertia::defer(fn (): array => [
-                ...UlReportScope::withSheetsOf($plants, fn (): array => $this->operasiDashboard->build($plants, $now, $this->unitFuels($plants), $this->unitLubricants($plants), withOpname: true, checked: true)),
-                'completeness' => $this->menuCompleteness($completeness, 'operasi_pengusahaan', $now),
+                ...OperasiBookMemo::run(fn (): array => UlReportScope::withSheetsOf($plants, fn (): array => $this->operasiDashboard->build($plants, $period, $this->unitFuels($plants), $this->unitLubricants($plants), withOpname: true, checked: true))),
+                // A measure of one month: of a year its last one.
+                'completeness_label' => Indonesian::monthName($period->end->month).' '.$period->end->year,
+                'completeness' => $this->menuCompleteness(
+                    $period->closed ? $this->completeness->build($units, $period->end->month, $period->end->year, groups: ['operasi_pengusahaan']) : $completeness(),
+                    'operasi_pengusahaan',
+                    $period->end,
+                ),
             ], 'operasi') : null,
-            'har' => $scope['har'] ? Inertia::defer(fn (): array => $this->harDashboard->build($units, $now), 'har') : null,
-            'k3' => $scope['k3'] ? Inertia::defer(fn (): array => $this->k3Dashboard->build($units, $now), 'k3') : null,
-            'logistik' => $scope['logistik'] ? Inertia::defer(fn (): array => UlReportScope::withSheetsOf($units, fn (): array => $this->logistikDashboard->build($units, $now, withOpname: true)), 'logistik') : null,
-            'pdm' => $scope['pdm'] ? Inertia::defer(fn (): array => $this->pdmDashboard->build($units, $now), 'pdm') : null,
-            'up_kendari' => $scope['up_kendari'] ? Inertia::defer(fn (): array => app(UpKendariDashboard::class)->build($user, $now), 'up_kendari') : null,
+            'har' => $scope['har'] ? Inertia::defer(fn (): array => $this->harDashboard->build($units, $period), 'har') : null,
+            'k3' => $scope['k3'] ? Inertia::defer(fn (): array => $this->k3Dashboard->build($units, $period), 'k3') : null,
+            'logistik' => $scope['logistik'] ? Inertia::defer(fn (): array => OperasiBookMemo::run(fn (): array => UlReportScope::withSheetsOf($units, fn (): array => $this->logistikDashboard->build($units, $period, withOpname: true))), 'logistik') : null,
+            'pdm' => $scope['pdm'] ? Inertia::defer(fn (): array => $this->pdmDashboard->build($units, $period), 'pdm') : null,
+            'up_kendari' => $scope['up_kendari'] ? Inertia::defer(fn (): array => app(UpKendariDashboard::class)->build($user, $period), 'up_kendari') : null,
             'statusBreakdown' => $scope['units']
                 ? collect(UnitStatus::cases())->map(fn (UnitStatus $s): array => [
                     'status' => $s->value, 'label' => $s->label(), 'tone' => $s->tone(), 'total' => $units->where('status', $s)->count(),
@@ -140,7 +167,7 @@ class DashboardController extends Controller
                 'installed_capacity_mw' => $unit->installed_capacity_mw,
                 'is_active' => $unit->is_active,
             ])->all() : [],
-            'recentActivity' => $user->can('viewAny', ActivityLog::class) ? $this->recentActivity($user) : [],
+            'recentActivity' => $user->can('viewAny', ActivityLog::class) ? $this->recentActivity($user, $period) : [],
             // Team Leader / Koordinator / Project Leader approve and input: their inbox and the inputs left to fill.
             'approvals' => ApprovalInbox::applies($user) ? [
                 'queue' => $this->inbox->queue($user, $units),
@@ -149,8 +176,34 @@ class DashboardController extends Controller
                 'mutasi_handovers' => $this->inbox->mutasiHandovers($user),
                 'acknowledgements' => array_slice($this->inbox->acknowledgements($user), 0, 5),
             ] : null,
-            'inputTodo' => $this->inputTodo($completeness, $now),
+            'inputTodo' => fn (): array => $this->inputTodo($completeness(), $now),
         ]);
+    }
+
+    /**
+     * `?periode=tahun&year=` or `?month=&year=`; without them, or when they
+     * name no month or year that can be picked, the running one.
+     */
+    private function period(Request $request, Carbon $now): DashboardPeriod
+    {
+        $month = $request->integer('month');
+        $year = $request->integer('year');
+        $month = in_array($month, range(1, 12), true) ? $month : $now->month;
+        $year = in_array($year, $this->years($now), true) ? $year : $now->year;
+
+        return $request->query('periode') === 'tahun'
+            ? DashboardPeriod::year($year, $now)
+            : DashboardPeriod::month($month, $year, $now);
+    }
+
+    /**
+     * The years that can be picked, newest first.
+     *
+     * @return list<int>
+     */
+    private function years(Carbon $now): array
+    {
+        return range($now->year, $now->year - self::YEARS_BACK);
     }
 
     /**
@@ -236,13 +289,13 @@ class DashboardController extends Controller
     }
 
     /**
-     * Completeness of each menu of one group this month (average over the
+     * Completeness of each menu of one group in a month (average over the
      * units), with a link to fill it.
      *
      * @param  array<string, mixed>|null  $completeness
      * @return list<array{label: string, percent: int|null, url: string}>
      */
-    private function menuCompleteness(?array $completeness, string $group, Carbon $now): array
+    private function menuCompleteness(?array $completeness, string $group, Carbon $month): array
     {
         if ($completeness === null) {
             return [];
@@ -261,7 +314,7 @@ class DashboardController extends Controller
             $rows[] = [
                 'label' => $entry['label'],
                 'percent' => $percents === [] ? null : (int) round(array_sum($percents) / count($percents)),
-                'url' => route($entry['route'], [...$entry['params'], 'month' => $now->month, 'year' => $now->year]),
+                'url' => route($entry['route'], [...$entry['params'], 'month' => $month->month, 'year' => $month->year]),
             ];
         }
 
@@ -304,14 +357,18 @@ class DashboardController extends Controller
     }
 
     /**
-     * User activity timeline covering data inputs through report approvals.
+     * User activity timeline covering data inputs through report approvals:
+     * the latest, or the latest of a past period.
      *
      * @return list<array<string, mixed>>
      */
-    private function recentActivity(User $user): array
+    private function recentActivity(User $user, DashboardPeriod $period): array
     {
+        $moment = fn (Carbon $local): string => Carbon::parse($local->toDateTimeString(), PresenceRecorder::TIMEZONE)->utc()->toDateTimeString();
+
         return ActivityLog::query()
             ->visibleTo($user)
+            ->when($period->closed, fn ($query) => $query->whereBetween('created_at', [$moment($period->start()), $moment($period->end)]))
             ->whereNotIn('event', [ActivityEvent::LoggedIn->value, ActivityEvent::LoggedOut->value])
             ->with(['user:id,name', 'unit:id,name'])
             ->latest('created_at')

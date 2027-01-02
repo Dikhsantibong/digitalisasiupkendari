@@ -335,7 +335,8 @@ class LogsheetController extends Controller
                 $logsheet->shift = null;
             }
             $this->recordStatuses($logsheet, [$validated['time_slot'] => $resolvedSlotStatus], $validated['machine_status_note'] ?? null, $preserveDayStatus);
-            $logsheet->save();
+            // Also when only its readings change: the dashboard keeps the figures of a month until an input of it is saved.
+            $logsheet->touch();
 
             // A stopped machine has no readings that hour (unless this lembar is filled in that status): what was typed before stays untouched.
             if (LogsheetTemplate::sheetAllows($sheetDef, $resolvedSlotStatus)) {
@@ -424,7 +425,7 @@ class LogsheetController extends Controller
                 $logsheet->shift = null;
             }
             $this->recordStatuses($logsheet, $statuses, null, $preserveDayStatus);
-            $logsheet->save();
+            $logsheet->touch();
 
             // Only the hours the machine ran get readings; a stopped hour keeps what was typed before.
             $running = array_map('strval', array_keys(array_filter($statuses, fn (MachineStatus $status): bool => LogsheetTemplate::sheetAllows($sheetDef, $status))));

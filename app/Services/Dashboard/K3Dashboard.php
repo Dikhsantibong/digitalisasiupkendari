@@ -16,7 +16,7 @@ use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\K3\K3MonitoringService;
 use App\Services\Reports\UlReportScope;
-use App\Support\Indonesian;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
@@ -40,62 +40,86 @@ class K3Dashboard
 
     /**
      * @param  Collection<int, Unit>  $units
+     * @param  Carbon|DashboardPeriod  $now  a month by a date in it (the reports), or the period of the dashboard
      * @return array<string, mixed>
      */
-    public function build(Collection $units, Carbon $now): array
+    public function build(Collection $units, Carbon|DashboardPeriod $now): array
     {
         $unitIds = $units->pluck('id')->all();
-        $months = DashboardSupport::months($now);
-        $last = count($months) - 1;
-        $countPerMonth = fn (string $model): array => array_map(
-            fn (array $m): int => $model::query()->whereIn('unit_id', $unitIds)->where('year', $m['year'])->where('month', $m['month'])->count(),
-            $months,
-        );
+        $period = DashboardPeriod::of($now);
+        // Stands for today: the expiry status of a certificate or APAR is not kept per month.
+        $today = $period->closed ? Carbon::now() : $period->end;
 
-        $inspections = $countPerMonth(Inspection::class);
-        $unsafeOpen = array_map(fn (array $m): int => K3KondisiK3::query()
-            ->whereIn('unit_id', $unitIds)->where('year', $m['year'])->where('month', $m['month'])
+        $inspections = $this->countPerMonth($period, Inspection::query()->whereIn('unit_id', $unitIds));
+        $unsafeOpen = $this->countPerMonth($period, K3KondisiK3::query()
+            ->whereIn('unit_id', $unitIds)
             ->whereNotNull('temuan')->where('temuan', '!=', '')
-            ->where(fn ($q) => $q->whereNull('keterangan')->orWhereRaw("lower(trim(keterangan)) not in ('close', 'closed', 'selesai')"))
-            ->count(), $months);
+            ->where(fn ($q) => $q->whereNull('keterangan')->orWhereRaw("lower(trim(keterangan)) not in ('close', 'closed', 'selesai')")));
 
         $lastAccident = AccidentReport::query()
             ->whereIn('unit_id', $unitIds)
             ->where('is_nihil', false)
             ->whereNotNull('incident_date')
+            ->whereDate('incident_date', '<=', $period->end->toDateString())
             ->whereRaw('(coalesce(luka_ringan, 0) + coalesce(luka_berat, 0) + coalesce(meninggal, 0)) > 0')
             ->max('incident_date');
-        $daysWithoutAccident = $lastAccident === null ? null : (int) Carbon::parse($lastAccident)->startOfDay()->diffInDays($now->copy()->startOfDay());
+        $daysWithoutAccident = $lastAccident === null ? null : (int) Carbon::parse($lastAccident)->startOfDay()->diffInDays($period->end->copy()->startOfDay());
 
         $certificates = $this->certificateStatuses($units);
-        $extinguishers = $this->extinguisherStatuses($unitIds, $now);
+        $extinguishers = $this->extinguisherStatuses($unitIds, $today);
         $aparTotal = array_sum($extinguishers);
         // No APAR checked yet (every tube "Belum") is no data, not 0% ready.
         $aparReady = $aparTotal === 0 || $extinguishers[CertificateStatus::Belum->value] === $aparTotal ? null : round(($extinguishers[CertificateStatus::Aktif->value] + $extinguishers[CertificateStatus::Mendekati->value]) / $aparTotal * 100, 1);
 
-        $plans = $this->plans($units, $now);
+        $plans = array_map(fn (array $m): array => $this->plans($units, $m['month'], $m['year']), $period->yearly ? $this->monthsOfYear($period) : $period->months());
 
         return [
             'kpis' => [
                 DashboardSupport::kpi('zero', 'Hari Tanpa Kecelakaan', $daysWithoutAccident, 'hari', 'number', 'up'),
-                DashboardSupport::kpi('inspeksi', 'Inspeksi K3', $inspections[$last], null, 'number', 'up', $inspections[$last - 1], $inspections),
-                DashboardSupport::kpi('unsafe', 'Unsafe Terbuka', $unsafeOpen[$last], null, 'number', 'down', $unsafeOpen[$last - 1], $unsafeOpen),
+                DashboardSupport::kpi('inspeksi', 'Inspeksi K3', $inspections['value'], null, 'number', 'up', $inspections['previous'], $inspections['trend']),
+                DashboardSupport::kpi('unsafe', 'Unsafe Terbuka', $unsafeOpen['value'], null, 'number', 'down', $unsafeOpen['previous'], $unsafeOpen['trend']),
                 DashboardSupport::kpi('cert', 'Sertifikat Expired', $certificates[CertificateStatus::Expired->value], null, 'number', 'down'),
                 DashboardSupport::kpi('apar', 'APAR Siap Pakai', $aparReady, '%', 'decimal', 'up'),
             ],
-            's_curve' => ['month_label' => Indonesian::monthName($now->month).' '.$now->year, 'points' => $this->sCurve($plans, $now)],
+            's_curve' => ['month_label' => $period->label(), ...($period->yearly ? $this->yearCurve($plans, $period) : ['points' => $this->sCurve($plans[0], $period->end)])],
             'cert_status' => $this->statusData($certificates),
             'apar_status' => $this->statusData($extinguishers),
             'patrol_top' => SecurityPatrol::query()
                 ->whereIn('unit_id', $unitIds)
-                ->whereBetween('patrol_date', [$now->copy()->startOfMonth()->toDateString(), $now->copy()->endOfMonth()->toDateString()])
+                ->whereBetween('patrol_date', [$period->start()->toDateString(), $period->end->copy()->endOfMonth()->toDateString()])
                 ->with('location:id,name')
                 ->get(['patrol_location_id', 'total_scan'])
                 ->groupBy(fn (SecurityPatrol $patrol): string => $patrol->location?->name ?? 'Tanpa lokasi')
                 ->map(fn ($group, string $label): array => ['label' => $label, 'value' => (int) $group->sum('total_scan')])
                 ->sortByDesc('value')->take(6)->values()->all(),
-            'compliance' => $this->compliance($plans, $now),
+            'compliance' => $period->yearly ? $this->yearCompliance($plans, $period) : $this->compliance($plans[0], $period->end),
         ];
+    }
+
+    /**
+     * The rows of an input per month, over the period.
+     *
+     * @param  Builder<*>  $query  a table with the columns year and month
+     * @return array{value: int, previous: int, trend: list<int>}
+     */
+    private function countPerMonth(DashboardPeriod $period, Builder $query): array
+    {
+        $first = $period->all()[0];
+        $counts = $query->where(fn ($q) => $q->where('year', '>', $first['year'])->orWhere(fn ($q2) => $q2->where('year', $first['year'])->where('month', '>=', $first['month'])))
+            ->toBase()->selectRaw('year, month, count(*) as total')->groupBy('year', 'month')->get()
+            ->mapWithKeys(fn (object $row): array => [DashboardSupport::key((int) $row->year, (int) $row->month) => (int) $row->total]);
+
+        return $period->figures(fn (array $months): int => (int) array_sum(array_map(fn (array $m): int => $counts[DashboardSupport::key($m['year'], $m['month'])] ?? 0, $months)));
+    }
+
+    /**
+     * January to December: the rencana of the year is known before the months are over.
+     *
+     * @return list<array{month: int, year: int, label: string}>
+     */
+    private function monthsOfYear(DashboardPeriod $period): array
+    {
+        return DashboardSupport::months($period->end->copy()->endOfYear(), 12);
     }
 
     /**
@@ -129,16 +153,16 @@ class K3Dashboard
      * @param  Collection<int, Unit>  $units
      * @return list<array{label: string, plan: list<int>, real: list<int>}>
      */
-    private function plans(Collection $units, Carbon $now): array
+    private function plans(Collection $units, int $month, int $year): array
     {
         $heads = array_map(fn (array $head): int => $head['ul'], UlReportScope::sheetHeads($units->modelKeys()));
         $sheets = K3PengusahaanTimeFrame::query()
             ->whereIn('unit_id', array_unique([...$units->modelKeys(), ...array_values($heads)]))
-            ->where('year', $now->year)->where('month', $now->month)
+            ->where('year', $year)->where('month', $month)
             ->get(['unit_id', 'rencana', 'realisasi'])
             ->filter(fn (K3PengusahaanTimeFrame $row): bool => ($row->rencana ?? []) !== [] || ($row->realisasi ?? []) !== [])
             ->groupBy('unit_id');
-        $older = K3ActivityPlan::query()->whereIn('unit_id', $units->modelKeys())->where('year', $now->year)->where('month', $now->month)
+        $older = K3ActivityPlan::query()->whereIn('unit_id', $units->modelKeys())->where('year', $year)->where('month', $month)
             ->get(['unit_id', 'plan_days', 'real_days'])->groupBy('unit_id');
         $rows = [];
         $read = [];
@@ -236,6 +260,58 @@ class K3Dashboard
         }
 
         return $points;
+    }
+
+    /**
+     * The curve of a year: rencana and realisasi added up month after month.
+     *
+     * @param  list<list<array{label: string, plan: list<int>, real: list<int>}>>  $plans  per month
+     * @return array{points: list<array{day: int, plan: int, real: int|null}>, labels: list<string>}
+     */
+    private function yearCurve(array $plans, DashboardPeriod $period): array
+    {
+        $points = [];
+        $plan = 0;
+        $real = 0;
+        foreach ($plans as $index => $rows) {
+            $plan += count(array_merge(...array_column($rows, 'plan')));
+            $real += count(array_merge(...array_column($rows, 'real')));
+            $points[] = ['day' => $index + 1, 'plan' => $plan, 'real' => $index < $period->end->month ? $real : null];
+        }
+
+        return ['points' => $points, 'labels' => $this->monthNames($period)];
+    }
+
+    /**
+     * {@see self::compliance()} of a year, one column per month.
+     *
+     * @param  list<list<array{label: string, plan: list<int>, real: list<int>}>>  $plans  per month
+     * @return array{columns: list<string>, rows: list<array{label: string, values: list<int|null>}>}
+     */
+    private function yearCompliance(array $plans, DashboardPeriod $period): array
+    {
+        $labels = array_unique(array_merge(...array_map(fn (array $rows): array => array_column($rows, 'label'), $plans)));
+
+        return [
+            'columns' => $this->monthNames($period),
+            'rows' => array_values(array_map(fn (string $label): array => [
+                'label' => $label,
+                'values' => array_map(function (array $rows) use ($label): ?int {
+                    $own = array_filter($rows, fn (array $row): bool => $row['label'] === $label);
+                    $plan = array_sum(array_map(fn (array $row): int => count($row['plan']), $own));
+
+                    return $plan === 0 ? null : (int) min(100, round(array_sum(array_map(fn (array $row): int => count($row['real']), $own)) / $plan * 100));
+                }, $plans),
+            ], $labels)),
+        ];
+    }
+
+    /**
+     * @return list<string> Jan … Des
+     */
+    private function monthNames(DashboardPeriod $period): array
+    {
+        return array_map(fn (array $m): string => mb_substr($m['label'], 0, 3), $this->monthsOfYear($period));
     }
 
     /**

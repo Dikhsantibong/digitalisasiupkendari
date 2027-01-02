@@ -64,6 +64,11 @@ final class OperasiBookMemo
         return self::$store[$key];
     }
 
+    public static function active(): bool
+    {
+        return self::$store !== null;
+    }
+
     /**
      * Store a computed value directly when inside {@see self::run()}.
      */
@@ -77,7 +82,9 @@ final class OperasiBookMemo
     public static function scopeKey(Unit $unit, int $month, int $year, string $extra = ''): string
     {
         $unitIds = implode(',', UlReportScope::unitIdsFor($unit->id));
+        // The dashboard reads the same unit on its own and as the head of its UL.
+        $read = UlReportScope::active() ? 'ul' : 'unit';
 
-        return "{$unitIds}|{$unit->id}|{$year}|{$month}|{$extra}";
+        return "{$read}|{$unitIds}|{$unit->id}|{$year}|{$month}|{$extra}";
     }
 }

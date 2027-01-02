@@ -210,6 +210,10 @@ class OperasiCalculator
      */
     public function factorFor(Machine $engine, CalibrationFactorType $type, int $year, int $month): float
     {
+        if (! self::hasFactors()) {
+            return 1.0;
+        }
+
         $asOf = Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
 
         $factor = CalibrationFactor::query()
@@ -224,6 +228,12 @@ class OperasiCalculator
             ->value('value');
 
         return $factor === null ? 1.0 : (float) $factor;
+    }
+
+    /** Inside {@see OperasiBookMemo::run()} one query instead of one per mesin while the master holds no factor. */
+    public static function hasFactors(): bool
+    {
+        return ! OperasiBookMemo::active() || OperasiBookMemo::remember('calibration-factors', fn (): bool => CalibrationFactor::query()->exists());
     }
 
     /**

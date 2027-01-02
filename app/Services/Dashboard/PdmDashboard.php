@@ -25,24 +25,29 @@ class PdmDashboard
 
     /**
      * @param  Collection<int, Unit>  $units
+     * @param  Carbon|DashboardPeriod  $now  a month by a date in it (the reports), or the period of the dashboard
      * @return array<string, mixed>
      */
-    public function build(Collection $units, Carbon $now): array
+    public function build(Collection $units, Carbon|DashboardPeriod $now): array
     {
         $unitIds = $units->pluck('id')->all();
-        $months = DashboardSupport::months($now);
-        $last = count($months) - 1;
+        $period = DashboardPeriod::of($now);
+        $months = $period->trend();
+        $first = $period->all()[0];
         $start = Carbon::create($months[0]['year'], $months[0]['month'], 1)->startOfDay();
         $inMonth = fn (?CarbonInterface $date, array $m): bool => $date !== null && $date->month === $m['month'] && $date->year === $m['year'];
+        // Of a past period: no test that came after it.
+        $untilEnd = fn ($query) => $query->when($period->closed, fn ($q) => $q->whereDate('test_date', '<=', $period->end->toDateString()));
 
         $plans = PdmRealisasiPrediktif::query()->whereIn('unit_id', $unitIds)
-            ->where(fn ($q) => $q->where('year', '>', $months[0]['year'])->orWhere(fn ($q2) => $q2->where('year', $months[0]['year'])->where('month', '>=', $months[0]['month'])))
+            ->where(fn ($q) => $q->where('year', '>', $first['year'])->orWhere(fn ($q2) => $q2->where('year', $first['year'])->where('month', '>=', $first['month'])))
             ->get(['month', 'year', 'rencana', 'realisasi']);
-        $rencana = array_map(fn (array $m): int => (int) $plans->where('month', $m['month'])->where('year', $m['year'])->sum(fn (PdmRealisasiPrediktif $p): int => count($p->rencana ?? [])), $months);
-        $realisasi = array_map(fn (array $m): int => (int) $plans->where('month', $m['month'])->where('year', $m['year'])->sum(fn (PdmRealisasiPrediktif $p): int => count($p->realisasi ?? [])), $months);
-        $percent = array_map(fn (int $plan, int $real): float => $plan > 0 ? round(min(100, $real / $plan * 100), 1) : 0.0, $rencana, $realisasi);
+        $days = fn (string $field): array => $period->sums(fn (array $m): int => (int) $plans->where('month', $m['month'])->where('year', $m['year'])->sum(fn (PdmRealisasiPrediktif $p): int => count($p->{$field} ?? [])));
+        $rencana = $days('rencana');
+        $realisasi = $days('realisasi');
+        $share = fn (float $plan, float $real): float => $plan > 0 ? round(min(100, $real / $plan * 100), 1) : 0.0;
 
-        $tests = HarVibration::query()->whereIn('unit_id', $unitIds)->whereNotNull('test_date')->orderBy('test_date')
+        $tests = $untilEnd(HarVibration::query()->whereIn('unit_id', $unitIds)->whereNotNull('test_date'))->orderBy('test_date')
             ->get(['id', 'unit_id', 'machine_id', 'test_date', 'measurements'])
             ->map(fn (HarVibration $test): array => [
                 'unit_id' => $test->unit_id,
@@ -51,13 +56,13 @@ class PdmDashboard
                 'points' => count($test->measurements ?? []),
                 'max' => $this->highest($test->measurements ?? []),
             ]);
-        $lube = HarLubeQuality::query()->whereIn('unit_id', $unitIds)->whereNotNull('test_date')->orderBy('test_date')
+        $lube = $untilEnd(HarLubeQuality::query()->whereIn('unit_id', $unitIds)->whereNotNull('test_date'))->orderBy('test_date')
             ->get(['unit_id', 'machine_id', 'test_date', 'status_text']);
 
         $windowTests = $tests->filter(fn (array $t): bool => $t['date']->gte($start));
-        $anomalies = array_map(fn (array $m): int => $windowTests->filter(fn (array $t): bool => $inMonth($t['date'], $m) && $t['max'] > self::WARNING)->count(), $months);
-        $points = array_map(fn (array $m): int => (int) $windowTests->filter(fn (array $t): bool => $inMonth($t['date'], $m))->sum('points'), $months);
-        $samples = array_map(fn (array $m): int => $lube->filter(fn (HarLubeQuality $l): bool => $inMonth($l->test_date, $m))->count(), $months);
+        $anomalies = $period->sums(fn (array $m): int => $tests->filter(fn (array $t): bool => $inMonth($t['date'], $m) && $t['max'] > self::WARNING)->count());
+        $points = $period->sums(fn (array $m): int => (int) $tests->filter(fn (array $t): bool => $inMonth($t['date'], $m))->sum('points'));
+        $samples = $period->sums(fn (array $m): int => $lube->filter(fn (HarLubeQuality $l): bool => $inMonth($l->test_date, $m))->count());
 
         // Latest vibration and lube test per machine.
         $latestVibration = $tests->filter(fn (array $t): bool => $t['machine_id'] !== null)->keyBy('machine_id');
@@ -90,17 +95,17 @@ class PdmDashboard
 
         return [
             'kpis' => [
-                DashboardSupport::kpi('titik', 'Titik Ukur', $points[$last], null, 'number', 'up', $points[$last - 1], $points),
-                DashboardSupport::kpi('realisasi', 'Realisasi Prediktif', $percent[$last], '%', 'decimal', 'up', $percent[$last - 1], $percent),
-                DashboardSupport::kpi('anomali', 'Anomali Terdeteksi', $anomalies[$last], null, 'number', 'down', $anomalies[$last - 1], $anomalies),
-                DashboardSupport::kpi('sample', 'Sample Oli Diuji', $samples[$last], null, 'number', 'up', $samples[$last - 1], $samples),
+                DashboardSupport::kpi('titik', 'Titik Ukur', $points['value'], null, 'number', 'up', $points['previous'], $points['trend']),
+                DashboardSupport::kpi('realisasi', 'Realisasi Prediktif', $share($rencana['value'], $realisasi['value']), '%', 'decimal', 'up', $share($rencana['previous'], $realisasi['previous']), array_map($share, $rencana['trend'], $realisasi['trend'])),
+                DashboardSupport::kpi('anomali', 'Anomali Terdeteksi', $anomalies['value'], null, 'number', 'down', $anomalies['previous'], $anomalies['trend']),
+                DashboardSupport::kpi('sample', 'Sample Oli Diuji', $samples['value'], null, 'number', 'up', $samples['previous'], $samples['trend']),
                 DashboardSupport::kpi('kritis', 'Aset Status Alarm', $alarm, 'aset', 'number', 'down'),
             ],
             'realisasi' => [
                 'labels' => array_column($months, 'label'),
                 'series' => [
-                    ['name' => 'Rencana', 'values' => $rencana],
-                    ['name' => 'Realisasi', 'values' => $realisasi],
+                    ['name' => 'Rencana', 'values' => $rencana['trend']],
+                    ['name' => 'Realisasi', 'values' => $realisasi['trend']],
                 ],
             ],
             'condition' => [

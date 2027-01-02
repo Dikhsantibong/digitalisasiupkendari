@@ -30,6 +30,8 @@ import type {
     MultiSeries,
     ValueFormat,
 } from '@/components/dashboard/charts';
+import { PeriodFilter } from '@/components/dashboard/period-filter';
+import type { DashboardPeriod } from '@/components/dashboard/period-filter';
 import { EmptyState } from '@/components/empty-state';
 import {
     MutasiQueue,
@@ -79,7 +81,7 @@ type Kpi = {
     value: number | null;
     unit: string | null;
     format: ValueFormat;
-    /** Change in percent against last month; null when last month has no figure. */
+    /** Change in percent against the period before; null when that has no figure. */
     delta: number | null;
     good: 'up' | 'down';
     spark: number[];
@@ -90,7 +92,9 @@ type Status = { status: string; status_tone: Tone };
 /** Module sections are deferred props: undefined until loaded, null when out of scope. */
 type Props = {
     scope: Record<ModuleKey | 'up_kendari' | 'units', boolean>;
+    /** "Januari 2027" or "Tahun 2026". */
     periodLabel: string;
+    period: DashboardPeriod;
     /** Unit UP Kendari: its own Jadwal & Formulir (deferred). */
     up_kendari?: UpKendariDashboardData | null;
     moduleHealth: {
@@ -102,7 +106,7 @@ type Props = {
     moduleActivity: Datum[];
     operasi?: {
         kpis: Kpi[];
-        /** kWh netto & PS (MWh) per day, beban tertinggi (MW) as the line. */
+        /** kWh netto & PS (MWh) per day (of a year per month), beban tertinggi (MW) as the line. */
         daily: MultiSeries;
         /** Jam operasi / siap ops / pemeliharaan / gangguan of every machine. */
         jam_mesin: Datum[];
@@ -122,7 +126,7 @@ type Props = {
             pengiriman: number;
             sisa: number;
         }[];
-        /** Pemakaian per jenis BBM, last six months (kL). */
+        /** Pemakaian per jenis BBM per month (kL). */
         fuel_monthly: MultiSeries;
         /** Stand flow meter typed wrong, left out of the BBM figures. */
         left_out: {
@@ -140,10 +144,11 @@ type Props = {
             produksi: number;
             sfc: number;
             tara_kalor: number;
-            /** Null when the unit has no jam operasi this month. */
+            /** Null when the unit has no jam operasi in the period. */
             eaf: number | null;
         } & Status)[];
-        /** Real: completeness of each Operasi menu this month. */
+        /** Real: completeness of each Operasi menu in the (last) month of the period. */
+        completeness_label: string;
         completeness: { label: string; percent: number | null; url: string }[];
     } | null;
     har?: {
@@ -168,6 +173,8 @@ type Props = {
         s_curve: {
             month_label: string;
             points: { day: number; plan: number; real: number | null }[];
+            /** The months, when the curve is that of a year. */
+            labels?: string[];
         };
         cert_status: Datum[];
         apar_status: Datum[];
@@ -293,10 +300,46 @@ const STATUS_COLORS = [
 
 const MODULE_ORDER: ModuleKey[] = ['operasi', 'har', 'k3', 'logistik', 'pdm'];
 
+/** KPIs of today, whichever period is shown: no month keeps their status. */
+const CURRENT_KPIS = ['backlog', 'cert', 'apar'];
+
 function NoData({ text = 'Belum ada data.' }: { text?: string }) {
     return (
         <p className="py-6 text-center text-[13px] text-muted-foreground">
             {text}
+        </p>
+    );
+}
+
+/**
+ * Says why a year does not add up: a saldo awal typed in a later month that
+ * differs from the sisa of the month before.
+ */
+function OpeningDifferences({
+    fuels,
+}: {
+    fuels: NonNullable<Props['operasi']>['fuels'];
+}) {
+    const shown = fuels
+        .map((fuel) => ({
+            code: fuel.code,
+            liter:
+                fuel.sisa -
+                (fuel.awal +
+                    fuel.penerimaan -
+                    fuel.pemakaian -
+                    fuel.pengiriman),
+        }))
+        .filter(({ liter }) => Math.abs(liter) >= 1)
+        .map(
+            ({ code, liter }) =>
+                `${code} ${liter > 0 ? '+' : ''}${formatValue(liter)} liter`,
+        );
+
+    return shown.length === 0 ? null : (
+        <p className="mt-2 text-xs text-muted-foreground">
+            Sebagian saldo awal bulan tidak sama dengan sisa bulan sebelumnya,
+            selisihnya: {shown.join('; ')}.
         </p>
     );
 }
@@ -366,8 +409,24 @@ function ModuleSkeleton({ moduleKey }: { moduleKey: ModuleKey }) {
     );
 }
 
-function KpiTile({ kpi, accent }: { kpi: Kpi; accent: string }) {
+function KpiTile({
+    kpi,
+    accent,
+    period,
+    periodLabel,
+}: {
+    kpi: Kpi;
+    accent: string;
+    period: DashboardPeriod;
+    periodLabel: string;
+}) {
     const delta = kpi.delta;
+    const running = period.yearly ? 'Tahun berjalan' : 'Bulan berjalan';
+    const span = CURRENT_KPIS.includes(kpi.key)
+        ? 'Saat ini'
+        : period.closed
+          ? periodLabel
+          : running;
     const improving =
         delta !== null && (kpi.good === 'up' ? delta >= 0 : delta <= 0);
     const Arrow = (delta ?? 0) >= 0 ? ArrowUpRight : ArrowDownRight;
@@ -377,17 +436,20 @@ function KpiTile({ kpi, accent }: { kpi: Kpi; accent: string }) {
             <p className="truncate text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 {kpi.label}
             </p>
-            <div className="flex items-end justify-between gap-2">
-                <p className="truncate text-[22px] leading-none font-semibold text-foreground tabular-nums">
-                    {kpi.value === null
-                        ? '—'
-                        : formatValue(kpi.value, kpi.format)}
-                    {kpi.unit && kpi.value !== null && (
-                        <span className="ml-1 text-xs font-normal text-muted-foreground">
-                            {kpi.unit}
-                        </span>
-                    )}
-                </p>
+            <p className="truncate text-[22px] leading-none font-semibold text-foreground tabular-nums">
+                {kpi.value === null ? '—' : formatValue(kpi.value, kpi.format)}
+                {kpi.unit && kpi.value !== null && (
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        {kpi.unit}
+                    </span>
+                )}
+            </p>
+            {kpi.spark.length > 1 ? (
+                <Sparkline values={kpi.spark} className={accent} />
+            ) : (
+                <div className="h-7" />
+            )}
+            <div className="flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
                 {delta !== null && (
                     <span
                         className={cn(
@@ -404,15 +466,8 @@ function KpiTile({ kpi, accent }: { kpi: Kpi; accent: string }) {
                         %
                     </span>
                 )}
+                {delta !== null ? period.compare : span}
             </div>
-            {kpi.spark.length > 1 ? (
-                <Sparkline values={kpi.spark} className={accent} />
-            ) : (
-                <div className="h-7" />
-            )}
-            <p className="text-xs text-muted-foreground">
-                {delta !== null ? 'vs bulan lalu' : 'Bulan berjalan'}
-            </p>
         </div>
     );
 }
@@ -420,10 +475,14 @@ function KpiTile({ kpi, accent }: { kpi: Kpi; accent: string }) {
 function ModuleSection({
     moduleKey,
     kpis,
+    period,
+    periodLabel,
     children,
 }: {
     moduleKey: ModuleKey;
     kpis: Kpi[];
+    period: DashboardPeriod;
+    periodLabel: string;
     children: ReactNode;
 }) {
     const meta = MODULES[moduleKey];
@@ -444,10 +503,19 @@ function ModuleSection({
                         {meta.subtitle}
                     </p>
                 </div>
+                <p className="ml-auto text-[13px] font-medium text-foreground">
+                    {periodLabel}
+                </p>
             </div>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
                 {kpis.map((kpi) => (
-                    <KpiTile key={kpi.key} kpi={kpi} accent={meta.accent} />
+                    <KpiTile
+                        key={kpi.key}
+                        kpi={kpi}
+                        accent={meta.accent}
+                        period={period}
+                        periodLabel={periodLabel}
+                    />
                 ))}
             </div>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
@@ -514,7 +582,13 @@ const UNIT_METRICS: { key: UnitMetricKey; label: string }[] = [
     { key: 'efisiensi', label: 'SFC & Tara Kalor' },
 ];
 
-function UnitPerformancePanel({ units }: { units: UnitPerfRow[] }) {
+function UnitPerformancePanel({
+    units,
+    periodLabel,
+}: {
+    units: UnitPerfRow[];
+    periodLabel: string;
+}) {
     const [metric, setMetric] = useState<UnitMetricKey>('mw');
 
     const chart = (() => {
@@ -599,7 +673,7 @@ function UnitPerformancePanel({ units }: { units: UnitPerfRow[] }) {
     return (
         <Panel
             title="Kinerja per Unit"
-            subtitle="Ringkasan bulan berjalan"
+            subtitle={`Ringkasan ${periodLabel}`}
             className="lg:col-span-12"
             action={
                 units.length > 0 ? (
@@ -727,9 +801,12 @@ type ActivityFilter = 'all' | 'input' | 'approval';
 function UserActivityPanel({
     items,
     canViewAll,
+    pastLabel,
 }: {
     items: ActivityItem[];
     canViewAll: boolean;
+    /** Name of a past period: its activity, not the latest. */
+    pastLabel?: string;
 }) {
     const [filter, setFilter] = useState<ActivityFilter>('all');
 
@@ -757,7 +834,7 @@ function UserActivityPanel({
     return (
         <Panel
             title="Riwayat Aktivitas User"
-            subtitle="Pantauan aktivitas pengguna mulai dari input data hingga verifikasi & approval"
+            subtitle={`Pantauan aktivitas pengguna mulai dari input data hingga verifikasi & approval${pastLabel ? ` · ${pastLabel}` : ''}`}
             action={
                 <div className="flex flex-wrap items-center gap-2">
                     {items.length > 0 && (
@@ -868,6 +945,7 @@ export default function Dashboard(props: Props) {
     const {
         scope,
         periodLabel,
+        period,
         operasi,
         har,
         k3,
@@ -880,11 +958,18 @@ export default function Dashboard(props: Props) {
         inputTodo,
     } = props;
     const unitRows = props.units;
+    // The months of the charts that run per month.
+    const trendLabel = period.yearly
+        ? `Per bulan, ${period.year}`
+        : period.closed
+          ? `6 bulan sampai ${periodLabel}`
+          : '6 bulan terakhir';
     const { can, hasGlobalAccess, roles } = usePermissions();
 
     const visibleModules = MODULE_ORDER.filter((key) => scope[key]);
     const isExecutive = visibleModules.length > 1;
     const roleLabel = roles.map((r) => r.display_name).join(', ');
+    const anyModule = visibleModules.length > 0 || scope.up_kendari;
     const anyData =
         visibleModules.length > 0 || unitRows.length > 0 || scope.up_kendari;
 
@@ -899,6 +984,7 @@ export default function Dashboard(props: Props) {
                             : `Dashboard ${visibleModules[0] ? MODULES[visibleModules[0]].title : scope.up_kendari ? 'UP Kendari' : 'Unit'}`
                     }
                     description={`${hasGlobalAccess ? 'Ringkasan kinerja seluruh unit pembangkit' : 'Ringkasan sesuai penugasan Anda'}${roleLabel ? ` · ${roleLabel}` : ''} · Periode ${periodLabel}`}
+                    actions={anyModule && <PeriodFilter period={period} />}
                 />
 
                 {/* Today's scheduled duties for the signed-in user (personal or regu). */}
@@ -1027,6 +1113,7 @@ export default function Dashboard(props: Props) {
                     <UserActivityPanel
                         items={recentActivity}
                         canViewAll={can('activity_log.view_any')}
+                        pastLabel={period.closed ? periodLabel : undefined}
                     />
                 )}
 
@@ -1069,11 +1156,17 @@ export default function Dashboard(props: Props) {
                                 <ModuleSection
                                     moduleKey="operasi"
                                     kpis={operasi.kpis}
+                                    period={period}
+                                    periodLabel={periodLabel}
                                 >
                                     <Panel
                                         title="kWh Netto, Pemakaian Sendiri & Beban Tertinggi"
-                                        subtitle={`Harian · ${periodLabel} · dari Stand kWh Harian & Beban Tertinggi`}
-                                        className="lg:col-span-8"
+                                        subtitle={`${period.yearly ? 'Per bulan' : 'Harian'} · ${periodLabel} · dari Stand kWh Harian & Beban Tertinggi`}
+                                        className={
+                                            period.yearly
+                                                ? 'lg:col-span-7'
+                                                : 'lg:col-span-8'
+                                        }
                                     >
                                         <BarsChart
                                             data={operasi.daily}
@@ -1090,8 +1183,12 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Komposisi Jam Mesin"
-                                        subtitle="Jam Pembangkit seluruh mesin bulan berjalan"
-                                        className="lg:col-span-4"
+                                        subtitle={`Jam Pembangkit seluruh mesin · ${periodLabel}`}
+                                        className={
+                                            period.yearly
+                                                ? 'lg:col-span-5'
+                                                : 'lg:col-span-4'
+                                        }
                                     >
                                         <Donut
                                             data={operasi.jam_mesin}
@@ -1165,13 +1262,18 @@ export default function Dashboard(props: Props) {
                                                 </TableRow>
                                             ))}
                                         </CompactTable>
+                                        {period.yearly && (
+                                            <OpeningDifferences
+                                                fuels={operasi.fuels}
+                                            />
+                                        )}
                                         <LeftOutStands
                                             rows={operasi.left_out}
                                         />
                                     </Panel>
                                     <Panel
                                         title="Pemakaian BBM per Jenis"
-                                        subtitle="6 bulan terakhir (kL)"
+                                        subtitle={`${trendLabel} (kL)`}
                                         className="lg:col-span-5"
                                     >
                                         <BarsChart
@@ -1227,7 +1329,7 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Kelengkapan Input Laporan Operasi"
-                                        subtitle="Bulan berjalan — data nyata"
+                                        subtitle={`${period.yearly ? 'Bulan terakhir: ' : ''}${operasi.completeness_label}`}
                                         className="lg:col-span-4"
                                     >
                                         {operasi.completeness.length === 0 ? (
@@ -1281,6 +1383,7 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <UnitPerformancePanel
                                         units={operasi.units}
+                                        periodLabel={periodLabel}
                                     />
                                 </ModuleSection>
                             )
@@ -1295,10 +1398,15 @@ export default function Dashboard(props: Props) {
                     >
                         {() =>
                             har && (
-                                <ModuleSection moduleKey="har" kpis={har.kpis}>
+                                <ModuleSection
+                                    moduleKey="har"
+                                    kpis={har.kpis}
+                                    period={period}
+                                    periodLabel={periodLabel}
+                                >
                                     <Panel
                                         title="Tren Work Order & Service Request"
-                                        subtitle="6 bulan terakhir"
+                                        subtitle={trendLabel}
                                         className="lg:col-span-7"
                                     >
                                         <BarsChart
@@ -1327,7 +1435,7 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Biaya Pemeliharaan"
-                                        subtitle="Jasa vs material, 6 bulan terakhir"
+                                        subtitle={`Jasa vs material · ${trendLabel}`}
                                         className="lg:col-span-7"
                                     >
                                         {har.cost.series.every((s) =>
@@ -1364,7 +1472,7 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Backlog Work Order Prioritas"
-                                        subtitle="WO belum selesai, terlama di atas"
+                                        subtitle="WO belum selesai saat ini, terlama di atas"
                                         className="lg:col-span-12"
                                     >
                                         <CompactTable
@@ -1434,17 +1542,25 @@ export default function Dashboard(props: Props) {
                     >
                         {() =>
                             k3 && (
-                                <ModuleSection moduleKey="k3" kpis={k3.kpis}>
+                                <ModuleSection
+                                    moduleKey="k3"
+                                    kpis={k3.kpis}
+                                    period={period}
+                                    periodLabel={periodLabel}
+                                >
                                     <Panel
                                         title="Kurva S — Rencana vs Realisasi Kegiatan K3"
                                         subtitle={`Kumulatif ${k3.s_curve.month_label}`}
                                         className="lg:col-span-8"
                                     >
-                                        <SCurve points={k3.s_curve.points} />
+                                        <SCurve
+                                            points={k3.s_curve.points}
+                                            labels={k3.s_curve.labels}
+                                        />
                                     </Panel>
                                     <Panel
                                         title="Status Sertifikat Alat"
-                                        subtitle="Masa berlaku uji ulang"
+                                        subtitle="Masa berlaku uji ulang saat ini"
                                         className="lg:col-span-4"
                                     >
                                         <Donut
@@ -1455,8 +1571,12 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Kepatuhan Kegiatan K3 per Unit"
-                                        subtitle="Realisasi ÷ rencana Time Frame K3 per minggu (%)"
-                                        className="lg:col-span-4"
+                                        subtitle={`Realisasi ÷ rencana Time Frame K3 per ${period.yearly ? 'bulan' : 'minggu'} (%)`}
+                                        className={
+                                            period.yearly
+                                                ? 'lg:col-span-12'
+                                                : 'lg:col-span-4'
+                                        }
                                     >
                                         {k3.compliance.rows.length === 0 ? (
                                             <NoData />
@@ -1469,8 +1589,12 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Patroli per Lokasi"
-                                        subtitle="Kumulatif scan bulan ini"
-                                        className="lg:col-span-4"
+                                        subtitle={`Kumulatif scan ${periodLabel}`}
+                                        className={
+                                            period.yearly
+                                                ? 'lg:col-span-6'
+                                                : 'lg:col-span-4'
+                                        }
                                     >
                                         {k3.patrol_top.length === 0 ? (
                                             <NoData />
@@ -1483,8 +1607,12 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Status APAR/APAB"
-                                        subtitle="Masa berlaku tabung"
-                                        className="lg:col-span-4"
+                                        subtitle="Masa berlaku tabung saat ini"
+                                        className={
+                                            period.yearly
+                                                ? 'lg:col-span-6'
+                                                : 'lg:col-span-4'
+                                        }
                                     >
                                         <Donut
                                             data={k3.apar_status}
@@ -1508,10 +1636,12 @@ export default function Dashboard(props: Props) {
                                 <ModuleSection
                                     moduleKey="logistik"
                                     kpis={logistik.kpis}
+                                    period={period}
+                                    periodLabel={periodLabel}
                                 >
                                     <Panel
                                         title="Penerimaan vs Pemakaian BBM"
-                                        subtitle="6 bulan terakhir (kL)"
+                                        subtitle={`${trendLabel} (kL)`}
                                         className="lg:col-span-7"
                                     >
                                         <BarsChart
@@ -1623,10 +1753,15 @@ export default function Dashboard(props: Props) {
                     >
                         {() =>
                             pdm && (
-                                <ModuleSection moduleKey="pdm" kpis={pdm.kpis}>
+                                <ModuleSection
+                                    moduleKey="pdm"
+                                    kpis={pdm.kpis}
+                                    period={period}
+                                    periodLabel={periodLabel}
+                                >
                                     <Panel
                                         title="Tren Vibrasi Mesin"
-                                        subtitle="6 bulan terakhir · nilai tertinggi uji vibrasi (mm/s, ISO 10816)"
+                                        subtitle={`${trendLabel} · nilai tertinggi uji vibrasi (mm/s, ISO 10816)`}
                                         className="lg:col-span-8"
                                     >
                                         {pdm.vibration.series.length === 0 ? (
@@ -1659,7 +1794,7 @@ export default function Dashboard(props: Props) {
                                     </Panel>
                                     <Panel
                                         title="Rencana vs Realisasi Pengukuran"
-                                        subtitle="6 bulan terakhir"
+                                        subtitle={trendLabel}
                                         className="lg:col-span-5"
                                     >
                                         <BarsChart
@@ -1734,7 +1869,13 @@ export default function Dashboard(props: Props) {
                     >
                         {() =>
                             upKendari && (
-                                <UpKendariDashboardSection data={upKendari} />
+                                <UpKendariDashboardSection
+                                    data={upKendari}
+                                    trend={trendLabel}
+                                    past={
+                                        period.closed ? periodLabel : undefined
+                                    }
+                                />
                             )
                         }
                     </Deferred>

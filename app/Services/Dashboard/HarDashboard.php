@@ -9,48 +9,55 @@ use App\Models\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection as BaseCollection;
 
 /**
  * The Pemeliharaan section of the dashboard, read from the Work Order and
  * Service Request of the visible units. A WO / SR belongs to the month of its
  * report period; biaya = jasa (service_cost) + material (material_cost) of the
- * WO, null ("—") while no WO of the six months has one: no page asks for it yet.
+ * WO, null ("—") while no WO of the trend has one: no page asks for it yet.
  * Backlog = every WO whose status is not closed, oldest first.
  */
 class HarDashboard
 {
     /**
      * @param  Collection<int, Unit>  $units
+     * @param  Carbon|DashboardPeriod  $now  a month by a date in it (the reports), or the period of the dashboard
      * @return array<string, mixed>
      */
-    public function build(Collection $units, Carbon $now): array
+    public function build(Collection $units, Carbon|DashboardPeriod $now): array
     {
         $unitIds = $units->pluck('id')->all();
-        $months = DashboardSupport::months($now);
-        $first = $months[0];
+        $period = DashboardPeriod::of($now);
+        $labels = array_column($period->trend(), 'label');
+        $first = $period->all()[0];
 
         $workOrders = $this->inWindow(WorkOrder::query(), $unitIds, $first['month'], $first['year'])
             ->with(['status:id,name,is_closed', 'maintenanceType:id,code,name'])
-            ->get(['work_orders.*', 'report_periods.month as period_month', 'report_periods.year as period_year']);
+            ->get(['work_orders.*', 'report_periods.month as period_month', 'report_periods.year as period_year'])->toBase()
+            ->groupBy(fn (WorkOrder $wo): string => DashboardSupport::key((int) $wo->period_year, (int) $wo->period_month));
         $requests = $this->inWindow(ServiceRequest::query(), $unitIds, $first['month'], $first['year'])
-            ->get(['service_requests.status', 'report_periods.month as period_month', 'report_periods.year as period_year']);
+            ->get(['service_requests.status', 'report_periods.month as period_month', 'report_periods.year as period_year'])->toBase()
+            ->groupBy(fn (ServiceRequest $sr): string => DashboardSupport::key((int) $sr->period_year, (int) $sr->period_month));
 
-        $woOf = fn (array $m) => $workOrders->filter(fn (WorkOrder $wo): bool => (int) $wo->period_month === $m['month'] && (int) $wo->period_year === $m['year']);
-        $srOf = fn (array $m) => $requests->filter(fn (ServiceRequest $sr): bool => (int) $sr->period_month === $m['month'] && (int) $sr->period_year === $m['year']);
+        $of = fn (BaseCollection $byMonth, array $months): BaseCollection => $byMonth
+            ->only(array_map(fn (array $m): string => DashboardSupport::key($m['year'], $m['month']), $months))->flatten(1);
 
-        $woCount = array_map(fn (array $m): int => $woOf($m)->count(), $months);
-        $srCount = array_map(fn (array $m): int => $srOf($m)->count(), $months);
-        $srOpen = array_map(fn (array $m): int => $srOf($m)->where('status', ServiceRequestStatus::Open)->count(), $months);
-        $closedPercent = array_map(function (array $m) use ($woOf): float {
-            $all = $woOf($m);
+        $woCount = $period->figures(fn (array $months): int => $of($workOrders, $months)->count());
+        $srCount = $period->figures(fn (array $months): int => $of($requests, $months)->count());
+        $srOpen = $period->figures(fn (array $months): int => $of($requests, $months)->where('status', ServiceRequestStatus::Open)->count());
+        $closedPercent = $period->figures(function (array $months) use ($of, $workOrders): float {
+            $all = $of($workOrders, $months);
 
             return $all->isEmpty() ? 0.0 : round($all->filter(fn (WorkOrder $wo): bool => (bool) $wo->status?->is_closed)->count() / $all->count() * 100, 1);
-        }, $months);
-        $jasa = array_map(fn (array $m): float => round((float) $woOf($m)->sum('service_cost'), 2), $months);
-        $material = array_map(fn (array $m): float => round((float) $woOf($m)->sum('material_cost'), 2), $months);
-        $cost = array_map(fn (float $a, float $b): float => $a + $b, $jasa, $material);
+        });
+        $jasa = $period->figures(fn (array $months): float => round((float) $of($workOrders, $months)->sum('service_cost'), 2));
+        $material = $period->figures(fn (array $months): float => round((float) $of($workOrders, $months)->sum('material_cost'), 2));
+        $cost = array_map(fn (float $a, float $b): float => $a + $b, $jasa['trend'], $material['trend']);
 
-        $thisMonth = $woOf(end($months));
+        $counted = $of($workOrders, $period->months());
+        // Open today, whichever period is shown: when a WO was closed is not recorded.
+        $today = $period->closed ? Carbon::now() : $period->end;
         $backlog = WorkOrder::query()
             ->whereIn('unit_id', $unitIds)
             ->where(fn (Builder $query) => $query->whereNull('wo_status_id')->orWhereHas('status', fn (Builder $q) => $q->where('is_closed', false)))
@@ -58,40 +65,39 @@ class HarDashboard
             ->orderByRaw('coalesce(sched_start, report_date, created_at)')
             ->get();
 
-        $last = count($months) - 1;
         $unitNames = $units->pluck('name', 'id');
 
         return [
             'kpis' => [
-                DashboardSupport::kpi('wo', 'Work Order', $woCount[$last], null, 'number', 'up', $woCount[$last - 1], $woCount),
-                DashboardSupport::kpi('wo_closed', 'WO Selesai', $closedPercent[$last], '%', 'decimal', 'up', $closedPercent[$last - 1], $closedPercent),
-                DashboardSupport::kpi('sr_open', 'SR Terbuka', $srOpen[$last], null, 'number', 'down', $srOpen[$last - 1], $srOpen),
-                DashboardSupport::kpi('cost', 'Biaya Pemeliharaan', array_sum($cost) > 0 ? $cost[$last] : null, null, 'rupiah', 'down', $cost[$last - 1], $cost),
+                DashboardSupport::kpi('wo', 'Work Order', $woCount['value'], null, 'number', 'up', $woCount['previous'], $woCount['trend']),
+                DashboardSupport::kpi('wo_closed', 'WO Selesai', $closedPercent['value'], '%', 'decimal', 'up', $closedPercent['previous'], $closedPercent['trend']),
+                DashboardSupport::kpi('sr_open', 'SR Terbuka', $srOpen['value'], null, 'number', 'down', $srOpen['previous'], $srOpen['trend']),
+                DashboardSupport::kpi('cost', 'Biaya Pemeliharaan', array_sum($cost) > 0 ? $jasa['value'] + $material['value'] : null, null, 'rupiah', 'down', $jasa['previous'] + $material['previous'], $cost),
                 DashboardSupport::kpi('backlog', 'Backlog WO', $backlog->count(), null, 'number', 'down'),
             ],
             'trend' => [
-                'labels' => array_column($months, 'label'),
+                'labels' => $labels,
                 'series' => [
-                    ['name' => 'Work Order', 'values' => $woCount],
-                    ['name' => 'Service Request', 'values' => $srCount],
+                    ['name' => 'Work Order', 'values' => $woCount['trend']],
+                    ['name' => 'Service Request', 'values' => $srCount['trend']],
                 ],
             ],
             'cost' => [
-                'labels' => array_column($months, 'label'),
+                'labels' => $labels,
                 'series' => [
-                    ['name' => 'Jasa', 'values' => $jasa],
-                    ['name' => 'Material', 'values' => $material],
+                    ['name' => 'Jasa', 'values' => $jasa['trend']],
+                    ['name' => 'Material', 'values' => $material['trend']],
                 ],
             ],
-            'by_type' => $thisMonth
+            'by_type' => $counted
                 ->groupBy(fn (WorkOrder $wo): string => $wo->maintenanceType?->name ?? 'Tanpa jenis')
                 ->map(fn ($group, string $label): array => ['label' => $label, 'value' => $group->count()])
                 ->sortByDesc('value')->values()->all(),
-            'by_status' => $thisMonth
+            'by_status' => $counted
                 ->groupBy(fn (WorkOrder $wo): string => $wo->status?->name ?? 'Tanpa status')
                 ->map(fn ($group, string $label): array => ['label' => $label, 'value' => $group->count()])
                 ->sortByDesc('value')->values()->all(),
-            'backlog' => $backlog->take(8)->map(function (WorkOrder $wo) use ($now, $unitNames): array {
+            'backlog' => $backlog->take(8)->map(function (WorkOrder $wo) use ($today, $unitNames): array {
                 $since = $wo->sched_start ?? $wo->report_date ?? $wo->created_at;
 
                 return [
@@ -102,7 +108,7 @@ class HarDashboard
                     'priority' => $wo->priority_text ?: '—',
                     'priority_tone' => $this->priorityTone($wo->priority_text),
                     'status' => $wo->status?->name ?? '—',
-                    'age' => $since === null ? 0 : max(0, (int) $since->copy()->startOfDay()->diffInDays($now->copy()->startOfDay())),
+                    'age' => $since === null ? 0 : max(0, (int) $since->copy()->startOfDay()->diffInDays($today->copy()->startOfDay())),
                 ];
             })->values()->all(),
         ];
