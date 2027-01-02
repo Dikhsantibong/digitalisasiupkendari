@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Enums\EvidenceInput;
+use App\Services\EvidenceSettings;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
@@ -9,11 +11,14 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Foto eviden is required on every input that has one (user, 2026-12-28).
- * A store lists the entries it is about to save, then calls validate() before
- * any upload reaches the disk. An entry saved without a photo before this rule
- * stays savable as it is, so an old row never blocks its whole month sheet; a
- * new entry needs a photo and a saved photo can only be replaced.
+ * Foto eviden is required on every input that has one (user, 2026-12-28), as
+ * long as the Super Admin left it wajib on Pengaturan Eviden (user, 2027-01-02:
+ * {@see EvidenceSettings}). A store lists the entries it is about to save, then
+ * calls validate() before any upload reaches the disk. An entry saved without a
+ * photo earlier (before this rule, or while it was not wajib) stays savable as
+ * it is, so an old row never blocks its whole month sheet; a new entry needs a
+ * photo and a saved photo can only be replaced. While it is not wajib, an entry
+ * is saved with or without one and its photo may be removed.
  */
 final class RequiredEvidence
 {
@@ -23,14 +28,17 @@ final class RequiredEvidence
     /** @var array<string, string> field => name of the entry */
     private array $missing = [];
 
+    /** @param  EvidenceInput  $input  the photo these entries ask for; photo() names another one where an entry has two */
+    public function __construct(private readonly EvidenceInput $input) {}
+
     /**
      * @param  string  $field  validation key of the photo
      * @param  string  $entry  what the photo belongs to, '' on a form with one photo
      * @param  bool  $savedWithout  the entry was already saved without a photo
      */
-    public function photo(string $field, string $entry, bool $hasPhoto, bool $savedWithout = false): self
+    public function photo(string $field, string $entry, bool $hasPhoto, bool $savedWithout = false, ?EvidenceInput $input = null): self
     {
-        if (! $hasPhoto && ! $savedWithout) {
+        if (! $hasPhoto && ! $savedWithout && app(EvidenceSettings::class)->required($input ?? $this->input)) {
             $this->missing[$field] = trim($entry);
         }
 
@@ -92,7 +100,7 @@ final class RequiredEvidence
      *
      * @throws ValidationException
      */
-    public static function program5s5r(array $validated, array $period, string $items, string $photos, Closure $isFilled): void
+    public static function program5s5r(EvidenceInput $input, array $validated, array $period, string $items, string $photos, Closure $isFilled): void
     {
         $slot = fn (array|Model $row): string => "{$row['day']}_{$row['shift']}";
         $savedPrograms = $items::query()->where($period)->get()
@@ -101,7 +109,7 @@ final class RequiredEvidence
         $savedPhotos = $photos::query()->where($period)->get()
             ->groupBy($slot)->map(fn (Collection $rows): array => $rows->pluck('id')->map(fn ($id): int => (int) $id)->all());
 
-        $check = new self;
+        $check = new self($input);
         foreach (collect($validated['rows'])->filter($isFilled)->groupBy($slot) as $key => $rows) {
             $saved = $savedPhotos->get($key, []);
             $synced = in_array($key, $validated['synced_slots'] ?? [], true)

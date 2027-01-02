@@ -2,8 +2,10 @@
 
 namespace App\Services\Logistik;
 
+use App\Enums\EvidenceInput;
 use App\Http\Controllers\PublicMediaController;
 use App\Models\LogistikFormRow;
+use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use App\Support\LogistikForms\LogistikForm;
 use App\Support\PdfPhoto;
@@ -31,6 +33,32 @@ class LogistikFormRows
     {
         return LogistikFormRow::query()->where('unit_id', $unit->id)->where('form', $definition->key())
             ->where('year', $year)->where('month', $month);
+    }
+
+    /**
+     * The saved rows in order. Permit To Work: the permits of Operasi (user,
+     * 2027-01-02), or what Logistik saved itself before in a month Operasi has none.
+     *
+     * @return Collection<int, LogistikFormRow>
+     */
+    public function entries(LogistikForm $definition, Unit $unit, int $month, int $year): Collection
+    {
+        $permits = $definition->fromOperasi() ? OperasiPermitToWork::filled($unit->id, $year, $month) : collect();
+
+        if ($permits->isEmpty()) {
+            return $this->query($definition, $unit, $month, $year)->orderBy('sort_order')->orderBy('id')->get();
+        }
+
+        return $permits->toBase()->map(fn (OperasiPermitToWork $permit): LogistikFormRow => new LogistikFormRow([
+            'section' => $definition->sections()[0]['key'],
+            'data' => [
+                'uraian' => $permit->uraian,
+                'tanggal' => $permit->tanggal?->format('Y-m-d'),
+                'open' => strtolower((string) $permit->status) === 'close' ? null : 1,
+                'close' => strtolower((string) $permit->status) === 'close' ? 1 : null,
+                'eviden' => $permit->eviden,
+            ],
+        ]));
     }
 
     /**
@@ -119,7 +147,7 @@ class LogistikFormRows
      */
     public function rows(LogistikForm $definition, Unit $unit, int $month, int $year, bool $embedImages = false): array
     {
-        $saved = $this->query($definition, $unit, $month, $year)->orderBy('sort_order')->orderBy('id')->get()->groupBy('section');
+        $saved = $this->entries($definition, $unit, $month, $year)->groupBy('section');
         $defaults = collect($definition->columns())->filter(fn (array $c): bool => array_key_exists('default', $c))->mapWithKeys(fn (array $c): array => [$c['key'] => $c['default']])->all();
         $images = $definition->imageKeys();
 
@@ -172,7 +200,8 @@ class LogistikFormRows
      */
     private function requireEvidence(Request $request, LogistikForm $definition, Unit $unit, array $rows, Collection $saved, array $savedPhotos): void
     {
-        $evidence = new RequiredEvidence;
+        // The only Logistik form with a photo column is the PTW, which Operasi fills in.
+        $evidence = new RequiredEvidence(EvidenceInput::OperasiPtw);
 
         foreach ($definition->imageKeys() as $key) {
             foreach ($rows as $index => $row) {

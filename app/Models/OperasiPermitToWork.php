@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToUnit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -43,6 +44,20 @@ class OperasiPermitToWork extends Model
     use BelongsToUnit, HasFactory;
 
     protected $table = 'operasi_permit_to_works';
+
+    /**
+     * The permits of a unit & month without the blank numbers between them: what
+     * PdM and Logistik & Gudang show as their Permit to Work (user, 2027-01-02).
+     *
+     * @return Collection<int, OperasiPermitToWork>
+     */
+    public static function filled(int $unitId, int $year, int $month): Collection
+    {
+        return static::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
+            ->orderBy('no_urut')->get()
+            ->filter(fn (OperasiPermitToWork $permit): bool => trim((string) $permit->uraian) !== '' || $permit->tanggal !== null || (string) $permit->eviden !== '')
+            ->values();
+    }
 
     /**
      * @return array<string, string>

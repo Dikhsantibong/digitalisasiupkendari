@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EmployeePosition;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
@@ -148,12 +149,12 @@ class DailyMeetingController extends Controller
             ? array_filter($validated['peserta'], fn (array $p): bool => trim((string) ($p['nama'] ?? '')) !== '')
             : ($meeting->peserta ?? []);
         $keptEviden = $updatesEviden ? array_intersect($eviden, (array) ($validated['keep_eviden'] ?? [])) : $eviden;
-        (new RequiredEvidence)
+        (new RequiredEvidence(EvidenceInput::HarDailyMeeting))
             ->photo(
                 'eviden',
                 'meeting ini sudah ada pesertanya',
                 $hadir === [] || $keptEviden !== [] || $request->hasFile('eviden'),
-                // Closed without a photo: only possible before this rule.
+                // Closed without a photo: before this rule, or while the photo was not wajib.
                 $meeting->exists && ! $meeting->absensi_dibuka && $eviden === [],
             )
             ->validate();
@@ -191,7 +192,7 @@ class DailyMeetingController extends Controller
         $this->authorizeWrite($request->user(), $dailyMeeting);
         $validated = $request->validate(['dibuka' => ['required', 'boolean']]);
         // Closing the absensi ends the meeting, so its foto eviden must be there (user, 2026-12-28).
-        (new RequiredEvidence)
+        (new RequiredEvidence(EvidenceInput::HarDailyMeeting))
             ->photo('eviden', 'unggah foto meeting sebelum menutup absensi', $validated['dibuka'] || ! empty($dailyMeeting->eviden) || empty($dailyMeeting->peserta))
             ->validate();
 

@@ -10,6 +10,7 @@ import {
 } from '@/components/mobile/entry-screen';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { dayLabel } from '@/lib/logistik-jadwal-excel';
 import { REQUIRED_BOX, needsEvidence } from '@/lib/required-mark';
 
@@ -34,6 +35,7 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
         saving,
         uploads,
     } = props;
+    const evidenceRequired = useEvidenceRequired('logistik-checklist');
     // A to-do link (?day=) opens that date's form, as on the other 5S5R pages.
     const [formOpen, setFormOpen] = useState(() => {
         if (typeof window === 'undefined') {
@@ -324,7 +326,7 @@ export function LogistikChecklist5s5rMobile(props: LogistikSheetMobileProps) {
                                                 ))}
                                                 {canWrite && room > 0 && (
                                                     <label
-                                                        className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed px-2 text-[11px] ${!hasPhotos && needsEvidence('checklist', row.days) ? REQUIRED_BOX : 'border-input text-muted-foreground'}`}
+                                                        className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed px-2 text-[11px] ${evidenceRequired && !hasPhotos && needsEvidence('checklist', row.days) ? REQUIRED_BOX : 'border-input text-muted-foreground'}`}
                                                     >
                                                         <Camera className="size-3.5" />
                                                         Foto eviden ({room})

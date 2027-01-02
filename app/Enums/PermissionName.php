@@ -597,7 +597,7 @@ enum PermissionName: string
             self::K3PengusahaanSubmit => 'Mengajukan Laporan K3 & keamanan (koordinator; termasuk membuka & menyimpan laporannya)',
 
             self::LogistikInputView => 'Melihat input logistik & gudang',
-            self::LogistikInputWrite => 'Mengisi input logistik & gudang (patrol check, inventaris, stok, permit to work)',
+            self::LogistikInputWrite => 'Mengisi input logistik & gudang (patrol check, inventaris, stok)',
             self::LogistikLaporanView => 'Melihat & mencetak laporan logistik & gudang',
             self::LogistikMasterViewAny => 'Melihat master data logistik & gudang',
             self::LogistikMasterManage => 'Mengelola master data logistik & gudang',

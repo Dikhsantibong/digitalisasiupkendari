@@ -47,6 +47,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { confirmDelete, promptText } from '@/lib/confirm-dialog';
@@ -1322,6 +1323,7 @@ function EvidenPanel({
     maxEviden: number;
     canWrite: boolean;
 }) {
+    const evidenceRequired = useEvidenceRequired('har-daily-meeting');
     const [kept, setKept] = useState(meeting.eviden);
     const [uploads, setUploads] = useState<File[]>([]);
     const [saving, setSaving] = useState(false);
@@ -1357,13 +1359,14 @@ function EvidenPanel({
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
             <div>
                 <h3
-                    className={`text-base font-semibold text-foreground ${REQUIRED_MARK}`}
+                    className={`text-base font-semibold text-foreground ${evidenceRequired ? REQUIRED_MARK : ''}`}
                 >
                     Foto Eviden
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                    Wajib diunggah sebelum absensi ditutup. Dicetak sebagai
-                    lembar ke-2 PDF (maks. {maxEviden} foto).
+                    {evidenceRequired &&
+                        'Wajib diunggah sebelum absensi ditutup. '}
+                    Dicetak sebagai lembar ke-2 PDF (maks. {maxEviden} foto).
                 </p>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -70,7 +70,6 @@ Route::middleware(['auth', 'verified'])
         Route::post('input/sample-monitoring', [SampleMonitoringController::class, 'store'])->name('input.sample-monitoring.store');
         Route::get('input/sample-monitoring/pdf', [SampleMonitoringController::class, 'pdf'])->name('input.sample-monitoring.pdf');
         Route::get('input/permit-to-work', [PermitToWorkController::class, 'index'])->name('input.permit-to-work.index');
-        Route::post('input/permit-to-work', [PermitToWorkController::class, 'store'])->name('input.permit-to-work.store');
         Route::get('input/permit-to-work/pdf', [PermitToWorkController::class, 'pdf'])->name('input.permit-to-work.pdf');
         Route::get('input/realisasi-prediktif', [RealisasiPrediktifController::class, 'index'])->name('input.realisasi-prediktif.index');
         Route::post('input/realisasi-prediktif', [RealisasiPrediktifController::class, 'store'])->name('input.realisasi-prediktif.store');

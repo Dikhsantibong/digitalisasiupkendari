@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pdm;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\HandlesPdmInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
@@ -203,9 +204,10 @@ class FormInputController extends Controller
                 return false;
             });
         }
-        $evidence = new RequiredEvidence;
-        foreach ($definition->fields() as $field) {
-            if (($field['type'] ?? 'text') === 'images') {
+        $photoFields = array_filter($definition->fields(), fn (array $field): bool => ($field['type'] ?? 'text') === 'images');
+        if ($photoFields !== []) {
+            $evidence = new RequiredEvidence(EvidenceInput::from("pdm-{$definition->key()}"));
+            foreach ($photoFields as $field) {
                 $evidence->photo(
                     "uploads.{$field['key']}",
                     '',
@@ -213,8 +215,8 @@ class FormInputController extends Controller
                     $saved !== null && empty($saved->header[$field['key']] ?? []) && ! $savedHasRowImages,
                 );
             }
+            $evidence->validate();
         }
-        $evidence->validate();
 
         $this->documents->save(
             $definition, $unit, $month, $year, $subject,

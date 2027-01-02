@@ -10,6 +10,7 @@ use App\Models\Holiday;
 use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Har\PatrolCheckP0P5Plan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,10 @@ use Inertia\Response;
 
 class JadwalP0P5Controller extends Controller
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly PatrolCheckP0P5Plan $patrolPlan,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -145,6 +149,7 @@ class JadwalP0P5Controller extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+        $plannedBefore = $this->patrolPlan->days($unit, $year, $month);
 
         DB::transaction(function () use ($validated, $user, $unitId, $month, $year): void {
             foreach ($validated['rows'] ?? [] as $row) {
@@ -183,6 +188,9 @@ class JadwalP0P5Controller extends Controller
             }
         });
 
+        // The Jadwal Patrol Check follows the P0 - P5 dates (user, 2027-01-02).
+        $patrol = $this->patrolPlan->follow($unit, $year, $month, $plannedBefore, $user);
+
         $this->activityLogger->log(
             ActivityEvent::Updated,
             "Menyimpan Jadwal Kegiatan Pemeliharaan P0 - P5 {$unit->name} {$month}/{$year}",
@@ -192,8 +200,23 @@ class JadwalP0P5Controller extends Controller
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => 'Jadwal Kegiatan Pemeliharaan P0 - P5 berhasil disimpan.',
+            'message' => 'Jadwal Kegiatan Pemeliharaan P0 - P5 berhasil disimpan.'.$this->patrolNote($patrol),
         ]);
+    }
+
+    /**
+     * What the save changed on the Jadwal Patrol Check.
+     *
+     * @param  array{added: int, removed: int}  $patrol
+     */
+    private function patrolNote(array $patrol): string
+    {
+        $changes = array_filter([
+            $patrol['added'] > 0 ? "{$patrol['added']} tanggal ditambah" : null,
+            $patrol['removed'] > 0 ? "{$patrol['removed']} tanggal dihapus" : null,
+        ]);
+
+        return $changes === [] ? '' : ' Jadwal Patrol Check ikut disesuaikan: '.implode(', ', $changes).'.';
     }
 
     public function pdf(Request $request): HttpResponse

@@ -6,12 +6,12 @@ use App\Enums\RoleName;
 use App\Models\Employee;
 use App\Models\LogistikDocumentRecord;
 use App\Models\LogistikRekomendasi;
+use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use App\Support\LogistikForms\InventarisLainnyaForm;
 use App\Support\LogistikForms\LogistikForms;
 use App\Support\LogistikJadwal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
@@ -103,9 +103,8 @@ class LaporanLogistikTest extends TestCase
         $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'inventaris-lainnya']), $period + ['rows' => [
             ['section' => 'inventaris', 'data' => ['uraian' => 'PRINTER GUDANG UJI', 'merek' => 'Epson', 'jumlah' => 2, 'satuan' => 'Unit', 'target' => 4, 'd1_n' => 1, 'd2_t' => 1]],
         ]])->assertSessionHasNoErrors();
-        $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => [
-            ['section' => 'ptw', 'data' => ['uraian' => 'PTW PENGELASAN TANGKI UJI', 'tanggal' => '2026-08-12', 'open' => 1], 'files' => ['eviden' => UploadedFile::fake()->image('ptw.jpg')]],
-        ]])->assertSessionHasNoErrors();
+        // The Permit To Work is the one of Operasi (user, 2027-01-02).
+        OperasiPermitToWork::query()->create($period + ['no_urut' => 1, 'uraian' => 'PTW PENGELASAN TANGKI UJI', 'tanggal' => '2026-08-12', 'status' => 'open']);
 
         $props = [];
         $this->actingAs($user)

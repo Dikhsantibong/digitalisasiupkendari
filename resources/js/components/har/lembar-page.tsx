@@ -37,13 +37,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDragCells } from '@/hooks/use-drag-cells';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
-import { DONE_MARK } from '@/lib/jadwal-mark';
+import { DONE_MARK, DRAG_HINT } from '@/lib/jadwal-mark';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
@@ -191,6 +192,8 @@ export function HarLembarPage({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    const findingPhotoRequired = useEvidenceRequired('har-patrol-temuan');
+    const patrolPhotoRequired = useEvidenceRequired('har-patrol-bulanan');
     // Phone: a jadwal sheet opens read-only; "Ubah Jadwal" switches to the input layout.
     const [mobileEditing, setMobileEditing] = useState(false);
     // Phone: one section open at a time; a row's detail fields open on demand.
@@ -458,7 +461,7 @@ export function HarLembarPage({
                 />
                 <div className="flex items-center justify-between gap-2">
                     <span
-                        className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${REQUIRED_MARK}`}
+                        className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${findingPhotoRequired ? REQUIRED_MARK : ''}`}
                     >
                         Eviden Foto
                     </span>
@@ -480,7 +483,7 @@ export function HarLembarPage({
                         }
                         disabled={!can_write}
                         size="sm"
-                        required
+                        required={findingPhotoRequired}
                     />
                 </div>
             </div>
@@ -620,7 +623,8 @@ export function HarLembarPage({
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-foreground">
-                        Eviden Foto Patrol Check (wajib, maks.{' '}
+                        Eviden Foto Patrol Check (
+                        {patrolPhotoRequired ? 'wajib, ' : ''}maks.{' '}
                         {MAX_EVIDENCE_PHOTOS} foto)
                     </span>
                     <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -836,18 +840,19 @@ export function HarLembarPage({
             return codes.map((code) => (
                 <td
                     key={code}
-                    className={`${td} p-0 text-center ${column.is_red ? 'bg-red-500/25' : ''}`}
+                    {...dragCell({
+                        value: value === code,
+                        next: value !== code,
+                        group: `${line}-${code}`,
+                        // Dragging N never undoes a T, which has its temuan; a click does.
+                        locked: code !== troubleCode && value === troubleCode,
+                        apply: (on) =>
+                            setCell(index, line, column.key, on ? code : ''),
+                    })}
+                    className={`${td} p-0 text-center select-none ${column.is_red ? 'bg-red-500/25' : ''}`}
                 >
                     <button
                         type="button"
-                        onClick={() =>
-                            setCell(
-                                index,
-                                line,
-                                column.key,
-                                value === code ? '' : code,
-                            )
-                        }
                         disabled={!can_write}
                         aria-pressed={value === code}
                         aria-label={`${code} tanggal ${column.label}`}
@@ -1798,6 +1803,11 @@ export function HarLembarPage({
                     {lembar.grid.some((c) => c.is_red) && (
                         <span className="text-red-600">
                             Kolom merah = akhir pekan / hari libur
+                        </span>
+                    )}
+                    {can_write && pair && (
+                        <span className="text-muted-foreground">
+                            {DRAG_HINT}
                         </span>
                     )}
                 </div>

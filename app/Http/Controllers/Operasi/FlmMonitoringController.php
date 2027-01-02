@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
@@ -218,7 +219,7 @@ class FlmMonitoringController extends Controller
      */
     private function requirePhotos(Request $request, array $rows, Collection $previous, string $folder): void
     {
-        $check = new RequiredEvidence;
+        $check = new RequiredEvidence(EvidenceInput::OperasiFlmAwal);
         foreach ($rows as $index => $row) {
             $has = [];
             foreach (array_keys(self::PHOTOS) as $column) {
@@ -235,7 +236,7 @@ class FlmMonitoringController extends Controller
             $name = 'temuan #'.($index + 1).($mesin !== '' ? " ({$mesin})" : '');
             $check->photo("rows.{$index}.foto_awal", "kondisi awal {$name}", $has['foto_awal'], $old !== null && $old->foto_awal === null);
             if ($row['status'] === 'close') {
-                $check->photo("rows.{$index}.foto_akhir", "kondisi akhir {$name}", $has['foto_akhir'], $old?->status === 'close' && $old->foto_akhir === null);
+                $check->photo("rows.{$index}.foto_akhir", "kondisi akhir {$name}", $has['foto_akhir'], $old?->status === 'close' && $old->foto_akhir === null, EvidenceInput::OperasiFlmAkhir);
             }
         }
         $check->validate();

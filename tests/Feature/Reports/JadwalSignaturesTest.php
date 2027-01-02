@@ -99,7 +99,15 @@ class JadwalSignaturesTest extends TestCase
 
         $this->assertGreaterThanOrEqual(30, count($views));
         foreach ($views as $view) {
-            $this->assertStringContainsString('reports.partials.jadwal-signatures', File::get($view), $view);
+            $blade = File::get($view);
+
+            // The Input Data Aplikasi sheet is shared by every bagian and prints the signatures of the `division` it gets.
+            if (str_contains($blade, "@include('reports.input-aplikasi-pdf'")) {
+                $this->assertStringContainsString("'division' => ", $blade, $view);
+                $blade = File::get(resource_path('views/reports/input-aplikasi-pdf.blade.php'));
+            }
+
+            $this->assertStringContainsString('reports.partials.jadwal-signatures', $blade, $view);
         }
     }
 

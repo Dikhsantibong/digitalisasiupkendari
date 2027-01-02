@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { REQUIRED_BOX, needsEvidence } from '@/lib/required-mark';
 
 const CODE_TONE = (code: string) =>
@@ -39,6 +40,7 @@ export function LogistikPatrolCheckMobile(props: LogistikSheetMobileProps) {
         saving,
         uploads,
     } = props;
+    const evidenceRequired = useEvidenceRequired('logistik-patrol');
     const [formOpen, setFormOpen] = useState(
         () =>
             typeof window !== 'undefined' &&
@@ -348,7 +350,7 @@ export function LogistikPatrolCheckMobile(props: LogistikSheetMobileProps) {
                                             ))}
                                             {canWrite && room > 0 && (
                                                 <label
-                                                    className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed px-2 text-[11px] ${!hasPhotos && needsEvidence('patrol', row.days) ? REQUIRED_BOX : 'border-input text-muted-foreground'}`}
+                                                    className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-dashed px-2 text-[11px] ${evidenceRequired && !hasPhotos && needsEvidence('patrol', row.days) ? REQUIRED_BOX : 'border-input text-muted-foreground'}`}
                                                 >
                                                     <Camera className="size-3.5" />
                                                     Foto eviden ({room})

@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\HandlesLogistikInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
+use App\Models\LogistikFormRow;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Logistik\LogistikFormRows;
@@ -52,13 +53,16 @@ class FormController extends Controller
             'rows' => $this->formRows->rows($definition, $unit, $month, $year),
             'summary' => $this->formRows->summary($definition, $unit, $month, $year),
             'has_saved' => $this->formRows->query($definition, $unit, $month, $year)->exists(),
-            'can_write' => $request->user()->hasPermissionTo(PermissionName::LogistikInputWrite),
+            'can_write' => ! $definition->fromOperasi() && $request->user()->hasPermissionTo(PermissionName::LogistikInputWrite),
+            // Permit To Work of a month Operasi has none: what Logistik saved itself before.
+            ...($definition->fromOperasi() ? ['own_rows' => $this->formRows->entries($definition, $unit, $month, $year)->contains(fn (LogistikFormRow $row): bool => $row->exists)] : []),
         ]);
     }
 
     public function store(Request $request, string $form): RedirectResponse
     {
         $definition = $this->definition($form);
+        abort_if($definition->fromOperasi(), 404);
         [$unit, $month, $year] = $this->logistikWriteTarget($request);
 
         $this->formRows->save($request, $definition, $unit, $month, $year);

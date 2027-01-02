@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
@@ -80,7 +81,7 @@ class FireAlarmInspectionController extends Controller
 
         // Every inspeksi needs its foto eviden (user, 2026-12-28).
         $saved = K3FireAlarmInspection::query()->where('unit_id', $unit->id)->whereIn('id', array_filter(array_column($validated['rows'] ?? [], 'id')))->get()->keyBy('id');
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::K3FireAlarm);
         foreach ($validated['rows'] ?? [] as $index => $row) {
             if (blank($row['lokasi'] ?? null) && blank($row['tanggal_periksa'] ?? null) && blank($row['kondisi'] ?? null) && blank($row['panel_indikator'] ?? null)) {
                 continue;

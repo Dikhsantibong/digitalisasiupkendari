@@ -15,6 +15,7 @@ export default function AbnormalGangguanPage(props: KondisiAbnormalProps) {
             {...props}
             routeMap={abnormalGangguanRoutes}
             pageTitle="Kondisi Abnormal & Gangguan"
+            evidenceInput="har-abnormal"
         />
     );
 }

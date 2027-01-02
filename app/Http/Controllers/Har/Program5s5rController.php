@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
@@ -168,7 +169,7 @@ class Program5s5rController extends Controller
 
         // Every filled hari & shift needs a foto eviden (user, 2026-12-28).
         RequiredEvidence::program5s5r(
-            $validated, ['unit_id' => $unit->id, 'year' => $year, 'month' => $month],
+            EvidenceInput::HarProgram5s5r, $validated, ['unit_id' => $unit->id, 'year' => $year, 'month' => $month],
             HarProgram5s5rItem::class, HarProgram5s5rEvidence::class, HarProgram5s5r::isFilled(...),
         );
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
@@ -282,7 +283,7 @@ class PatrolCheckMesinController extends Controller
             ->first();
 
         // Every Tidak Normal (T) needs its foto eviden (user, 2026-12-28).
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::OperasiPatrolCheck);
         foreach ($validated['items'] as $idx => $item) {
             foreach ((array) ($item['checks'] ?? []) as $day => $status) {
                 if ($status !== 'T') {
@@ -514,7 +515,7 @@ class PatrolCheckMesinController extends Controller
         }
 
         // Every Tidak Normal (TN) needs its foto eviden (user, 2026-12-28).
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::OperasiPatrolCheck);
         foreach ($validated['items'] as $idx => $item) {
             if (($item['status'] ?? '') !== 'TN') {
                 continue;

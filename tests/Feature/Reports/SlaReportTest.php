@@ -5,6 +5,7 @@ namespace Tests\Feature\Reports;
 use App\Enums\RoleName;
 use App\Models\DocumentAuditSnapshot;
 use App\Models\OperasiInstruksiKerja;
+use App\Models\OperasiPermitToWork;
 use App\Models\PdmPermitToWork;
 use App\Models\Unit;
 use App\Services\Reports\SlaCatalog;
@@ -92,6 +93,13 @@ class SlaReportTest extends TestCase
         $this->assertSame([0, true], [$september['rows'][9]['percent'], $september['rows'][9]['denda']]);
         $this->assertGreaterThan($october['total']['denda_count'], $september['total']['denda_count']);
         $this->assertSame(array_sum(array_column(array_filter($september['rows'], fn (array $r): bool => $r['denda'] === true), 'bobot')), $september['total']['denda_bobot']);
+
+        // The PTW of Operasi counts for PdM, Logistik and Pemeliharaan too (user, 2027-01-02).
+        $ptw = fn (string $divisi, int $month): array => collect($sla->build($divisi, $unit, $month, 2026)['rows'])
+            ->filter(fn (array $row): bool => collect($row['sources'])->contains(fn (array $source): bool => str_contains(strtolower($source['label']), 'permit to work')))->pluck('percent')->all();
+        $this->assertSame([[0], [0], [0]], [$ptw('pdm', 9), $ptw('logistik', 9), $ptw('pemeliharaan', 9)]);
+        OperasiPermitToWork::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 9, 'no_urut' => 1, 'uraian' => 'PTW Operasi', 'tanggal' => '2026-09-04', 'status' => 'open']);
+        $this->assertSame([[100], [100], [100]], [$ptw('pdm', 9), $ptw('logistik', 9), $ptw('pemeliharaan', 9)]);
 
         // A month not yet started is not scored.
         $future = $sla->build('pdm', $unit, 12, 2026);

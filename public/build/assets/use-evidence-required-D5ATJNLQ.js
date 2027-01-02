@@ -1,0 +1,1 @@
+import{n as e}from"./jsx-runtime-DGUYArqF.js";import{d as t}from"./wayfinder-DfhBz-aw.js";var n=e();function r(e){let r=(0,n.c)(3),i=t().props.optionalEvidence??[],a;return r[0]!==e||r[1]!==i?(a=i.includes(e),r[0]=e,r[1]=i,r[2]=a):a=r[2],!a}export{r as t};

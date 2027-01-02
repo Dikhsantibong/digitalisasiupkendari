@@ -365,7 +365,7 @@ Aturan tambahan:
 | Laporan | Project Leader (`laporan.hub`): **Laporan** (satu halaman `/laporan` berisi seluruh laporan per modul) dan **SLA** (Laporan SLA Gabungan `/sla/gabungan`); menu Laporan per modul disembunyikan untuk akun ini. Super Admin: **SLA Gabungan** (seluruh modul, satu/semua unit, 1 file PDF/Excel) |
 | Administrasi & Keuangan | Laporan Cash Card, Master Supplier (`keuangan.view`) — sebelum Laporan UL |
 | Laporan UL | Laporan UL (`laporan_ul.view`) — grup sendiri di bawah, tepat sebelum Administrasi |
-| Administrasi | Pengguna, Role & Akses, Penanda Tangan Laporan, Lokasi Absensi, **Pengaturan Notifikasi** (`setting.manage`), **Banner Pemberitahuan** (Super Admin), **Mode Maintenance** (Super Admin) |
+| Administrasi | Pengguna, Role & Akses, Penanda Tangan Laporan, Lokasi Absensi, **Pengaturan Notifikasi** (`setting.manage`), **Pengaturan Eviden** (`setting.manage`), **Banner Pemberitahuan** (Super Admin), **Mode Maintenance** (Super Admin) |
 
 - Menu **Akses 2** per modul dibangun dari `resources/js/lib/pengusahaan-menus.ts`
   (hub `{m}.pengusahaan.index`); seksinya hanya **Input** dan **Formulir** dan
@@ -720,6 +720,7 @@ Aturan:
   mencabutnya kembali saat delegasi dihapus.
 - **Lokasi Absensi** — titik koordinat & radius per unit (`setting.manage`). Titik ini juga dipakai untuk cuaca di Broadcast WhatsApp.
 - **Pengaturan Notifikasi** — saklar, waktu, saluran, narasi & penerima setiap notifikasi, serta notifikasi buatan sendiri (`setting.manage`), lihat §7.3.
+- **Pengaturan Eviden** (2027-01-02, `/admin/pengaturan-eviden`) — foto eviden setiap isian: wajib (bawaan) atau tidak wajib, berlaku untuk semua unit (`setting.manage`), lihat §10.6.
 - **Log Aktivitas** — daftar & ekspor aktivitas (dibatasi scope); mencatat
   `impersonated_by` bila aksi dilakukan saat impersonasi.
 - **Banner Pemberitahuan** (`/admin/banner-pemberitahuan`, khusus **Super Admin**,
@@ -858,6 +859,13 @@ ke semua sel yang dilewati (tetikus; di layar sentuh tetap ketuk supaya tabel bi
 adalah **✓**, di baris RENCANA maupun REALISASI; sel tanpa data **kosong**, tanpa angka 1 dan tanpa tanda bulat. Di jadwal
 satu baris (Kegiatan Logistik, Pembuatan IK) tanggal yang baru direncanakan kosong berwarna (biru / kuning) dan menjadi ✓
 setelah terlaksana. Kode shift, P0–P5, dan menit tetap seperti semula.
+
+**Patrol Check di desktop** (2027-01-02): sel N / T Laporan Patrol Check Pemeliharaan dan Patrol Check Mesin Operasi
+(lembar bulanan), sel parameter / N / TN Patrol Check Mesin per shift, dan sel Ya / Tidak / N/A Patrol Check PdM bisa
+diisi beberapa sekaligus: tekan lalu geser, ke bawah atau ke samping. Satu geseran hanya mengisi tanda yang sama; geser
+dari sel yang sudah tercentang mengosongkannya. Geser **N** atau **Ya** melewati sel yang sudah **T / TN / Tidak**
+(temuan dan fotonya tidak hilang); menggantinya tetap dengan klik. Patrol Checklist Logistik sudah begini sejak
+2026-12-31. Checklist Patrol Check PdM tetap memakai pilihan OK / NOK / N/A. Layout HP tidak berubah.
 
 Pola umum setiap halaman jadwal/input:
 - Filter **Unit / Bulan / Tahun** (desktop), hanya unit yang boleh diakses.
@@ -1252,6 +1260,23 @@ Pemeliharaan (On Call) · Piket Patrol Check Harian · Meeting Pemeliharaan ·
 Pembuatan IK Pemeliharaan · Inventarisasi Tools & Material · Pemeriksaan Instalasi
 Blackstart.
 
+Piket Pemeliharaan (On Call) **hanya berisi personil Pemeliharaan** (2027-01-02, `HarPersonnel`): Koordinator, Staf,
+Office, Harmes/ASME, dan Harlist. Berlaku untuk baris bawaan, Tambah Personil, simpan, PDF, Laporan Project Pemeliharaan, dan
+pengingat; nama bagian lain ditolak saat disimpan, yang sudah tersimpan tidak ditampilkan lagi. Penentunya bagian di Data
+Pegawai. Kelompok HARMES/HARLIS baris bawaan mengikuti jabatan. On Call PdM dan Logistik tetap boleh memakai bagian lain.
+
+**Jadwal Piket Patrol Check mengikuti Jadwal P0–P5** (2027-01-02, `PatrolCheckP0P5Plan`, `PetugasDutyPlanner`): tanggal yang punya
+rencana P0–P5 pada suatu mesin adalah tanggal patrol check mesin itu, juga di akhir pekan atau hari libur.
+
+- Baris teratas halaman, PDF, Excel, dan Laporan Project Pemeliharaan memuat mesin dan kode P0–P5 per tanggal, dibaca langsung dari
+  Jadwal P0–P5. Di HP mesin tertulis di bawah tanggal yang dipilih.
+- **Atur Jadwal Otomatis** menyusun rencana hanya pada tanggal tersebut: satu petugas Harmes/Harlist per shift yang masuk menurut
+  Jadwal Shift, atau bergiliran bila tidak ada yang terjadwal. *Rotasi Otomatis* memakai tanggal yang sama. Bila Jadwal P0–P5 bulan
+  itu kosong, semua hari kerja dipakai seperti sebelumnya. Realisasi tidak berubah.
+- **Menyimpan Jadwal P0–P5** ikut menyesuaikan jadwal patrol: tanggal baru mendapat petugas; tanggal yang hilang ikut dihapus selama
+  jadwal patrol hanya berisi tanggal P0–P5. Tanggal tambahan yang diketik dan patrol yang sudah terlaksana tidak dihapus.
+- Target dan analisa kinerja tetap jumlah hari kerja. Jadwal Inventarisasi Tools & Material tidak ikut aturan ini.
+
 **Input (12):** Work Order · Service Request · Lampiran Foto ·
 Instruksi Kerja (IK, editor visual §9.2) · Rekap Laporan Gangguan ·
 Laporan Kondisi Abnormal dan Gangguan Pembangkit · Program 5S 5R Pemeliharaan ·
@@ -1323,6 +1348,12 @@ Detail penting:
   dapat **dilihat Pemeliharaan** (TL, Koordinator, Office, Staf HAR — `har.input.view|har.pengusahaan.view|har.laporan.view`)
   beserta PDF-nya, hanya-baca; menu **PTW Operasi** di grup Pemeliharaan (desktop) dan di menu HP Pemeliharaan.
   Penyimpanan tetap oleh Operasi/operator.
+- **PTW satu sumber dari Operasi** (2027-01-02): PTW hanya diisi Operasi/operator. Halaman PTW **PdM** dan
+  **Logistik**, PDF dan Excel-nya, serta bagian PTW di Laporan Project PdM, Logistik, dan Pemeliharaan menampilkan
+  PTW Operasi unit dan bulan itu (`OperasiPermitToWork::filled()`): baris kosong dilewati, nomor diurutkan ulang,
+  foto eviden ikut. Halamannya hanya-baca dan simpan ditolak. Realisasi jadwal *Permit to work (PTW)*, kelengkapan
+  input, dan SLA PdM & Logistik ikut menghitung PTW Operasi. Isian PTW yang dulu disimpan PdM / Logistik tidak
+  dihapus dan hanya tampil pada bulan yang belum punya PTW Operasi.
 - **Template Patrol Check Pemeliharaan** (2026-12-02, Master Data → *Template Patrol Check Pemeliharaan*,
   `har/template-patrol-check`, `Har\PatrolCheckTemplateController`, tabel `har_patrol_check_templates` +
   `machines.har_patrol_check_template_id`): daftar uraian **Laporan Patrol Check Pemeliharaan** per mesin, **terpisah**
@@ -1588,7 +1619,7 @@ Checklist 5S5R (per tanggal, 3 foto eviden/item) · Input Data Aplikasi
 Pembangkit (kop dan kepala tabel oranye sama dengan bagian lain sejak 2027-01-02, §8.2) · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainnya
 (N/T per tanggal, target, realisasi, kinerja) · Peralatan, Material dan Tools
 (4 pelaksanaan × baik/rusak/hilang) · Kondisi Stok Tools dan Material (stok akhir
-& ROP dihitung) · Laporan Pendukung · Permit To Work Pembangkit (status OPEN/CLOSE, foto eviden, total).
+& ROP dihitung) · Laporan Pendukung · Permit To Work Pembangkit (diambil dari PTW Operasi, §8.4).
 
 - Jadwal & input matriks = sheet terdaftar di `LogistikJadwal::SHEETS`; input tabel
   bebas = form di `LogistikForms::ALL`. Tambah halaman lewat definisi, bukan
@@ -1626,8 +1657,8 @@ Pembangkit (kop dan kepala tabel oranye sama dengan bagian lain sejak 2027-01-02
   memilih hari yang dinilai; rekap di bawahnya berkolom tanggal sebulan. Rencana bawaan 15 per item
   (`LogistikJadwal::CHECKLIST_RENCANA`), foto eviden per item untuk sebulan. Isian lama nomor 1–15
   terbaca sebagai tanggal 1–15.
-- **Permit To Work** (2026-12-31): tampilan sama dengan PTW Operasi (`PermitToWorkPage`), foto eviden
-  wajib tiap baris terisi. Baris lama tanpa status dibaca OPEN.
+- **Permit To Work** (2026-12-31): tampilan sama dengan PTW Operasi (`PermitToWorkPage`). Sejak 2027-01-02
+  isinya diambil dari PTW Operasi dan hanya dilihat (§8.4). Baris lama tanpa status dibaca OPEN.
 
 ### 8.9 PdM & Maturity Level
 
@@ -1641,7 +1672,7 @@ sesuai Jadwal Shift tanpa mengubah realisasi) · Meeting PdM KIT.
 Vibrasi, Sampel Pelumas; Dibuat Koordinator PDM, Disetujui TL Pemeliharaan) ·
 Kesiapan APD Bagian PdM · Monitoring Pemeriksaan &
 Pengiriman Sample PdM (A pengiriman, B hasil, C rekap otomatis, D temuan) · Permit
-to Work (tampilan sama dengan PTW Operasi, foto eviden wajib tiap baris, total Open/Close) · Inspeksi Checklist 5S5R PdM · Pengukuran
+to Work (diambil dari PTW Operasi sejak 2027-01-02, hanya dilihat, §8.4) · Inspeksi Checklist 5S5R PdM · Pengukuran
 Kualitas Air Pendingin · Pengukuran Kualitas Pelumas (per mesin) · Pengukuran
 Vibrasi Mesin & Generator (per mesin) · Kontrol Material, Peralatan & Tools PdM ·
 Realisasi Pemeliharaan Prediktif Bulanan (target/realisasi/kinerja; Sabtu/Minggu/
@@ -2508,11 +2539,17 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 
 Diperiksa di server (`App\Support\RequiredEvidence`) sebelum foto apa pun disimpan, jadi berlaku sama di HP dan desktop.
 
+**Bisa diatur per isian** (2027-01-02, Administrasi → *Pengaturan Eviden*, izin `setting.manage`): ke-29 foto pada tabel di bawah
+(`App\Enums\EvidenceInput`) bawaannya wajib dan dapat dijadikan tidak wajib satu per satu atau sekaligus per bidang. Perubahan
+langsung berlaku untuk semua unit dan tercatat di Log Aktivitas. Isian yang tidak wajib kehilangan bintang dan kotak merahnya,
+fotonya tetap bisa diunggah. Bila diwajibkan lagi, data yang tersimpan tanpa foto tetap bisa disimpan ulang dan isian baru wajib berfoto.
+Hanya yang tidak wajib yang disimpan (tabel `evidence_settings`); sebelum migrasinya dijalankan semuanya wajib.
+
 | Isian | Foto yang wajib |
 |---|---|
 | Monitoring FLM | Kondisi awal tiap temuan; kondisi akhir bila statusnya Close |
 | Patrol Check Mesin (Operasi) dan Patrol Check Pemeliharaan | Tiap **Tidak Normal** (T / TN); lembar Pemeliharaan juga foto bulanannya |
-| Kondisi Abnormal & Gangguan (Operasi, Pemeliharaan), Permit to Work (Operasi, PdM, Logistik) | Tiap laporan / tiap baris terisi |
+| Kondisi Abnormal & Gangguan (Operasi, Pemeliharaan), Permit to Work (Operasi; PdM & Logistik mengambilnya dari sini) | Tiap laporan / tiap baris terisi |
 | Program 5S 5R (Operasi, Pemeliharaan, K3) | Tiap hari dan shift yang programnya diisi |
 | Laporan Kegiatan (Pemeliharaan, PdM) | Tiap kegiatan |
 | Daily Meeting | Begitu ada peserta, dan sebelum absensi ditutup |
@@ -2575,7 +2612,7 @@ Diperiksa di server (`App\Support\RequiredEvidence`) sebelum foto apa pun disimp
 - HP: form lapangan ringkas (§6.2); tampilan desktop tidak berubah.
 - **Foto (2026-12-24)**: setiap foto dibuka layar penuh di atas halaman (HP & desktop), bukan di tab baru; ditutup dengan
   tombol X, tombol kembali HP, Esc, ketuk di samping foto, atau usap ke bawah, tanpa menghilangkan isian yang belum disimpan.
-- **Foto eviden wajib (2026-12-28)**: setiap isian yang punya kolom foto eviden tidak bisa disimpan tanpa foto; aturan rincinya di §10.6.
+- **Foto eviden wajib (2026-12-28)**: setiap isian yang punya kolom foto eviden tidak bisa disimpan tanpa foto, kecuali yang dijadikan tidak wajib di Pengaturan Eviden; aturan rincinya di §10.6.
   Kolomnya bertanda bintang merah, kotak foto yang masih kurang berwarna merah, dan pesan penolakan menyebut isian mana yang kurang.
 - **Kamera atau Galeri (2026-12-24)**: di HP & tablet, setiap isian foto menanyakan **Kamera** atau **Galeri** (*Galeri atau
   PDF* bila isian juga menerima PDF). Kamera berjalan di dalam aplikasi, sehingga fotonya **tidak tersimpan di galeri HP**:
@@ -2653,6 +2690,7 @@ keuangan_documents                       Dokumen Laporan Administrasi Keuangan t
 sla_documents                        dokumen SLA yang diedit (per divisi/gabungan, unit, bulan)
 notifications, push_subscriptions, reminder_logs
 reminder_settings                    Pengaturan Notifikasi: saklar, waktu, saluran, narasi & penerima yang berbeda dari bawaan
+evidence_settings                    Pengaturan Eviden: isian yang foto evidennya tidak wajib
 custom_notifications                 Notifikasi buatan sendiri: teks, penerima, saluran, panel, jadwal, pengiriman terakhir
 ```
 
@@ -3182,6 +3220,12 @@ Aturan data:
 | 2027-01-02 | **Laporan Input Data Aplikasi di Laporan Project Operasi, Pemeliharaan, PdM, dan Logistik** (§8.2, `BaseInputAplikasiController`, `input_aplikasis`, `reports/input-aplikasi-pdf`): lembar input baru untuk Operasi, Pemeliharaan, dan PdM sesuai layout user; Logistik memakai lembarnya yang sudah ada dengan kop dan warna yang sama. Di Laporan Operasi lembar ini menjadi poin 14; tabel kWh/BBM harian yang dulu di sana dicetak sesudahnya sebagai *Data Harian Pembangkit* hanya bila terisi. Baris *Input Data Aplikasi* di Resume Statistik Operasi dan Pemeliharaan (sempat diminta dihapus, lalu diminta kembali pada hari yang sama) kini dihitung dari lembar ini, bukan dari hari kWh mesin; bulan yang lembarnya belum disimpan tidak menurunkan rata-rata. `BODY_VERSION` tetap, dokumen tersimpan memakainya setelah *Muat Ulang dari Data*. Perlu migrasi. |
 | 2027-01-02 | **Warna centang Patrol Check Mesin dan tindak lanjut Kondisi Abnormal; Jadwal Piket Patrol Check di Laporan Project Pemeliharaan dirapikan** (§8.2, §9.2, `patrol-check-mesin-pdf`, `kondisi-abnormal-pdf`, `har/laporan/document-body`, `har/jadwal/patrol-check-pdf`, `HarReportBuilder::buildJadwalSections`): permintaan user. Patrol Check bulanan: N hijau, T merah; halaman yang hanya berisi NOTE hilang. Kondisi Abnormal (Operasi dan Pemeliharaan): SR/FLM/Lainnya yang dicentang hijau. Jadwal Piket Patrol Check: daftar petugas dan angka sama dengan halaman jadwal (tanpa operator shift), tabel muat di kertas, baris tidak terbelah. Periode "DESEMBER 2026 2026" di lembar P0–P5, On Call, dan Patrol Check diperbaiki. `BODY_VERSION` tetap: lampiran Patrol Check Mesin langsung ikut, isi dokumen yang sudah disimpan ikut setelah *Muat Ulang dari Data*. Tanpa migrasi. |
 | 2027-01-02 | **Dashboard: filter Per Bulan dan Per Tahun** (§7.2, `DashboardPeriod`, `FinishedMonths`, `DashboardController::period()`, kelima `*Dashboard`, `UpKendariDashboard`, `period-filter.tsx`, `SCurve` berlabel bulan): permintaan user. Semua bagian modul, grafik, pembanding, dan riwayat aktivitas mengikuti periode; bulan berjalan tetap bawaan dan angka laporan tidak berubah. Persen perubahan di kartu angka pindah ke baris pembanding supaya angka besar tidak terpotong. Menyimpan logsheet selalu memperbarui `updated_at`-nya, juga bila hanya angkanya yang berubah. HP tidak berubah. Tanpa migrasi; perlu `npm run build`. Tes `Dashboard\DashboardPeriodTest`, `Dashboard\FinishedMonthsTest` |
+| 2027-01-02 | **Jadwal Piket Pemeliharaan (On Call) hanya untuk personil Pemeliharaan** (§8.4, `HarPersonnel`, `Har\JadwalPiketOnCallController::rows()`, `HarReportBuilder`, `ScheduleCatalog`): permintaan user; menggantikan keputusan 2026-12-23 untuk jadwal ini saja. Sebelumnya baris bawaan memuat semua pegawai unit dan Tambah Personil memuat PdM, Logistik, dan Project Leader. Nama bagian lain tidak tampil di halaman, PDF, Excel, laporan, dan pengingat, dan ditolak saat disimpan dengan menyebut namanya. Personil tanpa Data Pegawai tetap bisa diketik. Tanpa migrasi; perlu `npm run build`. Tes `Har\JadwalPiketOnCallTest`, `Pdm\PdmJadwalIkOnCallTest` |
+| 2027-01-02 | **PTW PdM, Logistik, dan Pemeliharaan diambil dari PTW Operasi** (§8.4, `OperasiPermitToWork::filled()`, `Pdm\PermitToWorkController::permits()`, `LogistikForm::fromOperasi()`, `LogistikFormRows::entries()`, `InputCatalog::PTW_OPERASI`, `JadwalRealisasiSync`, `permit-to-work-page.tsx`): permintaan user. Halaman PTW PdM dan Logistik kini hanya-baca; halaman, PDF, Excel, dan bagian PTW di Laporan Project PdM, Logistik, dan Pemeliharaan memuat PTW Operasi beserta foto evidennya. Rute simpan PTW PdM dihapus dan simpan PTW Logistik dijawab 404. Realisasi jadwal, kelengkapan input, dan SLA kedua bidang ikut PTW Operasi. Isian lama PdM / Logistik tidak dihapus dan hanya tampil pada bulan tanpa PTW Operasi. Tanpa migrasi. |
+| 2027-01-02 | **Patrol Check desktop diisi dengan tekan lalu geser** (§8, `components/har/lembar-page.tsx`, `operasi/input/patrol-check-mesin/index.tsx`, `patrol-check-checklist-view.tsx`, `components/pdm/form-input-page.tsx`, memakai `hooks/use-drag-cells.ts` yang sama dengan jadwal): permintaan user "buat bisa checklist sekaligus, dengan cara di hold cursornya kemudian di geser". Berlaku di Laporan Patrol Check Pemeliharaan, Patrol Check Mesin Operasi (bulanan dan per shift), dan Patrol Check PdM; kolom Standar Checklist 5S5R PdM ikut karena memakai tabel yang sama. N / Ya tidak menimpa T / TN / Tidak saat digeser. Klik, keyboard, data, PDF, Excel, dan layout HP tidak berubah. Tanpa migrasi; perlu `npm run build`. Tes `ScheduleMarkTest` |
+| 2027-01-02 | **Pengaturan Eviden: wajib atau tidak wajib per isian** (§6, §10.6, `EvidenceInput`, `EvidenceSettings`, `RequiredEvidence`, `Admin\EvidenceSettingsController`, `use-evidence-required.ts`, migrasi `2027_01_02_230000_create_evidence_settings_table`): permintaan user "bagian eviden di seluruh bagian, bisa di atur di wajibkan dan tidak wajib di akun super admin". Berlaku di server dan di tampilan HP serta desktop untuk 29 foto di Operasi, Pemeliharaan, K3, Logistik, PdM, dan UP Kendari. Perlu `php artisan migrate` dan `npm run build`. Tes: `Admin/EvidenceSettingsTest`, `Admin/EvidenceSettingsInputsTest`, `EvidenceInputTest`, `RequiredEvidenceTest`. |
+| 2027-01-02 | **Jadwal P0–P5 PLTD Wua-Wua Desember 2026 diisi dari jadwal user** (migrasi `2027_01_02_151538_replace_pltd_wua_wua_jadwal_p0_p5_desember_2026`): rencana dan realisasi MAK #1–#5 menggantikan data lama; ganti/tambah pelumas tidak dimasukkan sesuai permintaan. Data lama dicadangkan ke `storage/app/private/migration-backups`. Rencana & Realisasi Pemeliharaan ikut terisi. Laporan Kegiatan tidak diubah. Aman dijalankan ulang dan dilewati bila unit atau mesinnya tidak ada. Tes: `Har/JadwalP0P5WuaWuaDesemberTest`. |
+| 2027-01-02 | **Jadwal Piket Patrol Check Pemeliharaan mengikuti Jadwal P0–P5** (§8.4, `PatrolCheckP0P5Plan`, `PetugasDutyPlanner`, `BasePetugasJadwalController`, `JadwalPatrolCheckController`, `JadwalP0P5Controller::store`, `patrol-machines.blade.php`, `patrol-check/index.tsx`): permintaan user "misalkan p1 di mesin MAK, maka otomatis ada jadwal patrol check di mesin tersebut". Menggantikan isi otomatis semua hari kerja (2026-12-02) untuk bulan yang Jadwal P0–P5-nya terisi. Jadwal patrol yang sudah ada tidak berubah sampai tombol otomatis ditekan atau Jadwal P0–P5 disimpan dengan tanggal baru. Tanpa migrasi; perlu `npm run build`. Tes: `Har/JadwalPatrolCheckP0P5Test`. |
 
 ## 17. Standar Teknis
 

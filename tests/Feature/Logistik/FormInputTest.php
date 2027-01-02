@@ -6,8 +6,10 @@ use App\Enums\RoleName;
 use App\Http\Controllers\Logistik\FormController;
 use App\Http\Controllers\PublicMediaController;
 use App\Models\LogistikFormRow;
+use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use App\Services\Logistik\LogistikDocumentBuilder;
+use App\Services\Logistik\LogistikFormRows;
 use App\Support\LogistikForms\InventarisLainnyaForm;
 use App\Support\LogistikForms\KondisiStokForm;
 use App\Support\LogistikForms\LogistikForms;
@@ -15,7 +17,9 @@ use App\Support\LogistikForms\PendukungForm;
 use App\Support\LogistikForms\PermitToWorkForm;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
@@ -40,6 +44,22 @@ class FormInputTest extends TestCase
     private function photo(string $name = 'ptw.jpg'): array
     {
         return ['eviden' => UploadedFile::fake()->image($name, 320, 240)];
+    }
+
+    /**
+     * Permit To Work is no longer saved by Logistik (user, 2027-01-02), but it is
+     * the form with a photo, a date and an exclusive tick: its rows still test
+     * {@see LogistikFormRows::save()}, and are read as the rows saved before.
+     */
+    private function permitRowsUrl(): string
+    {
+        Route::middleware('web')->post('/uji/permit-to-work', function (Request $request, LogistikFormRows $rows) {
+            $rows->save($request, new PermitToWorkForm, Unit::query()->findOrFail($request->integer('unit_id')), $request->integer('month'), $request->integer('year'));
+
+            return back();
+        });
+
+        return '/uji/permit-to-work';
     }
 
     public function test_every_form_opens_with_its_default_rows_and_prints_a_pdf(): void
@@ -249,7 +269,7 @@ class FormInputTest extends TestCase
         $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
 
         $this->actingAs($user)
-            ->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => [
+            ->post($this->permitRowsUrl(), $period + ['rows' => [
                 ['section' => 'ptw', 'data' => ['uraian' => 'Penggantian filter oli', 'tanggal' => '2026-08-03', 'open' => 1], 'files' => $this->photo()],
                 ['section' => 'ptw', 'data' => ['uraian' => 'Perbaikan pompa', 'tanggal' => '2026-08-05', 'close' => 1], 'files' => $this->photo()],
                 ['section' => 'ptw', 'data' => ['uraian' => 'Pengelasan pipa', 'tanggal' => '2026-08-07', 'open' => 1, 'close' => 1], 'files' => $this->photo()],
@@ -269,6 +289,7 @@ class FormInputTest extends TestCase
             ->get(route('logistik.input.form.index', ['form' => 'permit-to-work', ...$period]))
             ->assertInertia(fn ($page) => $page
                 ->where('has_saved', true)
+                ->where('own_rows', true)
                 ->where('rows.0.data.tanggal', '2026-08-03')
                 // Total PTW, Open, Close, belum ada status.
                 ->where('summary.rows.0', [4, 2, 1, 1]),
@@ -297,7 +318,7 @@ class FormInputTest extends TestCase
         $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
         $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
         $save = fn (array ...$rows) => $this->actingAs($user)
-            ->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => array_map(fn (array $row): array => ['section' => 'ptw'] + $row, $rows)]);
+            ->post($this->permitRowsUrl(), $period + ['rows' => array_map(fn (array $row): array => ['section' => 'ptw'] + $row, $rows)]);
 
         $save(
             ['data' => ['uraian' => 'Dihapus', 'tanggal' => '2026-08-03', 'open' => 1], 'files' => $this->photo()],
@@ -334,12 +355,46 @@ class FormInputTest extends TestCase
         Storage::disk('public')->assertExists($replaced);
     }
 
+    public function test_permit_to_work_shows_the_permits_of_operasi_and_saves_none(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $own = LogistikFormRow::query()->create($period + ['form' => 'permit-to-work', 'section' => 'ptw', 'data' => ['uraian' => 'Isian Logistik lama', 'tanggal' => '2026-08-20', 'open' => 1], 'sort_order' => 0]);
+        $photo = $this->photo()['eviden']->store("operasi-ptw/{$unit->id}", 'public');
+        foreach ([[1, 'Ganti filter', '2026-08-03', 'close', $photo], [2, '', null, 'open', null], [5, 'Las pipa', '2026-08-07', 'open', null]] as [$no, $uraian, $tanggal, $status, $eviden]) {
+            OperasiPermitToWork::query()->create($period + ['no_urut' => $no, 'uraian' => $uraian, 'tanggal' => $tanggal, 'status' => $status, 'eviden' => $eviden]);
+        }
+
+        $this->actingAs($user)->get(route('logistik.input.form.index', ['form' => 'permit-to-work', ...$period]))->assertOk()
+            ->assertInertia(fn ($page) => $page->has('rows', PermitToWorkForm::ROWS)->where('can_write', false)->where('own_rows', false)
+                ->where('rows.0.data', ['uraian' => 'Ganti filter', 'tanggal' => '2026-08-03', 'open' => null, 'close' => 1, 'eviden' => $photo])
+                ->where('rows.0.image_urls.eviden', PublicMediaController::url($photo))
+                ->where('rows.1.data.uraian', 'Las pipa')->where('rows.1.data.open', 1)
+                ->where('rows.2.data', [])
+                ->where('summary.rows.0', [2, 1, 1, 0]));
+
+        // The same permits in its PDF and in the Laporan Logistik.
+        [$view, $data] = app(FormController::class)->pdfView(new PermitToWorkForm, $unit, 8, 2026);
+        $part = collect(app(LogistikDocumentBuilder::class)->build($unit, 8, 2026)['parts'])->firstWhere('key', 'form-permit-to-work');
+        $this->assertTrue($part['saved']);
+        foreach ([view($view, $data)->render(), $part['body']] as $html) {
+            $this->assertStringContainsString('Las pipa', $html);
+            $this->assertStringContainsString('1 foto', $html);
+            $this->assertStringNotContainsString('Isian Logistik lama', $html);
+        }
+
+        $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $period + ['rows' => []])->assertNotFound();
+        // Left out, not deleted.
+        $this->assertModelExists($own);
+    }
+
     public function test_permit_to_work_rejects_a_bad_date_or_tick(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorLogistik, $unit))
-            ->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), [
+            ->post($this->permitRowsUrl(), [
                 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
                 'rows' => [['section' => 'ptw', 'data' => ['uraian' => 'Uji', 'tanggal' => '31-08-2026', 'open' => 'ya']]],
             ])

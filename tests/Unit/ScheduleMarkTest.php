@@ -42,6 +42,26 @@ class ScheduleMarkTest extends TestCase
         $this->assertSame([], $wrong);
     }
 
+    /** User (2027-01-02): "buat bisa checklist sekaligus, dengan cara di hold cursornya kemudian di geser". */
+    public function test_every_patrol_check_sheet_can_be_filled_by_dragging(): void
+    {
+        $root = str_replace('\\', '/', dirname(__DIR__, 2)).'/resources/js';
+
+        foreach ([
+            'components/har/lembar-page.tsx' => 1,
+            'components/logistik/jadwal-sheet-page.tsx' => 1,
+            'components/operasi/patrol-check-checklist-view.tsx' => 3,
+            'components/pdm/form-input-page.tsx' => 1,
+            'pages/operasi/input/patrol-check-mesin/index.tsx' => 2,
+        ] as $file => $cells) {
+            $code = (string) file_get_contents("{$root}/{$file}");
+
+            $this->assertStringContainsString('useDragCells(can_write)', $code, $file);
+            $this->assertGreaterThanOrEqual($cells, substr_count($code, 'dragCell('), $file);
+            $this->assertStringContainsString('DRAG_HINT', $code, $file);
+        }
+    }
+
     /** @return list<string> */
     private function files(string $folder): array
     {

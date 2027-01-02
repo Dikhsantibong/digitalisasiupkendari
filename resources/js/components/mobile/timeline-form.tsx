@@ -15,6 +15,10 @@ export type TimelineDay = {
     red_note?: string;
     /** Strip label when it is not the day number (e.g. "M2" for a week column). */
     label?: string;
+    /** A red date that is filled all the same, also with `lockRedDays`. */
+    open?: boolean;
+    /** Said under the strip when this date is selected (e.g. the mesin of that date). */
+    note?: string;
 };
 
 export type TimelineCategory = {
@@ -123,7 +127,7 @@ export function MobileTimelineForm<R>({
         return days.some((d) => d.day === today) ? today : (days[0]?.day ?? 1);
     });
     const day = days.find((d) => d.day === selected) ?? days[0];
-    const locked = lockRedDays && !!day?.is_red;
+    const locked = lockRedDays && !!day?.is_red && !day.open;
     const viewing = !!onEditingChange && (readOnly || !editing);
     const scheduled = (row: R) => !!day && categories.some((c) => isOn(row, c.key, day.day));
 
@@ -158,6 +162,7 @@ export function MobileTimelineForm<R>({
                     {locked && !viewing ? ' — tanggal ini tidak diisi.' : ''}
                 </p>
             )}
+            {day?.note && <p className="px-1 text-[13px] font-medium text-foreground">{day.note}</p>}
             {viewing && day && (
                 <p className="px-1 text-[12px] font-semibold text-muted-foreground">
                     {dayLabel(day)} · {rows.filter(scheduled).length} dari {rows.length} kegiatan {categories.length > 1 ? 'terjadwal' : 'terlaksana'}

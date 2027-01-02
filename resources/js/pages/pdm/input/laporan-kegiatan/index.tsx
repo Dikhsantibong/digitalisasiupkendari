@@ -43,6 +43,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
 import {
     confirmDelete,
@@ -320,6 +321,7 @@ export default function PdmLaporanKegiatanPage({
     can_write,
 }: Props) {
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('pdm-laporan-kegiatan');
     const inShell = useInMobileShell();
     const [category, setCategory] = useState<Category>('mesin');
     const [editing, setEditing] = useState<{
@@ -1192,13 +1194,16 @@ export default function PdmLaporanKegiatanPage({
                             hint={
                                 draft.photos.length + draft.newPhotos.length > 0
                                     ? `${draft.photos.length + draft.newPhotos.length} foto`
-                                    : 'Wajib'
+                                    : evidenceRequired
+                                      ? 'Wajib'
+                                      : 'Opsional'
                             }
                             defaultOpen
                         >
                             <KegiatanPhotos
                                 photos={draft.photos}
                                 files={draft.newPhotos}
+                                required={evidenceRequired}
                                 onChange={(photos, newPhotos) =>
                                     patchDraft({ photos, newPhotos })
                                 }
@@ -1480,7 +1485,7 @@ export default function PdmLaporanKegiatanPage({
                                         className={cn(
                                             head,
                                             'no-print w-32',
-                                            REQUIRED_MARK,
+                                            evidenceRequired && REQUIRED_MARK,
                                         )}
                                     >
                                         EVIDEN FOTO
@@ -1862,6 +1867,9 @@ export default function PdmLaporanKegiatanPage({
                                                                     }
                                                                     files={
                                                                         entry.newPhotos
+                                                                    }
+                                                                    required={
+                                                                        evidenceRequired
                                                                     }
                                                                     onChange={(
                                                                         photos,

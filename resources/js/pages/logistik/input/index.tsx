@@ -105,7 +105,7 @@ const INPUT_MENUS: InputCard[] = [
     {
         title: 'Laporan Permit To Work Pembangkit',
         description:
-            'Pencatatan izin kerja (Permit To Work) di area pembangkit: uraian, tanggal, status Open/Close, dan total per status.',
+            'Izin kerja (Permit To Work) yang diisi Operasi: uraian, tanggal, status Open/Close, dan foto eviden. Hanya dilihat.',
         icon: FileSignature,
         href: formRoutes.index('permit-to-work').url,
     },

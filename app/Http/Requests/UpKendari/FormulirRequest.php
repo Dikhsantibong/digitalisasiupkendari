@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\UpKendari;
 
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Enums\UnitType;
 use App\Models\UpKendariFormulirRecord;
+use App\Services\EvidenceSettings;
 use App\Support\UpKendariFormulir;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -61,10 +63,11 @@ class FormulirRequest extends FormRequest
                     $validator->errors()->add('new_photos', 'Dokumentasi ukur paling banyak '.self::MAX_PHOTOS.' foto.');
                 }
 
-                // At least one photo (user, 2026-12-28); a formulir saved without one before stays savable.
+                // At least one photo while it is wajib (user, 2026-12-28 & 2027-01-02); a formulir saved without one before stays savable.
                 $record = $this->route('record');
                 $savedWithout = $record instanceof UpKendariFormulirRecord && ($record->photos ?? []) === [];
-                if ($validator->errors()->isEmpty() && $photos === 0 && ! $savedWithout) {
+                if ($validator->errors()->isEmpty() && $photos === 0 && ! $savedWithout
+                    && app(EvidenceSettings::class)->required(EvidenceInput::UpKendariDokumentasiUkur)) {
                     $validator->errors()->add('new_photos', 'Foto dokumentasi ukur wajib diunggah.');
                 }
             },

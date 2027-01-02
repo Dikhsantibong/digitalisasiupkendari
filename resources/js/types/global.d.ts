@@ -36,6 +36,8 @@ declare module '@inertiajs/core' {
                 starts_at: string | null;
                 ends_at: string | null;
             }>;
+            /** The foto eviden that are not wajib (Pengaturan Eviden); read it with useEvidenceRequired(). */
+            optionalEvidence?: string[];
             /** Super Admin only: active units for the phone review bar (null otherwise). */
             reviewUnits?: Array<{ id: number; name: string }> | null;
             [key: string]: unknown;

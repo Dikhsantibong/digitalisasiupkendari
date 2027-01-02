@@ -1,4 +1,3 @@
-import type { FormDataConvertible } from '@inertiajs/core';
 import { Head, router } from '@inertiajs/react';
 import {
     CheckCircle2,
@@ -27,8 +26,8 @@ import { PageHeader } from '@/components/page-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
-import { confirmDiscard } from '@/lib/confirm-dialog';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
@@ -56,22 +55,24 @@ type Props = {
     can_write: boolean;
     description: string;
     indexUrl: string;
-    storeUrl: string;
+    /** Absent on the pages that only read (PdM and Logistik). */
+    storeUrl?: string;
     /** The PDF of the unit & period shown. */
     pdfUrl: string;
     /**
-     * PdM and Logistik: Kembali and a workbook of their own (readers too), the
-     * unit & period bar on a phone, and a question before unsaved rows are left.
+     * PdM and Logistik read the permits of Operasi (user, 2027-01-02): Kembali,
+     * a workbook of their own, and the unit & period bar on a phone.
      */
     division?: {
+        name: string;
         backUrl: string;
+        /** A month without PTW of Operasi that still shows what the bagian saved itself before. */
+        ownRows: boolean;
         exportExcel: (rows: PtwRow[]) => Promise<void>;
     };
-    /** The row as the page's store takes it. */
-    toPayload?: (row: PtwRow) => Record<string, FormDataConvertible>;
 };
 
-const ownPayload = ({
+const toPayload = ({
     id,
     no_urut,
     uraian,
@@ -96,6 +97,12 @@ export const isPtwFilled = (row: PtwRow) =>
 const hasPhoto = (row: PtwRow) =>
     Boolean(row.eviden || row.eviden_url || row.eviden_file);
 
+/** Where the permits on the page of PdM / Logistik come from. */
+export const ptwSource = (division: string, ownRows: boolean) =>
+    ownRows
+        ? `Operasi belum mengisi PTW bulan ini. Yang tampil adalah isian ${division} sebelumnya.`
+        : 'Data diambil dari PTW yang diisi Operasi, jadi tidak perlu diisi lagi di sini.';
+
 /** Spreadsheet grid of the desktop table (black lines, yellow headers like the other input sheets). */
 const xlTh =
     'border border-black bg-yellow-200 px-1.5 py-1.5 text-center text-[11px] font-bold text-black uppercase dark:border-white dark:bg-yellow-800 dark:text-yellow-50';
@@ -104,9 +111,9 @@ const xlInput =
     'h-8 w-full bg-transparent px-2 text-xs outline-none focus:bg-yellow-50 focus:ring-0 dark:focus:bg-yellow-950/40';
 
 /**
- * The Permit to Work (PTW) input of Operasi, PdM & Maturity Level and Logistik
- * & Gudang, desktop and phone (user, 2026-12-31: the same page). Each page
- * passes its routes.
+ * The Permit to Work (PTW) of a unit & month, desktop and phone: entered by
+ * Operasi, read by PdM & Maturity Level and Logistik & Gudang on the same page
+ * (user, 2026-12-31 and 2027-01-02). Each page passes its routes.
  */
 export function PermitToWorkPage({
     filters,
@@ -118,13 +125,13 @@ export function PermitToWorkPage({
     storeUrl,
     pdfUrl,
     division,
-    toPayload = ownPayload,
 }: Props) {
     const [rows, setRows] = useState<PtwRow[]>(initialRows);
     const [saving, setSaving] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('operasi-ptw');
 
     // Take the saved rows again whenever the server sends new ones (save / other period).
     const [syncedRows, setSyncedRows] = useState(initialRows);
@@ -135,11 +142,7 @@ export function PermitToWorkPage({
         setIsDirty(false);
     }
 
-    const visit = async (patch: Partial<PtwFilters>) => {
-        if (division && isDirty && !(await confirmDiscard())) {
-            return;
-        }
-
+    const visit = (patch: Partial<PtwFilters>) => {
         router.get(
             indexUrl,
             { ...filters, ...patch },
@@ -230,6 +233,10 @@ export function PermitToWorkPage({
     };
 
     const handleSave = (onSaved?: () => void) => {
+        if (!storeUrl) {
+            return;
+        }
+
         setSaving(true);
         router.post(
             storeUrl,
@@ -249,9 +256,7 @@ export function PermitToWorkPage({
 
                     toast.error(
                         // The foto eviden message already names its baris.
-                        match &&
-                            (!key.endsWith('.eviden') ||
-                                key.includes('.files.'))
+                        match && !key.endsWith('.eviden')
                             ? `Baris #${Number(match[1]) + 1}: ${message}`
                             : (message ?? 'Gagal menyimpan Permit to Work.'),
                     );
@@ -285,12 +290,21 @@ export function PermitToWorkPage({
                                 filters={filters}
                                 options={options}
                                 onChange={visit}
-                                dirty={isDirty}
                             />
                         )
                     }
-                    heading="Permit to Work"
-                    empty="Belum ada izin kerja (PTW) periode ini. Tekan Tambah untuk mengisi."
+                    heading={
+                        division
+                            ? division.ownRows
+                                ? `PTW isian ${division.name} sebelumnya`
+                                : 'PTW dari Operasi'
+                            : 'Permit to Work'
+                    }
+                    empty={
+                        can_write
+                            ? 'Belum ada izin kerja (PTW) periode ini. Tekan Tambah untuk mengisi.'
+                            : 'Operasi belum mengisi PTW periode ini.'
+                    }
                     title={(row) => row.uraian || 'Izin kerja'}
                     badge={(row) => (
                         <EntryBadge
@@ -355,7 +369,7 @@ export function PermitToWorkPage({
                             key: 'eviden',
                             label: 'Eviden Foto',
                             type: 'custom',
-                            required: true,
+                            required: evidenceRequired,
                             render: (row) => {
                                 const rowIndex = rows.findIndex(
                                     (item) => item.no_urut === row.no_urut,
@@ -378,7 +392,9 @@ export function PermitToWorkPage({
                                         }}
                                         disabled={!can_write}
                                         size="md"
-                                        required={isPtwFilled(row)}
+                                        required={
+                                            evidenceRequired && isPtwFilled(row)
+                                        }
                                     />
                                 );
                             },
@@ -605,7 +621,9 @@ export function PermitToWorkPage({
                                         className={cn(
                                             xlTh,
                                             'w-24',
-                                            REQUIRED_MARK,
+                                            can_write &&
+                                                evidenceRequired &&
+                                                REQUIRED_MARK,
                                         )}
                                     >
                                         EVIDEN FOTO
@@ -788,9 +806,10 @@ export function PermitToWorkPage({
                                                                 !can_write
                                                             }
                                                             size="sm"
-                                                            required={isPtwFilled(
-                                                                row,
-                                                            )}
+                                                            required={
+                                                                evidenceRequired &&
+                                                                isPtwFilled(row)
+                                                            }
                                                         />
                                                     )}
                                                 </div>

@@ -32,6 +32,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useDragCells } from '@/hooks/use-drag-cells';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -47,6 +49,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { DRAG_HINT } from '@/lib/jadwal-mark';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -209,6 +212,7 @@ export function PatrolCheckChecklistView({
     };
 
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('operasi-patrol-check');
     const { can } = usePermissions();
 
     // Unsaved input stays a draft on this device, per pemeriksaan (user, 2026-12-16).
@@ -302,6 +306,9 @@ export function PatrolCheckChecklistView({
             { preserveState: false, preserveScroll: true },
         );
     };
+
+    // The cell takes the click, its Checkbox only shows the tick (and passes a key press on).
+    const dragCell = useDragCells(can_write);
 
     const toggleParam = (index: number, paramKey: string) => {
         if (!can_write) {
@@ -1076,7 +1083,7 @@ export function PatrolCheckChecklistView({
                                             )}
                                             <div className="flex items-center justify-between gap-2 pt-0.5">
                                                 <span
-                                                    className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${REQUIRED_MARK}`}
+                                                    className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${evidenceRequired ? REQUIRED_MARK : ''}`}
                                                 >
                                                     Eviden Foto
                                                 </span>
@@ -1094,7 +1101,7 @@ export function PatrolCheckChecklistView({
                                                     }
                                                     disabled={!can_write}
                                                     size="sm"
-                                                    required
+                                                    required={evidenceRequired}
                                                 />
                                             </div>
                                         </div>
@@ -1528,7 +1535,10 @@ export function PatrolCheckChecklistView({
                             <strong className="text-foreground not-italic">
                                 Petunjuk:
                             </strong>{' '}
-                            {patrol_meta.instruction}
+                            {patrol_meta.instruction}{' '}
+                            {can_write && (
+                                <span className="no-print">{DRAG_HINT}</span>
+                            )}
                         </p>
                         {can_write && (
                             <Button
@@ -1597,8 +1607,9 @@ export function PatrolCheckChecklistView({
                                         TN
                                     </th>
                                     <th className="min-w-64 border border-black px-2.5 py-2 text-left dark:border-white">
-                                        Uraian Alasan / Tindakan Awal &amp;
-                                        Eviden Foto (Khusus TN, wajib)
+                                        {evidenceRequired
+                                            ? 'Uraian Alasan / Tindakan Awal & Eviden Foto (Khusus TN, wajib)'
+                                            : 'Uraian Alasan / Tindakan Awal (Khusus TN, wajib) & Eviden Foto'}
                                     </th>
                                 </tr>
                             </thead>
@@ -1649,7 +1660,19 @@ export function PatrolCheckChecklistView({
                                                 return (
                                                     <td
                                                         key={opt.key}
-                                                        className="border border-black p-1 text-center dark:border-white/50"
+                                                        {...(isApp
+                                                            ? dragCell({
+                                                                  value: isChk,
+                                                                  next: !isChk,
+                                                                  group: 'param',
+                                                                  apply: () =>
+                                                                      toggleParam(
+                                                                          idx,
+                                                                          opt.key,
+                                                                      ),
+                                                              })
+                                                            : {})}
+                                                        className="border border-black p-1 text-center select-none dark:border-white/50"
                                                     >
                                                         {isApp ? (
                                                             <div className="flex justify-center">
@@ -1661,12 +1684,6 @@ export function PatrolCheckChecklistView({
                                                                         !can_write
                                                                     }
                                                                     aria-label={`${opt.label} ${item.peralatan}`}
-                                                                    onCheckedChange={() =>
-                                                                        toggleParam(
-                                                                            idx,
-                                                                            opt.key,
-                                                                        )
-                                                                    }
                                                                 />
                                                             </div>
                                                         ) : (
@@ -1677,7 +1694,19 @@ export function PatrolCheckChecklistView({
                                                     </td>
                                                 );
                                             })}
-                                            <td className="border border-black p-1 text-center dark:border-white/50">
+                                            <td
+                                                {...dragCell({
+                                                    value: item.status === 'N',
+                                                    next: item.status !== 'N',
+                                                    group: 'N',
+                                                    // Dragging N never undoes a TN, which has its temuan; a click does.
+                                                    locked:
+                                                        item.status === 'TN',
+                                                    apply: () =>
+                                                        setRowStatus(idx, 'N'),
+                                                })}
+                                                className="border border-black p-1 text-center select-none dark:border-white/50"
+                                            >
                                                 <div className="flex justify-center">
                                                     <Checkbox
                                                         checked={
@@ -1685,16 +1714,19 @@ export function PatrolCheckChecklistView({
                                                         }
                                                         disabled={!can_write}
                                                         aria-label={`Normal ${item.peralatan}`}
-                                                        onCheckedChange={() =>
-                                                            setRowStatus(
-                                                                idx,
-                                                                'N',
-                                                            )
-                                                        }
                                                     />
                                                 </div>
                                             </td>
-                                            <td className="border border-black p-1 text-center dark:border-white/50">
+                                            <td
+                                                {...dragCell({
+                                                    value: item.status === 'TN',
+                                                    next: item.status !== 'TN',
+                                                    group: 'TN',
+                                                    apply: () =>
+                                                        setRowStatus(idx, 'TN'),
+                                                })}
+                                                className="border border-black p-1 text-center select-none dark:border-white/50"
+                                            >
                                                 <div className="flex justify-center">
                                                     <Checkbox
                                                         checked={
@@ -1702,12 +1734,6 @@ export function PatrolCheckChecklistView({
                                                         }
                                                         disabled={!can_write}
                                                         aria-label={`Tidak Normal ${item.peralatan}`}
-                                                        onCheckedChange={() =>
-                                                            setRowStatus(
-                                                                idx,
-                                                                'TN',
-                                                            )
-                                                        }
                                                     />
                                                 </div>
                                             </td>
@@ -1764,7 +1790,9 @@ export function PatrolCheckChecklistView({
                                                                     !can_write
                                                                 }
                                                                 size="sm"
-                                                                required
+                                                                required={
+                                                                    evidenceRequired
+                                                                }
                                                             />
                                                         </div>
                                                         <div className="no-print flex flex-wrap items-center gap-1.5">

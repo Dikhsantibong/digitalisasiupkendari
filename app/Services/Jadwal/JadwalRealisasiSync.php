@@ -535,7 +535,7 @@ class JadwalRealisasiSync
             $year,
             $month,
         );
-        // PdM and Logistik keep their own Permit to Work (see kegiatanSources).
+        // PdM and Logistik read the same permits in kegiatanSources.
         $ptwDays = in_array($module, ['pdm', 'logistik'], true) ? [] : $this->distinctDateDays(
             OperasiPermitToWork::query()->where('unit_id', $unitId),
             'tanggal',
@@ -591,6 +591,8 @@ class JadwalRealisasiSync
         // Any aplikasi filled in that day (Laporan Input Data Aplikasi of Operasi, Pemeliharaan, PdM).
         $aplikasi = fn (): array => $this->unionDayLists(...InputAplikasi::period($module, $unitId, $year, $month)->get(['id', 'days'])->pluck('days')->all());
         $pdmForm = fn (string $form, string $field): \Closure => fn (): array => $this->pdmFormDays($form, $field, $unitId, $year, $month);
+        // The PTW of Operasi (user, 2027-01-02); what PdM / Logistik saved itself before only in a month without one.
+        $ptw = fn (\Closure $own): \Closure => fn (): array => $dated(OperasiPermitToWork::class, 'tanggal')() ?: $own();
         $meeting = ['daily meeting', 'safety briefing', 'safety breefing'];
         $ik = [' ik ', 'instruksi kerja'];
         $material = ['material', 'peralatan', 'tools'];
@@ -651,7 +653,7 @@ class JadwalRealisasiSync
                     $pdmForm('checklist-patrol-check', 'tanggal_patroli')(),
                 )],
                 ['match' => $material, 'days' => $saved(PdmFormDocument::class, ['form' => 'kontrol-material'])],
-                ['match' => ['permit to work', ' ptw '], 'days' => $dated(PdmPermitToWork::class, 'tanggal')],
+                ['match' => ['permit to work', ' ptw '], 'days' => $ptw($dated(PdmPermitToWork::class, 'tanggal'))],
                 ['match' => ['sampel'], 'days' => fn (): array => $this->pdmSampleDays($unitId, $year, $month)],
                 ['match' => ['hasil pemeriksaan'], 'days' => $dated(PdmLaporanKegiatan::class, 'activity_date')],
                 ['match' => $ik, 'days' => $dated(PdmInstruksiKerja::class, 'tanggal')],
@@ -665,11 +667,11 @@ class JadwalRealisasiSync
                 ['match' => ['inventaris lainnya'], 'days' => $saved(LogistikFormRow::class, ['form' => 'inventaris-lainnya'])],
                 ['match' => $material, 'except' => ['inventarisasi'], 'days' => $saved(LogistikFormRow::class, ['form' => 'peralatan'])],
                 ['match' => ['unsafe'], 'days' => $saved(LogistikFormRow::class, ['form' => 'unsafe'])],
-                ['match' => ['permit to work', ' ptw '], 'days' => fn (): array => $this->daysFromDates(
+                ['match' => ['permit to work', ' ptw '], 'days' => $ptw(fn (): array => $this->daysFromDates(
                     LogistikFormRow::query()->where('unit_id', $unitId)->where('form', 'permit-to-work')->where('year', $year)->where('month', $month)->get(['data'])->pluck('data.tanggal')->all(),
                     $year,
                     $month,
-                )],
+                ))],
                 ['match' => $ik, 'days' => $dated(LogistikInstruksiKerja::class, 'tanggal')],
             ],
             default => [],

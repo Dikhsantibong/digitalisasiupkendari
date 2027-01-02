@@ -15,6 +15,7 @@ use App\Models\K3KegiatanRutin;
 use App\Models\LogistikJadwalRow;
 use App\Models\Machine;
 use App\Models\OperasiJadwalKegiatan;
+use App\Models\OperasiPermitToWork;
 use App\Models\OperatorOpname;
 use App\Models\PdmJadwalHarian;
 use App\Models\PdmPermitToWork;
@@ -137,8 +138,16 @@ class JadwalKegiatanDivisiTest extends TestCase
         $this->assertSame([[7], []], $days('operasi', 'Pencatatan kWh, BBM & pelumas harian', 'Laporan harian operasi'));
         $this->assertSame([[4], []], $days('har', 'Daily Meeting / Safety Breefing', 'Pembersihan panel GCP & body mesin'));
         $this->assertSame([[11], []], $days('pdm', 'Permit to work (PTW)', 'Daily Meeting / Safety Breefing'));
-        // A rencana alone is not realisasi, and the K3 / Operasi PTW is not Logistik's.
+        // A rencana alone is not realisasi, and the PTW PdM saved itself is not Logistik's.
         $this->assertSame([[12], []], $days('logistik', 'Daily Meeting / Safety Briefing', 'Permit to work (PTW)'));
+
+        // The PTW of Operasi counts for every bagian, in place of what PdM saved itself before (user, 2027-01-02).
+        foreach ([[$unit->id, '2026-08-14'], [$other->id, '2026-08-15']] as [$id, $date]) {
+            OperasiPermitToWork::query()->create(['unit_id' => $id, 'year' => 2026, 'month' => 8, 'no_urut' => 1, 'uraian' => 'PTW', 'tanggal' => $date]);
+        }
+        foreach (['operasi', 'har', 'pdm', 'logistik'] as $module) {
+            $this->assertSame([[14]], $days($module, 'Permit to work (PTW)'), $module);
+        }
     }
 
     public function test_realisasi_equals_the_ticks_shown_on_the_page_and_the_pdf_weekend_included(): void

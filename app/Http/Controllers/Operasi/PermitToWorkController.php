@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
@@ -158,7 +159,7 @@ class PermitToWorkController extends Controller
         $keptPhotos = [];
 
         // Every PTW needs its foto eviden (user, 2026-12-28).
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::OperasiPtw);
         foreach ($validated['rows'] as $index => $row) {
             $filled = trim((string) ($row['uraian'] ?? '')) !== '' || ! empty($row['tanggal']);
             $old = $existing->get((int) $row['no_urut']);

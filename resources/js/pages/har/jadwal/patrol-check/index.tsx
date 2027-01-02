@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarCheck,
@@ -37,6 +37,7 @@ import { DONE_MARK } from '@/lib/jadwal-mark';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
+import p0P5 from '@/routes/har/jadwal/p0-p5';
 import patrolCheck from '@/routes/har/jadwal/patrol-check';
 import type { IdName } from '@/types';
 
@@ -61,6 +62,13 @@ type OperatorRow = {
     realisasi_input?: number[];
 };
 
+/** A mesin of the Jadwal P0 - P5: its code (P0 … P5) per date of the month. */
+type MachinePlan = {
+    machine_id: number;
+    name: string;
+    days: Record<string, string>;
+};
+
 type Props = {
     unit: {
         id: number;
@@ -80,6 +88,8 @@ type Props = {
     days: DayInfo[];
     target_working_days: number;
     rows: OperatorRow[];
+    /** The mesin patrolled, from the Jadwal P0 - P5; null on a sheet without mesin. */
+    machines?: MachinePlan[] | null;
     can_write: boolean;
 };
 
@@ -103,12 +113,12 @@ export type PetugasJadwalMeta = {
 const PATROL_META: PetugasJadwalMeta = {
     title: 'Jadwal Piket Patrol Check Harian',
     description:
-        'Jadwal inspeksi patroli harian pemantauan vibrasi, temperatur, kebocoran, dan kondisi mesin oleh Harmes / Harlist.',
+        'Jadwal inspeksi patroli mesin (vibrasi, temperatur, kebocoran, kondisi) oleh Harmes / Harlist. Tanggal dan mesinnya mengikuti Jadwal P0 - P5.',
     sheetName: 'Patrol Check',
     filePrefix: 'Jadwal_Patrol_Check',
     dayLabel: 'Hari Piket',
     autoFillHint:
-        'Isi RENCANA sesuai Jadwal Shift Harmes / Harlist: tiap hari kerja 1 petugas yang masuk (bila Jadwal Shift kosong, bergiliran pada hari kerja)',
+        'Isi RENCANA pada tanggal Jadwal P0 - P5: tiap tanggal 1 petugas yang masuk menurut Jadwal Shift (bila kosong, bergiliran). Bila Jadwal P0 - P5 belum diisi, semua hari kerja dipakai',
     syncHint: 'Otomatis dari input Patrol Check Pemeliharaan',
     empty: 'Belum ada Harmes / Harlist di unit ini.',
     urls: {
@@ -184,6 +194,7 @@ export function PetugasJadwalSheet({
     days,
     target_working_days,
     rows: initialRows,
+    machines: linkedMachines = null,
     can_write,
 }: Props & { meta?: PetugasJadwalMeta }) {
     const [rows, setRows] = useState<OperatorRow[]>(initialRows);
@@ -204,6 +215,19 @@ export function PetugasJadwalSheet({
         setRows(initialRows);
         setDirty(false);
     }
+
+    // The mesin of the Jadwal P0 - P5; their dates are patrol dates, also on a red day.
+    const machines = useMemo(() => linkedMachines ?? [], [linkedMachines]);
+    const planDays = useMemo(
+        () => new Set(machines.flatMap((m) => Object.keys(m.days).map(Number))),
+        [machines],
+    );
+    const isOff = (day: DayInfo) => day.is_red && !planDays.has(day.day);
+    const machinesOn = (day: number) =>
+        machines
+            .filter((m) => m.days[String(day)])
+            .map((m) => `${m.name} ${m.days[String(day)]}`)
+            .join(' · ');
 
     const monthName = useMemo(() => {
         return OPERASI_MONTHS[filters.month - 1] ?? '';
@@ -280,7 +304,7 @@ export function PetugasJadwalSheet({
         setDirty(true);
     };
 
-    // Isi Otomatis sesuai Jadwal Shift (server): 1 shift 1 kali, petugas yang masuk hari itu.
+    // Isi Otomatis (server): tanggal Jadwal P0 - P5 (Patrol Check) atau hari kerja, petugas yang masuk hari itu.
     const [autoFilling, setAutoFilling] = useState(false);
     const handleAutoFillFromShift = () => {
         if (!can_write) {
@@ -306,13 +330,15 @@ export function PetugasJadwalSheet({
         );
     };
 
-    // Auto rotate piket across non-red working days sequentially across operators
+    // Auto rotate piket over the P0 - P5 dates, or the non-red working days when there are none
     const handleAutoRotate = () => {
         if (!can_write || rows.length === 0) {
             return;
         }
 
-        const workingDays = days.filter((d) => !d.is_red);
+        const workingDays = days.filter((d) =>
+            planDays.size > 0 ? planDays.has(d.day) : !d.is_red,
+        );
 
         if (workingDays.length === 0) {
             return;
@@ -443,11 +469,22 @@ export function PetugasJadwalSheet({
             'ANALISA KINERJA',
         ];
 
+        const machineRows: (string | number)[][] = machines.map((m, index) => [
+            m.name,
+            'P0 - P5',
+            ...days.map(
+                (d) => m.days[String(d.day)] ?? (d.is_red ? 'OFF' : ''),
+            ),
+            index === 0 ? 'Sesuai Jadwal P0 - P5' : '',
+            '',
+            '',
+            '',
+        ]);
         const dataRows: (string | number)[][] = [];
 
         rows.forEach((r, idx) => {
             const rencanaCols = days.map((d) => {
-                if (d.is_red) {
+                if (isOff(d)) {
                     return 'OFF';
                 }
 
@@ -455,7 +492,7 @@ export function PetugasJadwalSheet({
             });
 
             const realisasiCols = days.map((d) => {
-                if (d.is_red) {
+                if (isOff(d)) {
                     return 'OFF';
                 }
 
@@ -485,6 +522,7 @@ export function PetugasJadwalSheet({
             [],
             [],
             headerRow1,
+            ...machineRows,
             ...dataRows,
             [],
             [`Keterangan: 1 = ${meta.dayLabel}, OFF = Off/Libur`],
@@ -503,7 +541,8 @@ export function PetugasJadwalSheet({
         const colRencana = dayStart + days.length;
         const totalCols = colRencana + 4;
         const headerRowIdx = 4;
-        const dataStart = 5;
+        const machineStart = 5;
+        const dataStart = machineStart + machineRows.length;
         const dataEnd = dataStart + dataRows.length - 1;
 
         const blueCell: StyleSpec = {
@@ -537,7 +576,7 @@ export function PetugasJadwalSheet({
                 return SPECS.headerGrey;
             }
 
-            if (r >= dataStart && r <= dataEnd) {
+            if (r >= machineStart && r <= dataEnd) {
                 if (c === 0) {
                     return SPECS.cellLeft;
                 }
@@ -576,6 +615,16 @@ export function PetugasJadwalSheet({
         for (let p = 0; p < rows.length; p++) {
             const top = dataStart + p * 2;
             mergeCells(ws, top, 0, top + 1, 0); // NAMA column spans rencana + realisasi
+        }
+
+        if (machineRows.length > 0) {
+            mergeCells(
+                ws,
+                machineStart,
+                colRencana,
+                dataStart - 1,
+                totalCols - 1,
+            );
         }
 
         // Summary columns span the whole personnel block
@@ -666,7 +715,11 @@ export function PetugasJadwalSheet({
                                     variant="outline"
                                     size="sm"
                                     onClick={handleAutoRotate}
-                                    title="Rotasi bergiliran otomatis untuk semua hari kerja aktif"
+                                    title={
+                                        planDays.size > 0
+                                            ? 'Rotasi bergiliran otomatis pada tanggal Jadwal P0 - P5'
+                                            : 'Rotasi bergiliran otomatis untuk semua hari kerja aktif'
+                                    }
                                     className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
                                 >
                                     <Shuffle className="size-3.5 text-sky-500" />
@@ -775,6 +828,18 @@ export function PetugasJadwalSheet({
                         }))}
                     />
 
+                    {!compact && linkedMachines?.length === 0 && (
+                        <p className="pb-1 text-xs text-muted-foreground">
+                            <Link
+                                href={p0P5.index({ query: filters })}
+                                className="font-medium text-primary hover:underline"
+                            >
+                                Jadwal P0 - P5
+                            </Link>{' '}
+                            bulan ini belum diisi.
+                        </p>
+                    )}
+
                     {dirty && (
                         <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
                             <span className="size-2 animate-pulse rounded-full bg-amber-500" />
@@ -871,7 +936,11 @@ export function PetugasJadwalSheet({
                     {compact ? (
                         <div className="p-3">
                             <MobileTimelineForm<OperatorRow>
-                                days={days}
+                                days={days.map((d) => ({
+                                    ...d,
+                                    open: planDays.has(d.day),
+                                    note: machinesOn(d.day),
+                                }))}
                                 rows={rows}
                                 rowKey={(row) => row.employee_id}
                                 title={(row) =>
@@ -982,6 +1051,56 @@ export function PetugasJadwalSheet({
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    {machines.map((machine, mIndex) => (
+                                        <tr
+                                            key={`mesin-${machine.machine_id}`}
+                                            className="border-b border-border"
+                                        >
+                                            <td className="border-r border-border bg-background px-2 py-1 text-left font-semibold text-foreground">
+                                                {machine.name}
+                                            </td>
+                                            <td className="border-r border-border bg-muted/10 px-1.5 py-1 font-semibold text-muted-foreground">
+                                                P0 - P5
+                                            </td>
+                                            {days.map((day) => {
+                                                const code =
+                                                    machine.days[
+                                                        String(day.day)
+                                                    ];
+
+                                                return (
+                                                    <td
+                                                        key={day.day}
+                                                        className={cn(
+                                                            'border-r border-border p-1 text-center font-bold',
+                                                            code
+                                                                ? 'bg-primary/10 text-primary'
+                                                                : day.is_red &&
+                                                                      'print-red-cell bg-red-600 dark:bg-red-700',
+                                                        )}
+                                                    >
+                                                        {code}
+                                                    </td>
+                                                );
+                                            })}
+                                            {mIndex === 0 && (
+                                                <td
+                                                    rowSpan={machines.length}
+                                                    colSpan={4}
+                                                    className="bg-background p-2 text-center align-middle"
+                                                >
+                                                    <Link
+                                                        href={p0P5.index({
+                                                            query: filters,
+                                                        })}
+                                                        className="font-medium text-primary hover:underline"
+                                                    >
+                                                        Sesuai Jadwal P0 - P5
+                                                    </Link>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))}
                                     {rows.length === 0 ? (
                                         <tr>
                                             <td
@@ -1052,7 +1171,7 @@ export function PetugasJadwalSheet({
                                                                 val ?? '',
                                                             ) === '1';
 
-                                                        if (day.is_red) {
+                                                        if (isOff(day)) {
                                                             return (
                                                                 <td
                                                                     key={
@@ -1179,7 +1298,7 @@ export function PetugasJadwalSheet({
                                                                 val ?? '',
                                                             ) === '1';
 
-                                                        if (day.is_red) {
+                                                        if (isOff(day)) {
                                                             return (
                                                                 <td
                                                                     key={

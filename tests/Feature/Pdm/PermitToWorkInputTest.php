@@ -5,6 +5,7 @@ namespace Tests\Feature\Pdm;
 use App\Enums\RoleName;
 use App\Http\Controllers\Pdm\PermitToWorkController;
 use App\Http\Controllers\PublicMediaController;
+use App\Models\OperasiPermitToWork;
 use App\Models\PdmPermitToWork;
 use App\Models\Unit;
 use App\Services\Pdm\PdmDocumentBuilder;
@@ -16,6 +17,9 @@ use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
+/**
+ * PdM reads the Permit to Work of Operasi (user, 2027-01-02): "tarik saja data operasi".
+ */
 class PermitToWorkInputTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
@@ -33,6 +37,15 @@ class PermitToWorkInputTest extends TestCase
         return UploadedFile::fake()->image($name, 320, 240);
     }
 
+    /** @param  array<string, mixed>  $attributes */
+    private function operasiPermit(Unit $unit, int $no, array $attributes = []): OperasiPermitToWork
+    {
+        return OperasiPermitToWork::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'no_urut' => $no,
+            'uraian' => "PTW Operasi {$no}", 'tanggal' => sprintf('2026-08-%02d', $no), 'status' => 'open', ...$attributes,
+        ]);
+    }
+
     public function test_the_page_shows_thirty_numbered_rows(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
@@ -44,28 +57,28 @@ class PermitToWorkInputTest extends TestCase
                 ->component('pdm/input/permit-to-work/index')
                 ->has('rows', PermitToWorkController::MIN_ROWS)
                 ->where('rows.29', ['id' => null, 'no_urut' => 30, 'uraian' => '', 'tanggal' => '', 'status' => 'open', 'eviden' => null, 'eviden_url' => null])
-                ->where('can_write', true),
+                ->where('own_rows', false),
             );
     }
 
     public function test_blank_rows_are_skipped_and_permits_renumbered(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
+        $this->operasiPermit($unit, 1, ['status' => 'close']);
+        $this->operasiPermit($unit, 2, ['uraian' => '', 'tanggal' => null]);
+        $this->operasiPermit($unit, 3);
+        // Another unit and another month stay out.
+        $this->operasiPermit(Unit::factory()->create(['is_active' => true]), 4);
+        $this->operasiPermit($unit, 5, ['month' => 7, 'tanggal' => '2026-07-05']);
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))
-            ->post(route('pdm.input.permit-to-work.store'), [
-                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-                'rows' => [
-                    ['uraian' => 'Pengukuran vibrasi mesin #1', 'tanggal' => '2026-08-04', 'status' => 'close', 'eviden_file' => $this->photo()],
-                    ['uraian' => '', 'tanggal' => null, 'status' => 'open'],
-                    ['uraian' => 'Sampling oli trafo', 'tanggal' => '2026-08-10', 'status' => 'open', 'eviden_file' => $this->photo()],
-                ],
-            ])
-            ->assertRedirect()->assertSessionHasNoErrors();
+            ->get(route('pdm.input.permit-to-work.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->has('rows', PermitToWorkController::MIN_ROWS)->where('own_rows', false)
+                ->where('rows', fn ($rows): bool => collect($rows)->where('uraian', '!=', '')
+                    ->map(fn ($row): array => [$row['no_urut'], $row['uraian'], $row['tanggal'], $row['status']])->values()->all()
+                    === [[1, 'PTW Operasi 1', '2026-08-01', 'close'], [2, 'PTW Operasi 3', '2026-08-03', 'open']]));
 
-        $permits = PdmPermitToWork::query()->where('unit_id', $unit->id)->orderBy('no_urut')->get();
-        $this->assertSame([1, 2], $permits->pluck('no_urut')->all());
-        $this->assertSame(['close', 'open'], $permits->pluck('status')->all());
+        $this->assertSame([1, 1], array_values(array_intersect_key(app(PermitToWorkController::class)->pdfView($unit, 8, 2026)[1], ['totalOpen' => 1, 'totalClose' => 1])));
     }
 
     public function test_the_pdf_is_portrait_like_the_form(): void
@@ -82,36 +95,31 @@ class PermitToWorkInputTest extends TestCase
         $this->assertSame('P', $reader->getTemplateSize($reader->importPage(1))['orientation']);
     }
 
-    public function test_deleting_a_saved_permit_row_removes_it_from_database(): void
+    public function test_what_operasi_changes_or_deletes_follows_at_once(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
-        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $operasi = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $save = fn (array ...$rows) => $this->actingAs($operasi)->post(route('operasi.input.permit-to-work.store'), $period + ['rows' => $rows])->assertSessionHasNoErrors();
+        $shown = function () use ($pdm, $period): array {
+            $rows = $this->actingAs($pdm)->get(route('pdm.input.permit-to-work.index', $period))->assertOk()->inertiaProps('rows');
 
-        $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), [
-            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => [
-                ['uraian' => 'PTW #1 Dihapus', 'tanggal' => '2026-08-04', 'status' => 'open', 'eviden_file' => $this->photo()],
-                ['uraian' => 'PTW #2 Disimpan', 'tanggal' => '2026-08-05', 'status' => 'close', 'eviden_file' => $this->photo()],
-            ],
-        ])->assertRedirect()->assertSessionHasNoErrors();
-        [$removed, $kept] = PdmPermitToWork::query()->orderBy('no_urut')->get()->all();
+            return collect($rows)->where('uraian', '!=', '')->map(fn (array $row): array => [$row['uraian'], $row['status']])->values()->all();
+        };
 
-        $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), [
-            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => [
-                // As the page sends it: the cleared row stays in place, the next one keeps its photo.
-                ['id' => $removed->id, 'uraian' => '', 'tanggal' => null, 'status' => 'open', 'eviden' => null],
-                ['id' => $kept->id, 'uraian' => 'PTW #2 Disimpan', 'tanggal' => '2026-08-05', 'status' => 'close', 'eviden' => $kept->eviden],
-            ],
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        $save(
+            ['no_urut' => 1, 'uraian' => 'Dihapus', 'tanggal' => '2026-08-04', 'status' => 'open', 'eviden_file' => $this->photo()],
+            ['no_urut' => 2, 'uraian' => 'Disimpan', 'tanggal' => '2026-08-05', 'status' => 'open', 'eviden_file' => $this->photo()],
+        );
+        $this->assertSame([['Dihapus', 'open'], ['Disimpan', 'open']], $shown());
 
-        $permits = PdmPermitToWork::query()->where('unit_id', $unit->id)->orderBy('no_urut')->get();
-        $this->assertCount(1, $permits);
-        $this->assertSame('PTW #2 Disimpan', $permits[0]->uraian);
-        $this->assertSame(1, $permits[0]->no_urut);
-        $this->assertSame($kept->eviden, $permits[0]->eviden);
-        Storage::disk('public')->assertMissing($removed->eviden);
-        Storage::disk('public')->assertExists($kept->eviden);
+        $kept = OperasiPermitToWork::query()->where('no_urut', 2)->sole();
+        $save(
+            ['no_urut' => 1, 'uraian' => '', 'tanggal' => null, 'status' => 'open', 'eviden' => null],
+            ['no_urut' => 2, 'uraian' => 'Disimpan', 'tanggal' => '2026-08-05', 'status' => 'close', 'eviden' => $kept->eviden],
+        );
+        $this->assertSame([['Disimpan', 'close']], $shown());
     }
 
     public function test_the_eviden_photo_opens_on_the_page_and_is_printed(): void
@@ -120,15 +128,10 @@ class PermitToWorkInputTest extends TestCase
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
         $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
 
-        $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), $period + [
-            'rows' => [['uraian' => 'Pengukuran vibrasi', 'tanggal' => '2026-08-04', 'status' => 'close', 'eviden_file' => $this->photo()]],
-        ])->assertSessionHasNoErrors();
-
-        $permit = PdmPermitToWork::query()->sole();
+        $permit = $this->operasiPermit($unit, 1, ['eviden' => $this->photo()->store("operasi-ptw/{$unit->id}", 'public')]);
         $url = PublicMediaController::url((string) $permit->eviden);
-        $this->assertStringStartsWith("pdm/permit-to-work/{$unit->id}/", (string) $permit->eviden);
 
-        $this->get(route('pdm.input.permit-to-work.index', $period))->assertOk()
+        $this->actingAs($user)->get(route('pdm.input.permit-to-work.index', $period))->assertOk()
             ->assertInertia(fn ($page) => $page->where('rows.0.id', $permit->id)->where('rows.0.eviden', $permit->eviden)->where('rows.0.eviden_url', $url));
         $this->get($url)->assertOk()->assertHeader('content-type', 'image/jpeg');
 
@@ -141,40 +144,35 @@ class PermitToWorkInputTest extends TestCase
 
         // The Laporan PdM holds the photo as a link; only its PDF embeds it.
         $part = collect(app(PdmDocumentBuilder::class)->build($unit, 8, 2026)['parts'])->firstWhere('key', 'permit-to-work');
+        $this->assertTrue($part['saved']);
         $this->assertStringContainsString('src="'.$url.'"', $part['body']);
     }
 
-    public function test_a_photo_is_replaced_and_a_path_of_another_month_is_refused(): void
+    public function test_a_month_without_ptw_of_operasi_keeps_showing_what_pdm_saved_before(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
-        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
-        $save = fn (int $month, array $row) => $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), [
-            'unit_id' => $unit->id, 'month' => $month, 'year' => 2026,
-            'rows' => [['uraian' => 'Sampling oli', 'tanggal' => "2026-0{$month}-05", 'status' => 'open', ...$row]],
-        ]);
+        $own = PdmPermitToWork::factory()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'no_urut' => 1, 'uraian' => 'Isian PdM lama']);
+        $page = fn () => $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))
+            ->get(route('pdm.input.permit-to-work.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))->assertOk();
 
-        $save(7, ['eviden_file' => $this->photo()])->assertSessionHasNoErrors();
-        $july = PdmPermitToWork::query()->where('month', 7)->sole();
-        $save(8, ['eviden' => $july->eviden])->assertSessionHasErrors('rows.0.eviden');
-        $save(8, ['eviden_file' => UploadedFile::fake()->create('dokumen.pdf', 20, 'application/pdf')])
-            ->assertSessionHasErrors(['rows.0.eviden_file' => 'Eviden PTW harus berupa foto.']);
+        $page()->assertInertia(fn ($page) => $page->where('rows.0.uraian', 'Isian PdM lama')->where('own_rows', true));
 
-        $save(7, ['id' => $july->id, 'eviden' => $july->eviden, 'eviden_file' => $this->photo('baru.jpg')])->assertSessionHasNoErrors();
-        $replaced = PdmPermitToWork::query()->where('month', 7)->sole();
-        $this->assertNotSame($july->eviden, $replaced->eviden);
-        Storage::disk('public')->assertMissing($july->eviden);
-        Storage::disk('public')->assertExists($replaced->eviden);
+        $this->operasiPermit($unit, 3);
+        $page()->assertInertia(fn ($page) => $page->where('rows.0.uraian', 'PTW Operasi 3')->where('rows.1.uraian', '')->where('own_rows', false));
+        // Left out, not deleted.
+        $this->assertModelExists($own);
     }
 
-    public function test_an_invalid_status_is_rejected(): void
+    public function test_pdm_does_not_save_permits_of_its_own(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))
-            ->post(route('pdm.input.permit-to-work.store'), [
+            ->post(route('pdm.input.permit-to-work.index'), [
                 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-                'rows' => [['uraian' => 'x', 'status' => 'pending']],
+                'rows' => [['uraian' => 'x', 'status' => 'open', 'eviden_file' => $this->photo()]],
             ])
-            ->assertSessionHasErrors('rows.0.status');
+            ->assertStatus(405);
+        $this->assertDatabaseEmpty('pdm_permit_to_works');
     }
 }

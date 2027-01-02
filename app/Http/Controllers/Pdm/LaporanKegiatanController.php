@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pdm;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
@@ -114,7 +115,7 @@ class LaporanKegiatanController extends Controller
         $savedPhotos = $existing->clone()->pluck('photos')->flatten()->filter()->unique()->values()->all();
         $entries = array_values($validated['entries']);
         // Every kegiatan needs a foto eviden (user, 2026-12-28).
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::PdmLaporanKegiatan);
         $savedWithout = $existing->clone()->get(['id', 'photos'])->filter(fn (PdmLaporanKegiatan $entry): bool => empty($entry->photos))->modelKeys();
         foreach ($entries as $index => $entry) {
             $judul = collect($entry['groups'])->flatMap(fn (array $group): array => [$group['judul'] ?? null, $group['mesin'] ?? null, ...($group['uraian'] ?? [])])

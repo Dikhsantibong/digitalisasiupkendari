@@ -5,6 +5,7 @@ import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
 import {
     isPtwFilled,
     PermitToWorkPage,
+    ptwSource,
 } from '@/components/operasi/permit-to-work-page';
 import type { PtwRow } from '@/components/operasi/permit-to-work-page';
 import { downloadLogistikFormWorkbook } from '@/lib/logistik-form-excel';
@@ -25,7 +26,7 @@ const fromFormRow = (row: FormRow, index: number): PtwRow => ({
     eviden_url: row.image_urls.eviden ?? null,
 });
 
-/** The ticks only on a filled row: a tick alone would save a blank one. */
+/** The ticks only on a filled row. */
 const toFormData = (row: PtwRow) => ({
     uraian: row.uraian || null,
     tanggal: row.tanggal || null,
@@ -34,18 +35,10 @@ const toFormData = (row: PtwRow) => ({
     eviden: row.eviden ?? null,
 });
 
-const toPayload = (row: PtwRow) => ({
-    id: row.id ?? null,
-    section: SECTION,
-    data: toFormData(row),
-    ...(row.eviden_file ? { files: { eviden: row.eviden_file } } : {}),
-});
-
 const toFormRow = (row: PtwRow): FormRow => ({
     section: SECTION,
     data: toFormData(row),
     image_urls: row.eviden_url ? { eviden: row.eviden_url } : {},
-    files: row.eviden_file ? { eviden: row.eviden_file } : {},
 });
 
 /**
@@ -59,8 +52,8 @@ export default function PermitToWorkInput({
     options,
     rows: formRows,
     summary,
-    can_write,
-}: LogistikFormInputPageProps) {
+    own_rows,
+}: LogistikFormInputPageProps & { own_rows: boolean }) {
     const rows = useMemo(() => formRows.map(fromFormRow), [formRows]);
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} Tahun ${filters.year}`;
 
@@ -69,10 +62,9 @@ export default function PermitToWorkInput({
             filters={filters}
             rows={rows}
             options={options}
-            can_write={can_write}
-            description={`${form.description} — ${unit.name} · ${periodLabel}.`}
+            can_write={false}
+            description={`${ptwSource('Logistik', own_rows)} ${unit.name} · ${periodLabel}.`}
             indexUrl={formRoutes.index(FORM).url}
-            storeUrl={formRoutes.store(FORM).url}
             pdfUrl={
                 formRoutes.pdf(FORM, {
                     query: {
@@ -82,8 +74,9 @@ export default function PermitToWorkInput({
                     },
                 }).url
             }
-            toPayload={toPayload}
             division={{
+                name: 'Logistik',
+                ownRows: own_rows,
                 backUrl: logistikInput.index().url,
                 exportExcel: (current) =>
                     downloadLogistikFormWorkbook(

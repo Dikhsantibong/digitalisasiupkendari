@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
@@ -150,6 +151,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
 
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('k3-patrol-security');
     const [dirty, setDirty] = useState(false);
     const [nextKey, setNextKey] = useState(initialRecord.items.length + 10);
     const [keptEvidence, setKeptEvidence] = useState<EvidenceItem[]>(
@@ -479,14 +481,15 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <p
-                        className={`text-xs font-semibold text-foreground ${REQUIRED_MARK}`}
+                        className={`text-xs font-semibold text-foreground ${evidenceRequired ? REQUIRED_MARK : ''}`}
                     >
                         Foto Eviden Patrol Check Security ({totalPhotos}/
                         {MAX_EVIDENCE})
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                        Unggah dokumentasi patroli keamanan (wajib, maksimal{' '}
-                        {MAX_EVIDENCE} foto).
+                        Unggah dokumentasi patroli keamanan (
+                        {evidenceRequired ? 'wajib, ' : ''}maksimal {MAX_EVIDENCE}{' '}
+                        foto).
                     </p>
                 </div>
                 {can_write && totalPhotos < MAX_EVIDENCE && (

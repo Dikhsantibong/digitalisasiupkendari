@@ -7,7 +7,6 @@ use App\Http\Controllers\Logistik\FormController;
 use App\Http\Controllers\Logistik\InstruksiKerjaController;
 use App\Http\Controllers\Logistik\JadwalSheetController;
 use App\Http\Controllers\Logistik\RekomendasiController;
-use App\Models\LogistikFormRow;
 use App\Models\LogistikJadwalRow;
 use App\Models\LogistikRekomendasi;
 use App\Models\Unit;
@@ -161,7 +160,7 @@ class LogistikDocumentBuilder
                 'key' => 'form-'.$form->key(),
                 'title' => $form->title(),
                 'orientation' => $form->orientation(),
-                'saved' => LogistikFormRow::query()->where('unit_id', $unit->id)->where('form', $form->key())->where('year', $year)->where('month', $month)->exists(),
+                'saved' => app(LogistikFormRows::class)->entries($form, $unit, $month, $year)->isNotEmpty(),
                 'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, embedImages: false),
             ], LogistikForms::all()),
             ...$this->instruksiKerjaSources($unit, $month, $year),

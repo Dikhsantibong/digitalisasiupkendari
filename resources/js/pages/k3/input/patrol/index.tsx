@@ -26,6 +26,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -99,6 +100,7 @@ export default function PatrolInput({
     const [uploads, setUploads] = useState<File[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('k3-patroli');
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     // Phone (user, 2026-11-27): one location's month on its own screen.
@@ -313,13 +315,14 @@ export default function PatrolInput({
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <p
-                        className={`text-xs font-semibold text-foreground ${REQUIRED_MARK}`}
+                        className={`text-xs font-semibold text-foreground ${evidenceRequired ? REQUIRED_MARK : ''}`}
                     >
                         Foto Eviden Patroli Keamanan ({totalPhotos}/
                         {MAX_EVIDENCE})
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                        Unggah dokumentasi patroli keamanan (wajib, maksimal{' '}
+                        Unggah dokumentasi patroli keamanan (
+                        {evidenceRequired ? 'wajib, ' : ''}maksimal{' '}
                         {MAX_EVIDENCE} foto).
                     </p>
                 </div>

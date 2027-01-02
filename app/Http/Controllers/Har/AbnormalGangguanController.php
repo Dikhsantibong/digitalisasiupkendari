@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
@@ -106,7 +107,7 @@ class AbnormalGangguanController extends Controller
 
         $input = $this->validated($request);
         // Every laporan needs its foto eviden (user, 2026-12-28).
-        (new RequiredEvidence)->photo('eviden', '', RequiredEvidence::kept($input, $input['eviden_file'] ?? null, null))->validate();
+        (new RequiredEvidence(EvidenceInput::HarAbnormal))->photo('eviden', '', RequiredEvidence::kept($input, $input['eviden_file'] ?? null, null))->validate();
         $values = $this->normalize($input);
         $date = Carbon::parse($values['tanggal']);
 
@@ -139,7 +140,7 @@ class AbnormalGangguanController extends Controller
         $date = Carbon::parse($values['tanggal']);
         $moved = $date->year !== $kondisiAbnormal->year || $date->month !== $kondisiAbnormal->month;
         $previousEviden = $kondisiAbnormal->eviden;
-        (new RequiredEvidence)
+        (new RequiredEvidence(EvidenceInput::HarAbnormal))
             ->photo('eviden', '', RequiredEvidence::kept($input, $input['eviden_file'] ?? null, $previousEviden), $previousEviden === null)
             ->validate();
 
@@ -250,7 +251,7 @@ class AbnormalGangguanController extends Controller
             abort_if($record !== null && ! $this->canEdit($user, $record), 403);
         }
 
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::HarAbnormal);
         foreach ($validated['rows'] ?? [] as $index => $row) {
             $record = $existing->get((int) ($rows[$index]['id'] ?? 0));
             $evidence->photo(

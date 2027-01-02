@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Logistik;
 
 use App\Casts\DayList;
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\HandlesLogistikInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
@@ -517,12 +518,13 @@ class JadwalSheetController extends Controller
      */
     private function requirePhotos(Request $request, string $jadwal, array $rows, array $validColumns, Collection $saved): void
     {
-        $code = LogistikJadwal::layout($jadwal) === 'patrol' ? 'T' : 'D';
+        $layout = LogistikJadwal::layout($jadwal);
+        $code = $layout === 'patrol' ? 'T' : 'D';
         $marked = fn (?array $days): array => array_map(strval(...), array_keys(array_filter($days ?? [], fn (?string $day): bool => $day === $code)));
         $key = fn (?string $section, ?string $nama): string => $section.'::'.trim((string) $nama);
         $previous = $saved->keyBy(fn (LogistikJadwalRow $row): string => $key($row->section, $row->nama));
 
-        $check = new RequiredEvidence;
+        $check = new RequiredEvidence(EvidenceInput::from("logistik-{$layout}"));
         foreach ($rows as $index => $row) {
             $days = array_intersect($marked($row['days'] ?? null), $validColumns);
             if ($days === []) {

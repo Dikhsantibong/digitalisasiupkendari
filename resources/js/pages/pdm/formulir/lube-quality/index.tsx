@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { Button } from '@/components/ui/button';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import pdmFormulir from '@/routes/pdm/formulir';
@@ -11,6 +12,7 @@ import lubeQualityRoutes from '@/routes/pdm/formulir/lube-quality';
 type Props = PdmFormulirProps & { photo_url: string | null };
 
 export default function LubeQualityPage(props: Props) {
+    const evidenceRequired = useEvidenceRequired('pdm-kualitas-pelumas');
     const [photo, setPhoto] = useState<File | null>(null);
     const [removePhoto, setRemovePhoto] = useState(false);
     const preview = photo ? URL.createObjectURL(photo) : removePhoto ? null : props.photo_url;
@@ -78,7 +80,7 @@ export default function LubeQualityPage(props: Props) {
             extraPayload={() => ({ ...(photo ? { photo } : {}), remove_photo: removePhoto && !photo ? 1 : 0 })}
             extra={({ canWrite, markDirty }) => (
                 <section className="flex flex-col gap-2">
-                    <h2 className={`text-sm font-semibold text-foreground ${REQUIRED_MARK}`}>Foto Sampel / Hasil Scan</h2>
+                    <h2 className={`text-sm font-semibold text-foreground ${evidenceRequired ? REQUIRED_MARK : ''}`}>Foto Sampel / Hasil Scan</h2>
                     {preview ? (
                         <img data-photo src={preview} alt="Foto sampel pelumas" className="max-h-64 w-fit rounded-md border border-border object-contain" />
                     ) : (

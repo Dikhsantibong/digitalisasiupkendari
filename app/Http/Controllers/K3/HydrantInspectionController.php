@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
@@ -83,7 +84,7 @@ class HydrantInspectionController extends Controller
 
         // Every inspeksi needs its foto (user, 2026-12-28).
         $saved = K3HydrantInspection::query()->where('unit_id', $unit->id)->whereIn('id', array_filter(array_column($validated['rows'] ?? [], 'id')))->get()->keyBy('id');
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::K3Hydrant);
         foreach ($validated['rows'] ?? [] as $index => $row) {
             if (collect($row)->only(['lokasi', 'jenis', 'tanggal', 'hose', 'nozzle', 'box', 'tekanan'])->every(fn ($value): bool => blank($value))) {
                 continue;

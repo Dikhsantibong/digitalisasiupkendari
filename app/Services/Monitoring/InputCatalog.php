@@ -62,6 +62,9 @@ class InputCatalog
         ...self::STAND_BBM,
     ];
 
+    /** PdM and Logistik show the Permit to Work of Operasi (user, 2027-01-02). */
+    private const PTW_OPERASI = [['table' => 'operasi_permit_to_works', 'kind' => 'month']];
+
     private const OPNAME_PELUMAS = ['table' => 'operator_opnames', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['jenis' => 'pelumas']];
 
     private const PEMAKAIAN_PELUMAS = [['table' => 'operasi_pemakaian_pelumas', 'kind' => 'month'], self::OPNAME_PELUMAS];
@@ -308,7 +311,7 @@ class InputCatalog
                     ...($sheet === 'shift' ? ['sources' => [['derived' => 'logistik_shift_attendance']]] : []),
                 ],
             ), array_keys(LogistikJadwal::SHEETS)),
-            ...array_map(fn ($form): array => $this->entry('logistik', 'logistik_form_rows', $form->title(), 'logistik.input.form.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), LogistikForms::all()),
+            ...array_map(fn ($form): array => $this->entry('logistik', 'logistik_form_rows', $form->title(), 'logistik.input.form.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()], ...($form->fromOperasi() ? ['sources' => self::PTW_OPERASI] : [])]), LogistikForms::all()),
             $this->entry('logistik', 'logistik_rekomendasis', 'Rekomendasi', 'logistik.input.rekomendasi.index', 'month'),
 
             // PdM & Maturity Level.
@@ -320,7 +323,7 @@ class InputCatalog
                 ['pdm_jadwal_piket_on_calls', 'Jadwal Piket On Call PdM', 'pdm.jadwal.piket-on-call.index'],
                 ['pdm_kesiapan_apds', 'Kesiapan APD', 'pdm.input.kesiapan-apd.index'],
                 ['pdm_sample_monitorings', 'Monitoring Sample', 'pdm.input.sample-monitoring.index'],
-                ['pdm_permit_to_works', 'Permit to Work', 'pdm.input.permit-to-work.index'],
+                ['pdm_permit_to_works', 'Permit to Work', 'pdm.input.permit-to-work.index', self::PTW_OPERASI],
                 ['pdm_realisasi_prediktifs', 'Realisasi Prediktif', 'pdm.input.realisasi-prediktif.index'],
                 ['pdm_laporan_kegiatans', 'Laporan Kegiatan PdM', 'pdm.input.laporan-kegiatan.index'],
             ]),

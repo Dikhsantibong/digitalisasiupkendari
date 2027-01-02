@@ -34,6 +34,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDragCells } from '@/hooks/use-drag-cells';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
     buildDocumentHeader,
@@ -95,7 +96,7 @@ type Props = {
     options: {
         units: IdName[];
         years: number[];
-        /** PIC choices of "Tambah Personil": Pemeliharaan, PdM, Logistik and the Project Leader. */
+        /** PIC choices of "Tambah Personil": only divisi Pemeliharaan. */
         pic_candidates?: PicCandidate[];
     };
     days: DayInfo[];
@@ -349,6 +350,7 @@ return;
             {
                 preserveScroll: true,
                 onSuccess: () => setDirty(false),
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );
@@ -1214,9 +1216,8 @@ return;
                             Tambah Personil Piket On Call
                         </DialogTitle>
                         <DialogDescription>
-                            Pilih personil Pemeliharaan, PdM, Logistik, atau
-                            Project Leader untuk daftar jadwal siaga on call
-                            unit {unit.name}.
+                            Pilih personil Pemeliharaan untuk daftar jadwal
+                            siaga on call unit {unit.name}.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1259,8 +1260,9 @@ return;
                             </Select>
                             {picCandidates.length === 0 && (
                                 <p className="text-xs text-muted-foreground">
-                                    Semua personil unit ini sudah ada di jadwal.
-                                    Nama lain bisa diketik di bawah.
+                                    Semua personil Pemeliharaan unit ini sudah
+                                    ada di jadwal. Yang belum punya Data Pegawai
+                                    bisa diketik di bawah.
                                 </p>
                             )}
                         </div>

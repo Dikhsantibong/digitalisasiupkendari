@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
@@ -81,7 +82,7 @@ class CctvListController extends Controller
 
         // Every CCTV needs its foto terpasang, and its foto tampilan while it is on (user, 2026-12-28).
         $saved = K3CctvList::query()->where('unit_id', $unit->id)->whereIn('id', array_filter(array_column($validated['rows'] ?? [], 'id')))->get()->keyBy('id');
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::K3CctvTerpasang);
         foreach ($validated['rows'] ?? [] as $index => $row) {
             if (blank($row['no_cctv'] ?? null) && blank($row['titik_lokasi'] ?? null) && blank($row['tanggal'] ?? null)) {
                 continue;
@@ -90,7 +91,7 @@ class CctvListController extends Controller
             $name = 'baris '.($index + 1).(filled($row['no_cctv'] ?? null) ? " ({$row['no_cctv']})" : '');
             $evidence->photo("rows.{$index}.foto_terpasang", "foto terpasang {$name}", filled($row['foto_terpasang'] ?? null), $old !== null && blank($old->foto_terpasang));
             if (($row['status'] ?? 'on') === 'on') {
-                $evidence->photo("rows.{$index}.foto_tampilan", "foto tampilan {$name}", filled($row['foto_tampilan'] ?? null), $old?->status === 'on' && blank($old->foto_tampilan));
+                $evidence->photo("rows.{$index}.foto_tampilan", "foto tampilan {$name}", filled($row['foto_tampilan'] ?? null), $old?->status === 'on' && blank($old->foto_tampilan), EvidenceInput::K3CctvTampilan);
             }
         }
         $evidence->validate();

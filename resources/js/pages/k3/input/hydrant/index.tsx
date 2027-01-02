@@ -20,6 +20,7 @@ import {
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { REQUIRED_MARK } from '@/lib/required-mark';
@@ -78,6 +79,7 @@ export default function HydrantInput({
 }: Props) {
     const [rows, setRows] = useState<Row[]>(initial.map(toRow));
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('k3-hydrant');
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -207,7 +209,7 @@ export default function HydrantInput({
             key: 'foto',
             label: 'Foto',
             type: 'custom',
-            required: true,
+            required: evidenceRequired,
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto}
@@ -215,7 +217,7 @@ export default function HydrantInput({
                     uploadUrl={hydrant.upload().url}
                     label="Foto hydrant"
                     canWrite={!disabled}
-                    required
+                    required={evidenceRequired}
                 />
             ),
             group: 'Dokumentasi',
@@ -385,7 +387,15 @@ export default function HydrantInput({
                                     <th>Box</th>
                                     <th>Tekanan</th>
                                     <th className="text-left">Keterangan</th>
-                                    <th className={REQUIRED_MARK}>Foto</th>
+                                    <th
+                                        className={
+                                            evidenceRequired
+                                                ? REQUIRED_MARK
+                                                : undefined
+                                        }
+                                    >
+                                        Foto
+                                    </th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
                                     )}
@@ -446,7 +456,7 @@ export default function HydrantInput({
                                                     label="Foto hydrant"
                                                     canWrite={can_write}
                                                     size="sm"
-                                                    required
+                                                    required={evidenceRequired}
                                                 />
                                             </td>
                                             {can_write && (

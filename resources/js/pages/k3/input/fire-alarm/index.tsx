@@ -20,6 +20,7 @@ import {
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { REQUIRED_MARK } from '@/lib/required-mark';
@@ -72,6 +73,7 @@ export default function FireAlarmInput({
 }: Props) {
     const [rows, setRows] = useState<Row[]>(initial.map(toRow));
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('k3-fire-alarm');
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -179,7 +181,7 @@ export default function FireAlarmInput({
             key: 'foto_eviden',
             label: 'Eviden Foto',
             type: 'custom',
-            required: true,
+            required: evidenceRequired,
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto_eviden}
@@ -187,7 +189,7 @@ export default function FireAlarmInput({
                     uploadUrl={fireAlarm.upload().url}
                     label="Eviden foto"
                     canWrite={!disabled}
-                    required
+                    required={evidenceRequired}
                 />
             ),
             span: 2,
@@ -371,7 +373,15 @@ export default function FireAlarmInput({
                                     <th>Kondisi</th>
                                     <th>Panel Indikator</th>
                                     <th className="text-left">Keterangan</th>
-                                    <th className={REQUIRED_MARK}>Eviden Foto</th>
+                                    <th
+                                        className={
+                                            evidenceRequired
+                                                ? REQUIRED_MARK
+                                                : undefined
+                                        }
+                                    >
+                                        Eviden Foto
+                                    </th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
                                     )}
@@ -431,7 +441,7 @@ export default function FireAlarmInput({
                                                     label="Eviden foto"
                                                     canWrite={can_write}
                                                     size="sm"
-                                                    required
+                                                    required={evidenceRequired}
                                                 />
                                             </td>
                                             {can_write && (

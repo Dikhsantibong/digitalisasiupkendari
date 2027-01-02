@@ -9,6 +9,7 @@ import {
     Building2,
     CalendarCheck,
     CalendarRange,
+    Camera,
     ClipboardCheck,
     ClipboardList,
     Fingerprint,
@@ -89,6 +90,7 @@ import announcements from '@/routes/admin/announcements';
 import attendanceLocations from '@/routes/admin/attendance-locations';
 import broadcastRoutes from '@/routes/admin/broadcast';
 import employees from '@/routes/admin/employees';
+import evidenceSettings from '@/routes/admin/evidence-settings';
 import adminFeedbackRoutes from '@/routes/admin/feedback';
 import machines from '@/routes/admin/machines';
 import maintenance from '@/routes/admin/maintenance';
@@ -939,6 +941,11 @@ export function AppSidebar() {
                     title: 'Pengaturan Notifikasi',
                     href: reminderSettings.index(),
                     icon: BellRing,
+                },
+                can('setting.manage') && {
+                    title: 'Pengaturan Eviden',
+                    href: evidenceSettings.index(),
+                    icon: Camera,
                 },
                 isSuperAdmin && {
                     title: 'Banner Pemberitahuan',

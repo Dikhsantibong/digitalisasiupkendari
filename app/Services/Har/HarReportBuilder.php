@@ -9,6 +9,7 @@ use App\Enums\SchedulePlanType;
 use App\Enums\WoWaitingReason;
 use App\Http\Controllers\Har\JadwalHarianController;
 use App\Http\Controllers\Har\JadwalPatrolCheckController;
+use App\Http\Controllers\Har\JadwalPiketOnCallController;
 use App\Models\Employee;
 use App\Models\HarAxialConrod;
 use App\Models\HarBatteryVoltage;
@@ -991,51 +992,9 @@ class HarReportBuilder
             ];
         })->all();
 
-        // 3. PIKET ON CALL
-        $piketRecords = HarJadwalPiketOnCall::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->orderBy('id')
-            ->get();
-
-        if ($piketRecords->isEmpty()) {
-            $employees = Employee::query()
-                ->where('unit_id', $unit->id)
-                ->where('is_active', true)
-                ->where('position', 'not like', '%manager%')
-                ->where('position', 'not like', '%manajer%')
-                ->where('position', 'not like', '%staf%')
-                ->where('position', 'not like', '%staff%')
-                ->where('position', 'not like', '%team leader%')
-                ->where('position', 'not like', '%tl %')
-                ->where('position', 'not like', 'tl%')
-                ->orderByRaw('regu is null, regu')
-                ->orderBy('name')
-                ->get(['id', 'name', 'nip', 'position', 'regu']);
-
-            $piketRawRows = $employees->map(function (Employee $emp, int $idx): array {
-                return [
-                    'id' => null,
-                    'employee_id' => $emp->id,
-                    'nama' => $emp->name,
-                    'no_hp' => '',
-                    'kategori' => $idx >= 3 ? 'HARLIS' : 'HARMES',
-                    'target' => 15,
-                    'piket' => [],
-                ];
-            })->all();
-        } else {
-            $piketRawRows = $piketRecords->map(fn (HarJadwalPiketOnCall $r): array => [
-                'id' => $r->id,
-                'employee_id' => $r->employee_id,
-                'nama' => $r->nama,
-                'no_hp' => $r->no_hp ?? '',
-                'kategori' => $r->kategori ?: 'HARMES',
-                'target' => $r->target ?? 15,
-                'piket' => $r->piket ?? [],
-            ])->all();
-        }
+        // 3. PIKET ON CALL — the rows of the jadwal page: Pemeliharaan personnel only.
+        $piketRawRows = app(JadwalPiketOnCallController::class)->rows($unit, $year, $month);
+        $piketSaved = collect($piketRawRows)->contains(fn (array $row): bool => $row['id'] !== null);
 
         $piketCategories = collect($piketRawRows)->groupBy(fn ($item) => strtoupper(trim((string) ($item['kategori'] ?? 'LAINNYA'))));
         $romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
@@ -1071,6 +1030,7 @@ class HarReportBuilder
 
         // 4. PATROL CHECK — the rows of the jadwal page: Harmes / Harlist only, realisasi also from the input.
         $patrolRows = app(JadwalPatrolCheckController::class)->rows($unit, $year, $month);
+        $patrolMachines = app(JadwalPatrolCheckController::class)->machines($unit, $year, $month);
         $totalRencanaPatrol = array_sum(array_map(fn (array $row): int => count($row['rencana']), $patrolRows));
         $totalRealisasiPatrol = array_sum(array_map(fn (array $row): int => count($row['realisasi']), $patrolRows));
         $patrolSaved = $totalRealisasiPatrol > 0 || HarJadwalPatrolCheck::query()
@@ -1204,12 +1164,13 @@ class HarReportBuilder
                 'rows' => $p0p5Rows,
             ],
             'piket_on_call' => [
-                'saved' => $piketRecords->isNotEmpty(),
+                'saved' => $piketSaved,
                 'groups' => $piketGroups,
             ],
             'patrol_check' => [
                 'saved' => $patrolSaved,
                 'rows' => $patrolRows,
+                'machines' => $patrolMachines,
                 'target_working_days' => $targetWorkingDays,
                 'total_rencana' => $totalRencanaPatrol,
                 'total_realisasi' => $totalRealisasiPatrol,

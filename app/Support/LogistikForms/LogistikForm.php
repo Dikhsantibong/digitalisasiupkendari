@@ -57,6 +57,12 @@ abstract class LogistikForm
         return false;
     }
 
+    /** Whether the rows are those of Operasi: the page is read-only ({@see PermitToWorkForm}). */
+    public function fromOperasi(): bool
+    {
+        return false;
+    }
+
     /** What one row is, in the messages about its foto eviden ("PTW no. 3"). */
     public function entryName(): string
     {

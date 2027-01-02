@@ -9,6 +9,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\UserFeedback;
 use App\Services\AccessControl;
+use App\Services\EvidenceSettings;
 use App\Services\Impersonation;
 use App\Services\MaintenanceMode;
 use App\Services\Notifications\AttendanceReminders;
@@ -123,6 +124,8 @@ class HandleInertiaRequests extends Middleware
                     'push_configured' => $publicKey !== '' && $privateKey !== '',
                 ];
             },
+            // The foto eviden that are not wajib (Pengaturan Eviden); use-evidence-required.ts reads it for the red marks.
+            'optionalEvidence' => fn (): array => $user === null ? [] : app(EvidenceSettings::class)->optional(),
             'maintenance' => fn (): array => app(MaintenanceMode::class)->publicState(),
             'announcements' => fn (): array => $user === null ? [] : AnnouncementBanner::activeFor($user, $request),
         ];

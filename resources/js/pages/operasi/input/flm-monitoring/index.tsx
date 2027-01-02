@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
@@ -86,10 +87,6 @@ const isBlankRow = (row: FlmMonitoringRow) =>
         ([column]) =>
             !row[column] && !row[`${column}_url`] && !row[`${column}_file`],
     );
-
-/** The kondisi awal photo always, the kondisi akhir one once closed (user, 2026-12-28). */
-const needsPhoto = (row: FlmMonitoringRow, column: PhotoColumn) =>
-    column === 'foto_awal' || row.status === 'close';
 
 /**
  * A to-do link's day (user, 2026-12-22): open that day's finding, or a new
@@ -163,6 +160,14 @@ export default function OperasiFlmMonitoringInput({
         opened.open ?? (has_saved ? null : 0),
     );
     const compact = useCompactLayout();
+    const photoRequired: Record<PhotoColumn, boolean> = {
+        foto_awal: useEvidenceRequired('operasi-flm-awal'),
+        foto_akhir: useEvidenceRequired('operasi-flm-akhir'),
+    };
+    /** The kondisi awal photo always, the kondisi akhir one once closed (user, 2026-12-28). */
+    const needsPhoto = (row: FlmMonitoringRow, column: PhotoColumn) =>
+        photoRequired[column] &&
+        (column === 'foto_awal' || row.status === 'close');
     const { can } = usePermissions();
 
     // Desktop: the row a to-do link opened is scrolled into view (the phone opens its form instead).
@@ -784,7 +789,7 @@ export default function OperasiFlmMonitoringInput({
                                 {FLM_PHOTOS.map(([column, label]) => (
                                     <th
                                         key={column}
-                                        className={`${th} w-24 text-[10px] ${column === 'foto_awal' ? REQUIRED_MARK : ''}`}
+                                        className={`${th} w-24 text-[10px] ${column === 'foto_awal' && photoRequired.foto_awal ? REQUIRED_MARK : ''}`}
                                     >
                                         {label}
                                     </th>

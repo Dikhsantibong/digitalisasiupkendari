@@ -25,6 +25,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import {
     dailyProgress,
     jadwalProgress,
@@ -117,6 +118,7 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
         uploads,
     } = props;
     const layout = sheet.layout;
+    const evidenceRequired = useEvidenceRequired(`logistik-${layout}`);
     const isAutoShift = layout === 'shift';
     const effectiveCanWrite = canWrite && !isAutoShift;
     const [editing, setEditing] = useState(sheet.menu === 'input');
@@ -440,8 +442,10 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                                 <label
                                     className={cn(
                                         'flex size-16 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-input text-[10px] text-muted-foreground',
-                                        row.evidence.length + pending.length ===
-                                            0 &&
+                                        evidenceRequired &&
+                                            row.evidence.length +
+                                                pending.length ===
+                                                0 &&
                                             needsEvidence(layout, row.days) &&
                                             REQUIRED_BOX,
                                     )}

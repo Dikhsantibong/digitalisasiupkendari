@@ -2,6 +2,7 @@ import {
     BadgeCheck,
     BellRing,
     Building2,
+    Camera,
     ClipboardList,
     History,
     MessageSquareText,
@@ -28,6 +29,7 @@ import { OPERATOR_LOGSHEET_MENUS } from '@/layouts/mobile/menus/umum';
 import { UP_KENDARI_MENUS } from '@/layouts/mobile/menus/up-kendari';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import activityLogs from '@/routes/admin/activity-logs';
+import evidenceSettings from '@/routes/admin/evidence-settings';
 import adminFeedback from '@/routes/admin/feedback';
 import reminderSettings from '@/routes/admin/reminder-settings';
 import adminReward from '@/routes/admin/reward';
@@ -143,6 +145,18 @@ const REVIEW_MENUS: MobileMenu[] = [
         tone: 'bg-primary/10 text-primary',
         href: reminderSettings.index().url,
         component: 'admin/reminder-settings/index',
+        permission: 'setting.manage',
+    },
+    {
+        key: 'sa-pengaturan-eviden',
+        group: 'sa-review',
+        title: 'Pengaturan Eviden',
+        short: 'Atur Eviden',
+        description: 'Tentukan foto eviden yang wajib dan tidak wajib',
+        icon: Camera,
+        tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+        href: evidenceSettings.index().url,
+        component: 'admin/evidence-settings/index',
         permission: 'setting.manage',
     },
 ];

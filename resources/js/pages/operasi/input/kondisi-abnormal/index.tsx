@@ -50,6 +50,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
+import type { EvidenceInput } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmDelete } from '@/lib/confirm-dialog';
 import { downloadKondisiAbnormalWorkbook } from '@/lib/kondisi-abnormal-excel';
@@ -229,11 +231,14 @@ export function KondisiAbnormalInputView({
     today,
     routeMap = kondisiAbnormalRoutes,
     pageTitle = 'Kondisi Abnormal & Gangguan',
+    evidenceInput = 'operasi-abnormal',
 }: Props & {
     routeMap?: KondisiAbnormalRouteMap;
     pageTitle?: string;
+    evidenceInput?: EvidenceInput;
 }) {
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired(evidenceInput);
     const [editing, setEditing] = useState<Entry | 'new' | null>(null);
     const tindak = Object.entries(options.tindak_pendek) as [
         TindakKey,
@@ -444,6 +449,7 @@ export function KondisiAbnormalInputView({
                         defaultDate={defaultDate(filters, today)}
                         options={options}
                         routeMap={routeMap}
+                        evidenceRequired={evidenceRequired}
                         onClose={() => {
                             setEditing(null);
                             setNewFormKey((key) => key + 1);
@@ -500,6 +506,7 @@ export function KondisiAbnormalInputView({
                     canWrite={can_write}
                     defaultDate={defaultDate(filters, today)}
                     routeMap={routeMap}
+                    evidenceRequired={evidenceRequired}
                 />
 
                 {rekap_harian.length > 0 && (
@@ -655,6 +662,7 @@ function AbnormalSheet({
     canWrite,
     defaultDate: initialDate,
     routeMap,
+    evidenceRequired,
 }: {
     entries: Entry[];
     filters: Props['filters'];
@@ -662,6 +670,7 @@ function AbnormalSheet({
     canWrite: boolean;
     defaultDate: string;
     routeMap: KondisiAbnormalRouteMap;
+    evidenceRequired: boolean;
 }) {
     const [rows, setRows] = useState<SheetRow[]>(() => entries.map(toSheetRow));
     const [deletedIds, setDeletedIds] = useState<number[]>([]);
@@ -1056,7 +1065,7 @@ function AbnormalSheet({
                             </th>
                             <th
                                 rowSpan={2}
-                                className={`w-20 border border-black px-2 py-2 text-center dark:border-white ${REQUIRED_MARK}`}
+                                className={`w-20 border border-black px-2 py-2 text-center dark:border-white ${evidenceRequired ? REQUIRED_MARK : ''}`}
                             >
                                 Eviden
                             </th>
@@ -1455,7 +1464,7 @@ function AbnormalSheet({
                                                     })
                                                 }
                                                 size="sm"
-                                                required
+                                                required={evidenceRequired}
                                             />
                                         ) : row.eviden_url ? (
                                             <EvidencePhotoField
@@ -1552,6 +1561,7 @@ function EntryDialog({
     defaultDate: initialDate,
     options,
     routeMap,
+    evidenceRequired,
     onClose,
     onDelete,
     inline = false,
@@ -1562,6 +1572,7 @@ function EntryDialog({
     defaultDate: string;
     options: Props['options'];
     routeMap: KondisiAbnormalRouteMap;
+    evidenceRequired: boolean;
     onClose: () => void;
     onDelete?: () => void;
     /** The form right on the page (phones) instead of a dialog. */
@@ -1857,7 +1868,7 @@ function EntryDialog({
             <Field
                 label="Eviden (foto)"
                 error={form.errors.eviden_file ?? form.errors.eviden}
-                required
+                required={evidenceRequired}
             >
                 <EvidencePhotoField
                     label="Eviden"
@@ -1872,7 +1883,7 @@ function EntryDialog({
                         }));
                         setEvidenUrl(null);
                     }}
-                    required
+                    required={evidenceRequired}
                 />
             </Field>
 

@@ -10,14 +10,15 @@ use App\Models\HarJadwalPiketOnCall;
 use App\Models\Holiday;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Har\HarPersonnel;
 use App\Services\Notifications\EventNotifier;
-use App\Services\Pdm\PdmPersonnel;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -71,53 +72,6 @@ class JadwalPiketOnCallController extends Controller
             ];
         })->all();
 
-        $savedRecords = HarJadwalPiketOnCall::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
-
-        if ($savedRecords->isEmpty()) {
-            // Ambil operator / personil pemeliharaan aktif unit untuk default baris
-            $employees = Employee::query()
-                ->where('unit_id', $unit->id)
-                ->where('is_active', true)
-                ->where('position', 'not like', '%manager%')
-                ->where('position', 'not like', '%manajer%')
-                ->where('position', 'not like', '%staf%')
-                ->where('position', 'not like', '%staff%')
-                ->where('position', 'not like', '%team leader%')
-                ->where('position', 'not like', '%tl %')
-                ->where('position', 'not like', 'tl%')
-                ->orderByRaw('regu is null, regu')
-                ->orderBy('name')
-                ->get(['id', 'name', 'nip', 'position', 'regu']);
-
-            $rows = $employees->map(function (Employee $emp, int $idx): array {
-                return [
-                    'id' => null,
-                    'employee_id' => $emp->id,
-                    'nama' => $emp->name,
-                    'no_hp' => '',
-                    'kategori' => $idx >= 3 ? 'HARLIS' : 'HARMES',
-                    'target' => 15,
-                    'piket' => [],
-                ];
-            })->all();
-        } else {
-            $rows = $savedRecords->map(fn (HarJadwalPiketOnCall $r): array => [
-                'id' => $r->id,
-                'employee_id' => $r->employee_id,
-                'nama' => $r->nama,
-                'no_hp' => $r->no_hp ?? '',
-                'kategori' => $r->kategori ?: 'HARMES',
-                'target' => $r->target ?: 15,
-                'piket' => $r->piket ?? [],
-            ])->all();
-        }
-
         return Inertia::render('har/jadwal/piket-on-call/index', [
             'unit' => [
                 'id' => $unit->id,
@@ -133,11 +87,11 @@ class JadwalPiketOnCallController extends Controller
             'options' => [
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range($now->year - 3, $now->year + 1),
-                // "Tambah Personil": Pemeliharaan first, then PdM, Logistik and the Project Leader (user, 2026-12-23).
-                'pic_candidates' => PdmPersonnel::picMembers($unit, maintenanceFirst: true)->all(),
+                // "Tambah Personil": only divisi Pemeliharaan (user, 2027-01-02).
+                'pic_candidates' => HarPersonnel::picMembers($unit)->all(),
             ],
             'days' => $days,
-            'rows' => $rows,
+            'rows' => $this->rows($unit, $year, $month),
             'can_write' => $user->hasPermissionTo(PermissionName::HarInputWrite),
         ]);
     }
@@ -164,6 +118,14 @@ class JadwalPiketOnCallController extends Controller
             'rows.*.target' => ['required', 'integer', 'min:0'],
             'rows.*.piket' => ['nullable', 'array'],
         ]);
+
+        $outsiders = HarPersonnel::outsiders($unit, $validated['rows'] ?? []);
+
+        if ($outsiders !== []) {
+            throw ValidationException::withMessages([
+                'rows' => 'Jadwal ini hanya untuk personil Pemeliharaan. Hapus dulu dari daftar: '.implode(', ', $outsiders).'.',
+            ]);
+        }
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
@@ -276,18 +238,12 @@ class JadwalPiketOnCallController extends Controller
             ];
         })->all();
 
-        $records = HarJadwalPiketOnCall::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
+        $records = $this->savedRows($unit, $year, $month);
 
         // Group by category (e.g. HARMES, HARLIS)
         $groups = [];
         $romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI'];
-        $grouped = $records->groupBy('kategori');
+        $grouped = collect($records)->groupBy('kategori');
         $runningIndex = 1;
         $catIndex = 0;
 
@@ -296,15 +252,15 @@ class JadwalPiketOnCallController extends Controller
             $personnel = [];
 
             foreach ($items as $item) {
-                $piket = $item->piket ?? [];
+                $piket = $item['piket'];
                 $realisasi = count($piket);
-                $target = (int) ($item->target ?: 15);
+                $target = $item['target'];
                 $performance = $target > 0 ? round(($realisasi / $target) * 100) : 0;
 
                 $personnel[] = [
                     'no' => $runningIndex++,
-                    'nama' => $item->nama,
-                    'no_hp' => $item->no_hp ?? '',
+                    'nama' => $item['nama'],
+                    'no_hp' => $item['no_hp'],
                     'target' => $target,
                     'realisasi' => $realisasi,
                     'performance' => $performance,
@@ -346,5 +302,53 @@ class JadwalPiketOnCallController extends Controller
         $safeUnitName = str_replace(' ', '_', $unit->name);
 
         return $pdf->download("Jadwal_Piket_OnCall_{$safeUnitName}_{$month}_{$year}.pdf");
+    }
+
+    /**
+     * The sheet rows: the saved ones, or the Pemeliharaan personnel of the unit
+     * for a month without any. Also read by the Laporan Pemeliharaan
+     * (HarReportBuilder), so both show the same people. A default row has no id.
+     *
+     * @return list<array{id: int|null, employee_id: int|null, nama: string, no_hp: string, kategori: string, target: int, piket: array<int, mixed>}>
+     */
+    public function rows(Unit $unit, int $year, int $month): array
+    {
+        return $this->savedRows($unit, $year, $month) ?: HarPersonnel::forUnit($unit)->map(fn (Employee $employee): array => [
+            'id' => null,
+            'employee_id' => $employee->id,
+            'nama' => $employee->name,
+            'no_hp' => '',
+            'kategori' => HarPersonnel::kategori($employee->position),
+            'target' => 15,
+            'piket' => [],
+        ])->all();
+    }
+
+    /**
+     * The saved rows, without the people of another bagian that were on the sheet
+     * before it was limited to Pemeliharaan (user, 2027-01-02).
+     *
+     * @return list<array{id: int|null, employee_id: int|null, nama: string, no_hp: string, kategori: string, target: int, piket: array<int, mixed>}>
+     */
+    private function savedRows(Unit $unit, int $year, int $month): array
+    {
+        $rows = HarJadwalPiketOnCall::query()
+            ->where('unit_id', $unit->id)
+            ->where('year', $year)
+            ->where('month', $month)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (HarJadwalPiketOnCall $r): array => [
+                'id' => $r->id,
+                'employee_id' => $r->employee_id,
+                'nama' => $r->nama,
+                'no_hp' => $r->no_hp ?? '',
+                'kategori' => $r->kategori ?: 'HARMES',
+                'target' => $r->target ?: 15,
+                'piket' => $r->piket ?? [],
+            ])->all();
+
+        return array_values(array_diff_key($rows, HarPersonnel::outsiders($unit, $rows)));
     }
 }

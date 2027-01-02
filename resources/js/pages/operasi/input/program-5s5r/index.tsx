@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -176,6 +177,7 @@ export default function OperasiProgram5s5rInput({
     const [saving, setSaving] = useState(false);
     const [exportingExcel, setExportingExcel] = useState(false);
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('operasi-program-5s5r');
     // Phone: the list of filled shifts, or one shift's form on its own screen.
     const [formOpen, setFormOpen] = useState(openedFromLink);
     const { can } = usePermissions();
@@ -885,7 +887,7 @@ export default function OperasiProgram5s5rInput({
                         {activeSlot && (
                             <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
                                 <p
-                                    className={`text-[12px] font-semibold tracking-wide text-muted-foreground uppercase ${REQUIRED_MARK}`}
+                                    className={`text-[12px] font-semibold tracking-wide text-muted-foreground uppercase ${evidenceRequired ? REQUIRED_MARK : ''}`}
                                 >
                                     Foto eviden {activeSlot.date_label} · Shift{' '}
                                     {activeSlot.shift}
@@ -1294,7 +1296,7 @@ export default function OperasiProgram5s5rInput({
                                         Keterangan
                                     </th>
                                     <th
-                                        className={`${th} w-48 ${REQUIRED_MARK}`}
+                                        className={`${th} w-48 ${evidenceRequired ? REQUIRED_MARK : ''}`}
                                         rowSpan={2}
                                     >
                                         Eviden Shift

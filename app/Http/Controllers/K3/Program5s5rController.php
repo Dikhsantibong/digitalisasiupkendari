@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
@@ -161,7 +162,7 @@ class Program5s5rController extends Controller
 
         // Every filled hari & shift needs a foto eviden (user, 2026-12-28).
         RequiredEvidence::program5s5r(
-            $validated, ['unit_id' => $unit->id, 'year' => $year, 'month' => $month],
+            EvidenceInput::K3Program5s5r, $validated, ['unit_id' => $unit->id, 'year' => $year, 'month' => $month],
             K3Program5s5rItem::class, K3Program5s5rEvidence::class, K3Program5s5r::isFilled(...),
         );
 

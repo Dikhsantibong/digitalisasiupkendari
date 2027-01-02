@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
@@ -332,7 +333,7 @@ class LembarController extends Controller
         $previous = $before->keyBy($key);
         $savedPhotos = $this->findingPhotos($previousRows->pluck('findings')->all());
 
-        $check = new RequiredEvidence;
+        $check = new RequiredEvidence(EvidenceInput::HarPatrolTemuan);
         $filled = [];
         foreach ($validated['rows'] as $index => $row) {
             $clean = $definition->sanitize($row, $month, $year);
@@ -367,6 +368,7 @@ class LembarController extends Controller
                 'foto patrol bulan ini',
                 $kept !== [] || $uploads !== [],
                 $saved === [] && RequiredEvidence::nothingNew($filled, $before->flatMap($cells)->all()),
+                EvidenceInput::HarPatrolBulanan,
             );
         }
         $check->validate();

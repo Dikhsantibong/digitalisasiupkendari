@@ -6,7 +6,8 @@ namespace App\Support\LogistikForms;
  * Laporan Permit To Work Pembangkit: per izin kerja the uraian, tanggal, its
  * status Open or Close (one tick per row) and foto eviden, with the TOTAL of
  * Open and Close under the table — 30 numbered rows like the official sheet.
- * The page is the one of Permit to Work Operasi (user, 2026-12-31).
+ * The page is the one of Permit to Work Operasi (user, 2026-12-31), and so are
+ * the permits (user, 2027-01-02): Logistik only reads them.
  */
 class PermitToWorkForm extends LogistikForm
 {
@@ -29,12 +30,17 @@ class PermitToWorkForm extends LogistikForm
 
     public function description(): string
     {
-        return 'Pencatatan izin kerja (Permit To Work) di area pembangkit: uraian pekerjaan, tanggal, status Open/Close, dan foto eviden dengan total per status.';
+        return 'Izin kerja (Permit To Work) yang diisi Operasi: uraian pekerjaan, tanggal, status Open/Close, dan foto eviden dengan total per status.';
     }
 
     public function orientation(): string
     {
         return 'portrait';
+    }
+
+    public function fromOperasi(): bool
+    {
+        return true;
     }
 
     public function entryName(): string

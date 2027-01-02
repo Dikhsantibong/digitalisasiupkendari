@@ -39,6 +39,7 @@ use App\Models\PdmJadwalPiketOnCall;
 use App\Models\Unit;
 use App\Models\UpKendariJadwalRow;
 use App\Services\Har\HarFieldStaff;
+use App\Services\Har\HarPersonnel;
 use App\Services\Pdm\PdmPersonnel;
 use App\Support\LogistikJadwal;
 use App\Support\UpKendariJadwal;
@@ -319,6 +320,8 @@ class ScheduleCatalog
                 'route' => 'har.jadwal.piket-on-call.index',
                 'period' => 'month',
                 'cells' => ['piket'],
+                // Only divisi Pemeliharaan is on this jadwal (user, 2027-01-02); older rows of another bagian stay silent.
+                'where' => fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereNull('employee_id')->orWhereHas('employee', fn (Builder $e) => HarPersonnel::constrain($e))),
                 'person' => 'employee_id',
                 'requires_input' => false,
                 'title' => fn ($r): string => (string) $r->nama,

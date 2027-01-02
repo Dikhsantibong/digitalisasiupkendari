@@ -31,6 +31,7 @@ import {
     SheetPageHeader,
     UnsavedMark,
 } from '@/components/up-kendari/sheet-page-header';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -70,6 +71,7 @@ export function FormulirSheet({
     canWrite: boolean;
 }) {
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('up-kendari-dokumentasi-ukur');
     const [pristine] = useState<FormState>({ data: record, files: [] });
     const [form, setForm] = useState<FormState>(pristine);
     const [dirty, setDirty] = useState(false);
@@ -257,10 +259,17 @@ export function FormulirSheet({
     );
 
     const photos = (
-        <Section title="Dokumentasi Ukur (wajib)">
+        <Section
+            title={
+                evidenceRequired
+                    ? 'Dokumentasi Ukur (wajib)'
+                    : 'Dokumentasi Ukur'
+            }
+        >
             <KegiatanPhotos
                 photos={data.photos}
                 files={files}
+                required={evidenceRequired}
                 disabled={!canWrite}
                 onChange={(savedPhotos, newFiles) => {
                     setForm((current) => ({

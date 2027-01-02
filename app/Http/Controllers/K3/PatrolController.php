@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
@@ -157,7 +158,7 @@ class PatrolController extends Controller
             $before = SecurityPatrol::query()->where('unit_id', $unit->id)->where('total_scan', '>', 0)
                 ->whereBetween('patrol_date', [Carbon::create($year, $month, 1)->toDateString(), Carbon::create($year, $month, $daysInMonth)->toDateString()])
                 ->get()->map(fn (SecurityPatrol $patrol): string => "{$patrol->patrol_location_id}:{$patrol->patrol_date->day}")->all();
-            (new RequiredEvidence)
+            (new RequiredEvidence(EvidenceInput::K3Patroli))
                 ->photo('evidence_files', 'foto patroli bulan ini', $kept !== [] || $hasUploads, $savedPhotos === [] && RequiredEvidence::nothingNew($filled, $before))
                 ->validate();
         }

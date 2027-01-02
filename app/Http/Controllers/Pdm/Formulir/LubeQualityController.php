@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pdm\Formulir;
 
+use App\Enums\EvidenceInput;
 use App\Models\HarLubeQuality;
 use App\Models\Machine;
 use App\Models\Unit;
@@ -100,7 +101,7 @@ class LubeQualityController extends PdmFormulirController
     {
         $photoPath = $existing?->getAttribute('photo_path') ?? 'none';
         // The foto sampel is required (user, 2026-12-28).
-        (new RequiredEvidence)->photo(
+        (new RequiredEvidence(EvidenceInput::PdmKualitasPelumas))->photo(
             'photo', '',
             $request->hasFile('photo') || ($photoPath !== 'none' && ! $request->boolean('remove_photo')),
             $existing !== null && $photoPath === 'none',

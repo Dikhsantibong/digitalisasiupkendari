@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
@@ -224,7 +225,7 @@ class PengusahaanPatrolSecurityController extends Controller
                     && collect($ulUnitIds)->contains(fn (int $id): bool => str_starts_with($path, "k3/patrol/{$id}/")) && Storage::disk('public')->exists($path))
                 : $savedPhotos;
             $before = $records->flatMap->items->flatMap(fn (K3PengusahaanPatrolSecurityItem $item): array => $scans((string) $item->lokasi_kode, $item->scans))->all();
-            (new RequiredEvidence)
+            (new RequiredEvidence(EvidenceInput::K3PatrolSecurity))
                 ->photo('evidence_files', 'foto patroli bulan ini', $kept !== [] || $hasUploads, $savedPhotos === [] && RequiredEvidence::nothingNew($filled, $before))
                 ->validate();
         }

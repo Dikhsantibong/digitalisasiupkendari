@@ -730,9 +730,13 @@
         // Shares of the sheet (the px are the design ratios): px columns ran past the right margin.
         $patrolWidthTotal = 138 + 76 + 18 * count($days) + 54 + 58 + 50 + 60;
         $pw = fn (int $px): string => round($px / $patrolWidthTotal * 100, 3).'%';
+        // The mesin of the Jadwal P0 - P5; a weekend / holiday with a rencana is still a patrol date.
+        $patrolMachines = $jadwal['patrol_check']['machines'] ?? [];
+        $patrolOpenDays = \App\Services\Har\PatrolCheckP0P5Plan::daysOf($patrolMachines);
+        $patrolPerSheet = max(4, 13 - (int) ceil(count($patrolMachines) / 2));
     @endphp
-    {{-- 13 petugas and the keterangan fill one sheet; dompdf shifts the columns when a rowspan crosses a page. --}}
-    @foreach(array_chunk($patrolRows, 13) ?: [[]] as $patrolSheet)
+    {{-- 26 lines (13 petugas, or fewer beside the mesin) and the keterangan fill one sheet; dompdf shifts the columns when a rowspan crosses a page. --}}
+    @foreach(array_chunk($patrolRows, $patrolPerSheet) ?: [[]] as $patrolSheet)
     <table class="data-table" style="table-layout: fixed;{{ $loop->last ? '' : ' page-break-after: always;' }}">
         <thead>
             <tr>
@@ -750,6 +754,7 @@
             </tr>
         </thead>
         <tbody>
+            @includeWhen($loop->first && $patrolMachines !== [], 'har.jadwal.partials.patrol-machines', ['machines' => $patrolMachines])
             @forelse($patrolSheet as $row)
                 <tr>
                     <td rowspan="2" class="operator-name">{{ $row['name'] }}</td>
@@ -760,7 +765,7 @@
                             $valRencana = $row['rencana'][$d] ?? null;
                             $hasPiket = !empty($valRencana) && (string) $valRencana === '1';
                         @endphp
-                        @if($day['is_red'])
+                        @if($day['is_red'] && ! in_array($day['day'], $patrolOpenDays, true))
                             <td class="td-red"></td>
                         @elseif($hasPiket)
                             <td class="cell-piket">1</td>
@@ -785,7 +790,7 @@
                             $valRealisasi = $row['realisasi'][$d] ?? null;
                             $hasPiket = !empty($valRealisasi) && (string) $valRealisasi === '1';
                         @endphp
-                        @if($day['is_red'])
+                        @if($day['is_red'] && ! in_array($day['day'], $patrolOpenDays, true))
                             <td class="td-red"></td>
                         @elseif($hasPiket)
                             <td class="cell-piket">1</td>

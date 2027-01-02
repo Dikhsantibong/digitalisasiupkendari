@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EvidenceInput;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
@@ -161,14 +162,14 @@ class KondisiK3Controller extends Controller
         ])));
 
         // Every temuan needs its eviden sebelum, a closed one its eviden sesudah too (user, 2026-12-28).
-        $evidence = new RequiredEvidence;
+        $evidence = new RequiredEvidence(EvidenceInput::K3TemuanSebelum);
         $isClosed = fn (?string $keterangan): bool => str_starts_with(strtolower(trim((string) $keterangan)), 'clos');
         foreach ($validated['rows'] as $index => $row) {
             $old = $previous[$key($row)] ?? null;
             $name = 'temuan no. '.($index + 1).' ('.Str::limit(trim($row['temuan']), 40).')';
             $evidence->photo("rows.{$index}.eviden_sebelum", "eviden sebelum {$name}", filled($row['eviden_sebelum'] ?? null), $old !== null && blank($old['eviden_sebelum']));
             if ($isClosed($row['keterangan'] ?? null)) {
-                $evidence->photo("rows.{$index}.eviden_sesudah", "eviden sesudah {$name}", filled($row['eviden_sesudah'] ?? null), $old !== null && $isClosed($old['keterangan']) && blank($old['eviden_sesudah']));
+                $evidence->photo("rows.{$index}.eviden_sesudah", "eviden sesudah {$name}", filled($row['eviden_sesudah'] ?? null), $old !== null && $isClosed($old['keterangan']) && blank($old['eviden_sesudah']), EvidenceInput::K3TemuanSesudah);
             }
         }
         $evidence->validate();

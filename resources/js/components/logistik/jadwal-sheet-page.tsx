@@ -22,6 +22,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { useDragCells } from '@/hooks/use-drag-cells';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmLeaveDraft } from '@/lib/confirm-dialog';
@@ -202,6 +203,7 @@ export function LogistikJadwalSheetPage({
     // Inspeksi 5S5R: the date being filled in (user, 2026-12-31).
     const [selectedDay, setSelectedDay] = useState(filters.day);
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired(`logistik-${sheet.layout}`);
     const isAutoShift = sheet.layout === 'shift';
     const editable = can_write && !isAutoShift;
     const dragCell = useDragCells(can_write);
@@ -1509,6 +1511,7 @@ export function LogistikJadwalSheetPage({
         const pending = uploads[index] ?? [];
         const room = sheet.evidence - row.evidence.length - pending.length;
         const missing =
+            evidenceRequired &&
             row.evidence.length + pending.length === 0 &&
             needsEvidence(sheet.layout, row.days);
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\EvidenceInput;
 use App\Enums\RoleName;
 use App\Models\HarLaporanKegiatan;
 use App\Models\K3CctvList;
@@ -15,9 +16,13 @@ use App\Models\OperasiPermitToWork;
 use App\Models\PdmLaporanKegiatan;
 use App\Models\PdmPermitToWork;
 use App\Models\Unit;
+use App\Services\Logistik\LogistikFormRows;
+use App\Support\LogistikForms\PermitToWorkForm;
 use App\Support\RequiredEvidence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -55,7 +60,7 @@ class RequiredEvidenceTest extends TestCase
 
     public function test_the_message_names_the_entries_and_counts_the_rest(): void
     {
-        $check = (new RequiredEvidence)->photo('ada', 'punya foto', true)->photo('lama', 'data lama', false, true);
+        $check = (new RequiredEvidence(EvidenceInput::OperasiPtw))->photo('ada', 'punya foto', true)->photo('lama', 'data lama', false, true);
         $check->validate();
         foreach (['A', 'B', 'C', 'D', 'E'] as $index => $entry) {
             $check->photo("rows.{$index}.foto", $entry, false);
@@ -143,31 +148,25 @@ class RequiredEvidenceTest extends TestCase
     /** The per-shift checklist: a TN item needs its foto, a Normal one does not. */
     public function test_a_permit_to_work_of_pdm_needs_its_foto_eviden(): void
     {
-        $user = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
-        $row = ['uraian' => 'Ambil sample oli', 'tanggal' => '2026-08-05', 'status' => 'open'];
-        $save = fn (array ...$rows) => $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), $this->period + ['rows' => $rows]);
-
-        // The empty lines of the form are not entries.
-        $save($row, ['uraian' => '', 'tanggal' => null, 'status' => 'open'])
-            ->assertSessionHasErrors(['rows.0.eviden' => 'Foto eviden wajib diunggah: PTW no. 1.'])->assertSessionDoesntHaveErrors('rows.1.eviden');
-        $save($row + ['eviden_file' => $this->photo()])->assertSessionHasNoErrors();
-        $saved = PdmPermitToWork::query()->sole();
-        $save(['id' => $saved->id, 'eviden' => null] + $row)->assertSessionHasErrors('rows.0.eviden');
-        $this->assertSame($saved->eviden, PdmPermitToWork::query()->sole()->eviden);
-
-        // Saved before the photo column existed: still savable, a new row beside it is not.
-        $saved->update(['eviden' => null]);
-        $save(['id' => $saved->id, 'eviden' => null, 'status' => 'close'] + $row, $row)
-            ->assertSessionHasErrors('rows.1.eviden')->assertSessionDoesntHaveErrors('rows.0.eviden');
-        $save(['id' => $saved->id, 'eviden' => null, 'status' => 'close'] + $row)->assertSessionHasNoErrors();
-        $this->assertSame('close', PdmPermitToWork::query()->sole()->status);
+        // PdM reads the permits of Operasi (user, 2027-01-02), whose input asks for the foto: it has no way to save one without.
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $this->unit))
+            ->post(route('pdm.input.permit-to-work.index'), $this->period + ['rows' => [['uraian' => 'Ambil sample oli', 'tanggal' => '2026-08-05', 'status' => 'open']]])
+            ->assertStatus(405);
+        $this->assertSame(0, PdmPermitToWork::query()->count());
     }
 
     public function test_a_permit_to_work_of_logistik_needs_its_foto_eviden(): void
     {
         $user = $this->userWithRole(RoleName::KoordinatorLogistik, $this->unit);
         $data = ['uraian' => 'Muat material', 'tanggal' => '2026-08-05', 'open' => 1];
-        $save = fn (array ...$rows) => $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $this->period + [
+        // The page only reads since 2027-01-02; the rule holds for every Logistik form with a photo column.
+        $this->actingAs($user)->post(route('logistik.input.form.store', ['form' => 'permit-to-work']), $this->period + ['rows' => []])->assertNotFound();
+        Route::middleware('web')->post('/uji/permit-to-work', function (Request $request, LogistikFormRows $rows) {
+            $rows->save($request, new PermitToWorkForm, $this->unit, $request->integer('month'), $request->integer('year'));
+
+            return back();
+        });
+        $save = fn (array ...$rows) => $this->actingAs($user)->post('/uji/permit-to-work', $this->period + [
             'rows' => array_map(fn (array $row): array => ['section' => 'ptw'] + $row, $rows),
         ]);
 

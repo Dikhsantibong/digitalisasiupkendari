@@ -27,6 +27,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { REQUIRED_MARK } from '@/lib/required-mark';
@@ -83,6 +84,8 @@ export default function CctvInput({
 }: Props) {
     const [rows, setRows] = useState<Row[]>(initial.map(toRow));
     const compact = useCompactLayout();
+    const mountedRequired = useEvidenceRequired('k3-cctv-terpasang');
+    const viewRequired = useEvidenceRequired('k3-cctv-tampilan');
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -180,7 +183,7 @@ export default function CctvInput({
             key: 'foto_terpasang',
             label: 'Foto Terpasang',
             type: 'custom',
-            required: true,
+            required: mountedRequired,
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto_terpasang}
@@ -188,7 +191,7 @@ export default function CctvInput({
                     uploadUrl={cctv.upload().url}
                     label="Foto terpasang"
                     canWrite={!disabled}
-                    required
+                    required={mountedRequired}
                 />
             ),
             group: 'Dokumentasi',
@@ -198,7 +201,7 @@ export default function CctvInput({
             key: 'foto_tampilan',
             label: 'Foto Tampilan',
             type: 'custom',
-            required: (row) => row.status === 'on',
+            required: (row) => viewRequired && row.status === 'on',
             render: (row, set, disabled) => (
                 <K3PhotoField
                     value={row.foto_tampilan}
@@ -206,7 +209,7 @@ export default function CctvInput({
                     uploadUrl={cctv.upload().url}
                     label="Foto tampilan"
                     canWrite={!disabled}
-                    required={row.status === 'on'}
+                    required={viewRequired && row.status === 'on'}
                 />
             ),
             span: 2,
@@ -374,7 +377,13 @@ export default function CctvInput({
                                         Titik Lokasi CCTV
                                     </th>
                                     <th>Status</th>
-                                    <th className={REQUIRED_MARK}>
+                                    <th
+                                        className={
+                                            mountedRequired
+                                                ? REQUIRED_MARK
+                                                : undefined
+                                        }
+                                    >
                                         Foto Terpasang
                                     </th>
                                     <th>Foto Tampilan</th>
@@ -474,7 +483,7 @@ export default function CctvInput({
                                                     label="Foto terpasang"
                                                     canWrite={can_write}
                                                     size="sm"
-                                                    required
+                                                    required={mountedRequired}
                                                 />
                                             </td>
                                             <td className="min-w-[140px]">
@@ -494,6 +503,7 @@ export default function CctvInput({
                                                     }
                                                     label="Foto tampilan"
                                                     required={
+                                                        viewRequired &&
                                                         rows[i].status === 'on'
                                                     }
                                                     canWrite={can_write}

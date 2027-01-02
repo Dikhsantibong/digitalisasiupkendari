@@ -88,8 +88,11 @@ class PdmJadwalIkOnCallTest extends TestCase
         $this->actingAs($user)->get(route('pdm.jadwal.piket-on-call.pdf', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))->assertOk();
     }
 
-    /** PIC choices of every On Call (user, 2026-12-23): PdM, Pemeliharaan and Logistik with their Koordinator, and the Project Leader. */
-    public function test_every_on_call_offers_the_pdm_pemeliharaan_and_logistik_staff_and_the_project_leader(): void
+    /**
+     * PIC choices of the On Call of PdM and Logistik (user, 2026-12-23): PdM, Pemeliharaan and Logistik with their
+     * Koordinator, and the Project Leader. The one of Pemeliharaan is for Pemeliharaan only (user, 2027-01-02).
+     */
+    public function test_the_on_call_of_pdm_and_logistik_offers_every_bagian_and_the_one_of_pemeliharaan_its_own_people(): void
     {
         $employee = fn (string $name, string $position, ?string $division, array $extra = []) => Employee::factory()->forUnit($this->unit)->create(['name' => $name, 'position' => $position, 'division' => $division, 'is_active' => true, ...$extra]);
         $employee('Citra Koor Har', 'Koordinator Pemeliharaan', 'pemeliharaan');
@@ -114,7 +117,8 @@ class PdmJadwalIkOnCallTest extends TestCase
                 ->has('rows', 1)->has('options.personnel', 1));
         $this->actingAs($admin)->get(route('har.jadwal.piket-on-call.index', $target))->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('options.pic_candidates', fn ($c): bool => collect($c)->pluck('name')->all() === [...$har, 'Agung Officer', ...$rest]));
+                ->where('options.pic_candidates', fn ($c): bool => collect($c)->pluck('name')->all() === [...$har, 'Hadi Akun Harlist'])
+                ->where('rows', fn ($rows): bool => collect($rows)->pluck('nama')->all() === ['Andi Harmes', 'Citra Koor Har']));
         $this->actingAs($admin)->get(route('logistik.jadwal.sheet.index', ['jadwal' => 'piket', ...$target]))->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('options.employees', fn ($e): bool => collect($e)->pluck('name')->intersect(['Agung Officer', 'Citra Koor Har', 'Andi Harmes', 'Lina Koor Logistik', 'Herwin PL'])->count() === 5));
@@ -124,10 +128,11 @@ class PdmJadwalIkOnCallTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('employees', ['Agung Officer', ...$har, 'Lina Koor Logistik', 'Oki Office Logistik', 'Herwin PL']));
 
         $leader = Employee::query()->where('name', 'Herwin PL')->sole();
-        $this->actingAs($admin)->post(route('har.jadwal.piket-on-call.store'), $target + [
-            'rows' => [['employee_id' => $leader->id, 'nama' => 'HERWIN PL', 'kategori' => 'HARMES', 'target' => 15, 'piket' => [5]]],
-        ])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('har_jadwal_piket_on_calls', ['unit_id' => $this->unit->id, 'employee_id' => $leader->id, 'nama' => 'HERWIN PL']);
+        $rows = ['rows' => [['employee_id' => $leader->id, 'nama' => 'HERWIN PL', 'kategori' => 'PDM', 'target' => 15, 'piket' => [5]]]];
+        $this->actingAs($admin)->post(route('pdm.jadwal.piket-on-call.store'), $target + $rows)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('pdm_jadwal_piket_on_calls', ['unit_id' => $this->unit->id, 'employee_id' => $leader->id, 'nama' => 'HERWIN PL']);
+        $this->actingAs($admin)->post(route('har.jadwal.piket-on-call.store'), $target + $rows)->assertSessionHasErrors('rows');
+        $this->assertDatabaseEmpty('har_jadwal_piket_on_calls');
     }
 
     public function test_piket_on_call_stores_rencana_and_realisasi_and_pulls_unit_pdm_users_only(): void

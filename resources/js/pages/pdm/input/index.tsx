@@ -69,7 +69,7 @@ const INPUT_MENUS: InputCard[] = [
     {
         title: 'Laporan Permit to Work (PTW) Pembangkit',
         description:
-            'Pencatatan, pengawasan izin kerja keselamatan, dan tracking status Open/Close dokumen PTW tim PdM.',
+            'Izin kerja yang diisi Operasi: uraian, tanggal, status Open/Close, dan foto eviden. Hanya dilihat.',
         category: 'K3 & Operasi',
         icon: FileCheck2,
         href: permitToWork.index().url,

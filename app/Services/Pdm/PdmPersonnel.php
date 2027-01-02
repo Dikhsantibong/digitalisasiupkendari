@@ -196,13 +196,13 @@ class PdmPersonnel
     }
 
     /**
-     * The PIC choices of the Piket On Call of PdM and Pemeliharaan, in the shape
+     * The PIC choices of the Piket On Call of PdM, in the shape
      * of {@see unitMembers()}: everyone of {@see picCandidates()} plus the active
      * accounts of those divisi at the unit without a Data Pegawai row.
      *
      * @return Collection<int, array{id: int|null, employee_id: int|null, user_id: int|null, name: string, position: string|null, phone: string}>
      */
-    public static function picMembers(Unit $unit, bool $maintenanceFirst = false): Collection
+    public static function picMembers(Unit $unit): Collection
     {
         $members = self::unitMembers($unit);
         $seenEmployeeIds = $members->pluck('employee_id')->filter()->flip();
@@ -242,11 +242,6 @@ class PdmPersonnel
                 'phone' => (string) ($u->phone ?? ''),
             ]);
 
-        $all = $members->concat($others)->concat($accounts);
-        $maintenanceIds = $maintenanceFirst ? self::maintenanceForUnit($unit)->pluck('id')->flip() : collect();
-
-        return $all
-            ->sortBy(fn (array $m): int => $m['employee_id'] !== null && $maintenanceIds->has($m['employee_id']) ? 0 : 1, SORT_REGULAR)
-            ->values();
+        return $members->concat($others)->concat($accounts)->values();
     }
 }

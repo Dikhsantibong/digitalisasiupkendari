@@ -44,6 +44,8 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useDragCells } from '@/hooks/use-drag-cells';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import {
     useCompactLayout,
@@ -53,6 +55,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { confirmDelete, confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFile, prepareImageFiles } from '@/lib/image-upload';
+import { DRAG_HINT } from '@/lib/jadwal-mark';
 import { rowSummary } from '@/lib/mobile-row-summary';
 import {
     columnTotal,
@@ -162,7 +165,10 @@ export type PdmFormInputPageProps = {
     form: PdmFormDefinition;
     kop_lines: string[];
     unit: IdName;
-    filters: PdmInputFilters & { machine_id: number | null; day?: number | null };
+    filters: PdmInputFilters & {
+        machine_id: number | null;
+        day?: number | null;
+    };
     options: { units: IdName[]; years: number[]; machines: IdName[] };
     document: {
         id: number | null;
@@ -247,6 +253,7 @@ function PdmFormInputPageInner({
     const [exporting, setExporting] = useState(false);
     const { can } = usePermissions();
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired(`pdm-${form.key}`);
     const simplified = useSimplifiedMobileInput();
     const pageUrl = usePage().url;
     const [formOpen, setFormOpen] = useState(() => {
@@ -263,7 +270,10 @@ function PdmFormInputPageInner({
         breadcrumbs: [
             { title: 'Dashboard', href: dashboard() },
             hasPdmInput
-                ? { title: 'Input PdM & Maturity Level', href: pdmInput.index() }
+                ? {
+                      title: 'Input PdM & Maturity Level',
+                      href: pdmInput.index(),
+                  }
                 : { title: 'Formulir PdM', href: pdmFormulir.index() },
             { title: form.title, href: forms.index(form.key) },
         ],
@@ -523,6 +533,8 @@ function PdmFormInputPageInner({
         }));
         touch();
     };
+
+    const dragCell = useDragCells(can_write);
 
     /** Tick box cell; columns sharing an `exclusive` group allow one tick per row (Ya / Tidak / N/A). */
     const toggleCheck = (
@@ -789,7 +801,9 @@ function PdmFormInputPageInner({
                         );
                         setRows(nextDoc.rows);
                         setKeptImages(nextDoc.images);
-                        setKeptRowImages(normalizeRowImages(nextDoc.row_images));
+                        setKeptRowImages(
+                            normalizeRowImages(nextDoc.row_images),
+                        );
                     }
 
                     setDirty(false);
@@ -883,7 +897,7 @@ function PdmFormInputPageInner({
                 (sectionKey, index, colKey) =>
                     Boolean(
                         rowUploads[sectionKey]?.[index]?.[colKey] ||
-                            keptRowImages[sectionKey]?.[index]?.[colKey],
+                        keptRowImages[sectionKey]?.[index]?.[colKey],
                     ),
             );
         } catch {
@@ -1035,7 +1049,9 @@ function PdmFormInputPageInner({
                     const nextVal = e.target.value;
 
                     if (isPerDay && field.key === dateField) {
-                        const match = nextVal.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                        const match = nextVal.match(
+                            /^(\d{4})-(\d{2})-(\d{2})$/,
+                        );
 
                         if (match) {
                             void visit(
@@ -1092,6 +1108,7 @@ function PdmFormInputPageInner({
                         >
                             <Label
                                 className={
+                                    evidenceRequired &&
                                     field.type === 'images' &&
                                     !(hasImageCols && hasAnyRowPhoto)
                                         ? REQUIRED_MARK
@@ -1135,7 +1152,12 @@ function PdmFormInputPageInner({
                         aria-checked={checked}
                         aria-label={`${column.label} baris ${index + 1}`}
                         disabled={!can_write}
-                        onClick={() => toggleCheck(section, index, column)}
+                        // On the desktop the cell around it takes the click (`dragCell`).
+                        onClick={
+                            compact
+                                ? () => toggleCheck(section, index, column)
+                                : undefined
+                        }
                         className={`flex size-5 items-center justify-center rounded border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                             checked
                                 ? column.key === 'tidak'
@@ -1322,6 +1344,11 @@ function PdmFormInputPageInner({
                         {section.note && (
                             <div className="text-xs text-muted-foreground">
                                 {section.note}
+                                {can_write &&
+                                    section.columns.some(
+                                        (c) => c.type === 'check',
+                                    ) &&
+                                    ` ${DRAG_HINT}`}
                             </div>
                         )}
                     </div>
@@ -1460,7 +1487,32 @@ function PdmFormInputPageInner({
                                     {section.columns.map((column) => (
                                         <td
                                             key={column.key}
-                                            className="border border-border p-0"
+                                            {...(column.type === 'check'
+                                                ? dragCell({
+                                                      value:
+                                                          row[column.key] ===
+                                                          '1',
+                                                      next:
+                                                          row[column.key] !==
+                                                          '1',
+                                                      group: column.key,
+                                                      // Dragging Ya never undoes a Tidak, which has its temuan; a click does.
+                                                      locked:
+                                                          column.key !==
+                                                              'tidak' &&
+                                                          Boolean(
+                                                              column.exclusive,
+                                                          ) &&
+                                                          row.tidak === '1',
+                                                      apply: () =>
+                                                          toggleCheck(
+                                                              section,
+                                                              index,
+                                                              column,
+                                                          ),
+                                                  })
+                                                : {})}
+                                            className={`border border-border p-0 ${column.type === 'check' ? 'select-none' : ''}`}
                                             style={
                                                 column.width
                                                     ? { minWidth: column.width }
@@ -1784,8 +1836,7 @@ function PdmFormInputPageInner({
                             }
                         >
                             {saved_days.map((item) => {
-                                const actor =
-                                    item.actor || item.pic_pdm || '—';
+                                const actor = item.actor || item.pic_pdm || '—';
                                 const metric =
                                     item.metric_label ||
                                     `${item.standar_met}/${item.total_items}`;
@@ -1952,9 +2003,7 @@ function PdmFormInputPageInner({
                                     onAddRow={addRow}
                                     onRemoveRow={removeRow}
                                     onRowPhoto={setRowPhoto}
-                                    onRemoveSavedRowPhoto={
-                                        removeSavedRowPhoto
-                                    }
+                                    onRemoveSavedRowPhoto={removeSavedRowPhoto}
                                 />
                             ) : (
                                 <>

@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { SheetKop } from '@/components/up-kendari/sheet-page-header';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFile } from '@/lib/image-upload';
@@ -156,6 +157,8 @@ export default function K3KondisiK3Page({
     const [saving, setSaving] = useState(false);
     const [openRowIndex, setOpenRowIndex] = useState<number | null>(null);
     const compact = useCompactLayout();
+    const beforeRequired = useEvidenceRequired('k3-temuan-sebelum');
+    const afterRequired = useEvidenceRequired('k3-temuan-sesudah');
 
     // Sync when filters change
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
@@ -474,7 +477,7 @@ export default function K3KondisiK3Page({
             <div className="grid grid-cols-2 gap-2 pt-1">
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
                     <span
-                        className={`text-[11px] font-medium text-muted-foreground ${REQUIRED_MARK}`}
+                        className={`text-[11px] font-medium text-muted-foreground ${beforeRequired ? REQUIRED_MARK : ''}`}
                     >
                         Eviden Sebelum
                     </span>
@@ -485,12 +488,12 @@ export default function K3KondisiK3Page({
                         onChange={(url) =>
                             updateCell(row._key, 'eviden_sebelum', url)
                         }
-                        required
+                        required={beforeRequired}
                     />
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
                     <span
-                        className={`text-[11px] font-medium text-muted-foreground ${isClosed(row) ? REQUIRED_MARK : ''}`}
+                        className={`text-[11px] font-medium text-muted-foreground ${afterRequired && isClosed(row) ? REQUIRED_MARK : ''}`}
                     >
                         Eviden Sesudah
                     </span>
@@ -498,7 +501,7 @@ export default function K3KondisiK3Page({
                         value={row.eviden_sesudah}
                         label="Eviden Sesudah"
                         canWrite={can_write}
-                        required={isClosed(row)}
+                        required={afterRequired && isClosed(row)}
                         onChange={(url) =>
                             updateCell(row._key, 'eviden_sesudah', url)
                         }
@@ -850,7 +853,9 @@ export default function K3KondisiK3Page({
                                         )}
                                     </tr>
                                     <tr className="bg-amber-50 text-[11px] text-slate-700 dark:bg-slate-900/80 dark:text-slate-300 [&>th]:border [&>th]:border-border [&>th]:p-1.5 [&>th]:text-center [&>th]:font-semibold">
-                                        <th className={`w-36 ${REQUIRED_MARK}`}>
+                                        <th
+                                            className={`w-36 ${beforeRequired ? REQUIRED_MARK : ''}`}
+                                        >
                                             SEBELUM
                                         </th>
                                         <th className="w-36">SESUDAH</th>
@@ -1212,7 +1217,9 @@ export default function K3KondisiK3Page({
                                                                 url,
                                                             )
                                                         }
-                                                        required
+                                                        required={
+                                                            beforeRequired
+                                                        }
                                                     />
                                                 </td>
 
@@ -1224,7 +1231,10 @@ export default function K3KondisiK3Page({
                                                         }
                                                         label="Eviden Sesudah"
                                                         canWrite={can_write}
-                                                        required={isClosed(row)}
+                                                        required={
+                                                            afterRequired &&
+                                                            isClosed(row)
+                                                        }
                                                         onChange={(url) =>
                                                             updateCell(
                                                                 row._key,

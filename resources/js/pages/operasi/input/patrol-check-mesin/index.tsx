@@ -36,6 +36,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useDragCells } from '@/hooks/use-drag-cells';
+import { useEvidenceRequired } from '@/hooks/use-evidence-required';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -52,6 +54,7 @@ import {
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
 import type { StyleSpec } from '@/lib/jadwal-excel';
+import { DRAG_HINT } from '@/lib/jadwal-mark';
 import { REQUIRED_MARK } from '@/lib/required-mark';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
@@ -252,6 +255,7 @@ function MonthlyPatrolCheckView({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    const evidenceRequired = useEvidenceRequired('operasi-patrol-check');
     const { can } = usePermissions();
     // A to-do link (?tanggal=Y-m-d or ?day=) of this month opens that day's check on the phone (user, 2026-12-22).
     const linkQuery = new URLSearchParams(usePage().url.split('?')[1] ?? '');
@@ -334,6 +338,8 @@ function MonthlyPatrolCheckView({
             { preserveState: false, preserveScroll: true },
         );
     };
+
+    const dragCell = useDragCells(can_write);
 
     // Toggle cell value for an item on a specific day
     const handleToggleCell = (
@@ -1432,7 +1438,7 @@ function MonthlyPatrolCheckView({
                                                                 />
                                                                 <div className="flex items-center justify-between gap-2">
                                                                     <span
-                                                                        className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${REQUIRED_MARK}`}
+                                                                        className={`text-[11.5px] font-semibold text-rose-900 dark:text-rose-200 ${evidenceRequired ? REQUIRED_MARK : ''}`}
                                                                     >
                                                                         Eviden
                                                                         Foto
@@ -1466,7 +1472,9 @@ function MonthlyPatrolCheckView({
                                                                             !can_write
                                                                         }
                                                                         size="sm"
-                                                                        required
+                                                                        required={
+                                                                            evidenceRequired
+                                                                        }
                                                                     />
                                                                 </div>
                                                             </div>
@@ -1722,7 +1730,7 @@ function MonthlyPatrolCheckView({
                         <span>
                             Klik sel <strong>N</strong> (Normal) atau{' '}
                             <strong>T</strong> (Tidak Normal/Temuan) untuk
-                            menandai centang.
+                            menandai centang. {can_write && DRAG_HINT}
                         </span>
                     </div>
                 </div>
@@ -1921,13 +1929,19 @@ function MonthlyPatrolCheckView({
                                                         >
                                                             {/* Cell N */}
                                                             <td
-                                                                onClick={() =>
-                                                                    handleToggleCell(
-                                                                        itemIdx,
-                                                                        d.day,
-                                                                        'N',
-                                                                    )
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isN,
+                                                                    next: !isN,
+                                                                    group: 'N',
+                                                                    // Dragging N never undoes a T, which has its temuan; a click does.
+                                                                    locked: isT,
+                                                                    apply: () =>
+                                                                        handleToggleCell(
+                                                                            itemIdx,
+                                                                            d.day,
+                                                                            'N',
+                                                                        ),
+                                                                })}
                                                                 className={`cursor-pointer border border-black p-0 text-center font-bold transition-colors dark:border-white ${
                                                                     isN
                                                                         ? 'bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
@@ -1950,13 +1964,17 @@ function MonthlyPatrolCheckView({
 
                                                             {/* Cell T */}
                                                             <td
-                                                                onClick={() =>
-                                                                    handleToggleCell(
-                                                                        itemIdx,
-                                                                        d.day,
-                                                                        'T',
-                                                                    )
-                                                                }
+                                                                {...dragCell({
+                                                                    value: isT,
+                                                                    next: !isT,
+                                                                    group: 'T',
+                                                                    apply: () =>
+                                                                        handleToggleCell(
+                                                                            itemIdx,
+                                                                            d.day,
+                                                                            'T',
+                                                                        ),
+                                                                })}
                                                                 className={`cursor-pointer border border-black p-0 text-center font-bold transition-colors dark:border-white ${
                                                                     isT
                                                                         ? 'bg-red-200 text-red-700 dark:bg-red-950/80 dark:text-red-200'
@@ -2190,8 +2208,10 @@ function MonthlyPatrolCheckView({
                             <div className="mt-4 rounded-md border border-rose-300 bg-rose-50/40 p-3 dark:border-rose-700/60 dark:bg-rose-950/20">
                                 <p className="mb-2 text-xs font-bold text-rose-800 uppercase dark:text-rose-200">
                                     Tindak Lanjut Kondisi Tidak Normal (T) —
-                                    Uraian Alasan &amp; Eviden Foto (wajib) (
-                                    {troubleRows.length})
+                                    {evidenceRequired
+                                        ? 'Uraian Alasan & Eviden Foto (wajib)'
+                                        : 'Uraian Alasan (wajib) & Eviden Foto'}{' '}
+                                    ({troubleRows.length})
                                 </p>
                                 <div className="flex flex-col gap-2">
                                     {troubleRows.map(
@@ -2351,7 +2371,9 @@ function MonthlyPatrolCheckView({
                                                         }
                                                         disabled={!can_write}
                                                         size="sm"
-                                                        required
+                                                        required={
+                                                            evidenceRequired
+                                                        }
                                                     />
                                                 </div>
                                             );

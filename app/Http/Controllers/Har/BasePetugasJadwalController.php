@@ -8,9 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\Unit;
-use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Har\HarFieldStaff;
+use App\Services\Har\PetugasDutyPlanner;
 use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -39,6 +39,7 @@ abstract class BasePetugasJadwalController extends Controller
         protected readonly EventNotifier $notifier,
         protected readonly JadwalRealisasiSync $realisasiSync,
         protected readonly HarFieldStaff $fieldStaff,
+        protected readonly PetugasDutyPlanner $planner,
     ) {}
 
     /** @return class-string<Model> */
@@ -66,6 +67,27 @@ abstract class BasePetugasJadwalController extends Controller
      * @return array<int, list<int>>
      */
     abstract protected function inputDays(Unit $unit, int $year, int $month, array $rows): array;
+
+    /**
+     * The mesin this jadwal is made for, with their code per date; null when
+     * the jadwal is not tied to a mesin.
+     *
+     * @return list<array{machine_id: int, name: string, days: array<string, string>}>|null
+     */
+    protected function machines(Unit $unit, int $year, int $month): ?array
+    {
+        return null;
+    }
+
+    /**
+     * The dates the rencana must fall on; empty = every working day.
+     *
+     * @return list<int>
+     */
+    protected function fixedDays(Unit $unit, int $year, int $month): array
+    {
+        return [];
+    }
 
     public function index(Request $request): Response
     {
@@ -96,6 +118,7 @@ abstract class BasePetugasJadwalController extends Controller
             'days' => $days,
             'target_working_days' => collect($days)->where('is_red', false)->count(),
             'rows' => $this->rows($unit, $year, $month),
+            'machines' => $this->machines($unit, $year, $month),
             'can_write' => $user->hasPermissionTo(PermissionName::HarInputWrite),
         ]);
     }
@@ -148,7 +171,8 @@ abstract class BasePetugasJadwalController extends Controller
      * Harlist scheduled to work that day in the unit's Jadwal Shift (one per
      * shift code worked), rotating so the duty is spread evenly. Without any
      * Jadwal Shift entry, the petugas take turns over the working days (not
-     * weekends / holidays). Rencana is rebuilt; realisasi is kept.
+     * weekends / holidays). A sheet with {@see fixedDays()} is only planned on
+     * those dates. Rencana is rebuilt; realisasi is kept.
      */
     public function autoFill(Request $request): RedirectResponse
     {
@@ -172,49 +196,17 @@ abstract class BasePetugasJadwalController extends Controller
             return back()->with('toast', ['type' => 'warning', 'message' => "Belum ada Harmes / Harlist aktif di unit {$unit->name}."]);
         }
 
-        /** @var array<int, array<string, list<int>>> $onDuty day → shift code → employee ids */
-        $onDuty = [];
-
-        WorkScheduleEntry::query()
-            ->with('attendanceCode')
-            ->whereIn('employee_id', $staff->pluck('id'))
-            ->whereHas('schedule', fn ($q) => $q->where('unit_id', $unit->id)->where('year', $year)->where('month', $month))
-            ->get()
-            ->each(function (WorkScheduleEntry $entry) use (&$onDuty): void {
-                if ($entry->attendanceCode === null || ! $entry->attendanceCode->hitung_hadir) {
-                    return;
-                }
-
-                $onDuty[(int) $entry->work_date->day][strtoupper((string) $entry->attendanceCode->code)][] = (int) $entry->employee_id;
-            });
-
+        $onDuty = $this->planner->onDuty($unit, $year, $month, $staff);
         $fromShift = $onDuty !== [];
+        $fixedDays = $this->fixedDays($unit, $year, $month);
 
-        if (! $fromShift) {
-            foreach ($this->days($year, $month) as $day) {
-                if (! $day['is_red']) {
-                    $onDuty[$day['day']]['*'] = $staff->pluck('id')->all();
-                }
-            }
+        if ($fixedDays !== []) {
+            $onDuty = $this->planner->dutiesOn($fixedDays, $onDuty, $staff);
+        } elseif (! $fromShift) {
+            $onDuty = $this->planner->dutiesOn(collect($this->days($year, $month))->where('is_red', false)->pluck('day')->all(), [], $staff);
         }
 
-        ksort($onDuty);
-        $order = $staff->pluck('id')->values()->flip()->all();
-        $assigned = array_fill_keys($staff->pluck('id')->all(), 0);
-        /** @var array<int, array<string, string>> $rencana employee → day → '1' */
-        $rencana = [];
-
-        foreach ($onDuty as $day => $codes) {
-            ksort($codes);
-
-            foreach ($codes as $employeeIds) {
-                $candidates = array_values(array_unique($employeeIds));
-                // Fewest duties so far first, then the page order.
-                usort($candidates, fn (int $a, int $b): int => ($assigned[$a] <=> $assigned[$b]) ?: ($order[$a] <=> $order[$b]));
-                $assigned[$candidates[0]]++;
-                $rencana[$candidates[0]][(string) $day] = '1';
-            }
-        }
+        $rencana = $this->planner->assign($onDuty, $staff);
 
         $before = $this->notifier->todayScheduleRecipientKeys($this->scheduleKey(), $unit->id, $month, $year);
         $saved = $this->records($unit, $year, $month);
@@ -240,9 +232,7 @@ abstract class BasePetugasJadwalController extends Controller
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => $fromShift
-                ? "{$this->title()} berhasil diisi otomatis sesuai Jadwal Shift Harmes / Harlist."
-                : "Jadwal Shift Harmes / Harlist belum diisi — {$this->title()} diisi bergiliran pada hari kerja.",
+            'message' => $this->autoFillMessage($fromShift, count($fixedDays)),
         ]);
     }
 
@@ -273,6 +263,7 @@ abstract class BasePetugasJadwalController extends Controller
             'monthName' => mb_strtoupper(Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F')),
             'days' => $days,
             'rows' => $rows,
+            'machines' => $this->machines($unit, $year, $month) ?? [],
             'targetWorkingDays' => $targetWorkingDays,
             'totalRencana' => $totalRencana,
             'totalRealisasi' => $totalRealisasi,
@@ -282,6 +273,14 @@ abstract class BasePetugasJadwalController extends Controller
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download("{$this->filePrefix()}_".str_replace(' ', '_', $unit->name)."_{$month}_{$year}.pdf");
+    }
+
+    /** What Isi Otomatis did; $fixedDays counts the dates of {@see fixedDays()}. */
+    protected function autoFillMessage(bool $fromShift, int $fixedDays): string
+    {
+        return $fromShift
+            ? "{$this->title()} berhasil diisi otomatis sesuai Jadwal Shift Harmes / Harlist."
+            : "Jadwal Shift Harmes / Harlist belum diisi — {$this->title()} diisi bergiliran pada hari kerja.";
     }
 
     /**

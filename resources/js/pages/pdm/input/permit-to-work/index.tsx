@@ -2,6 +2,7 @@ import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
 import {
     isPtwFilled,
     PermitToWorkPage,
+    ptwSource,
 } from '@/components/operasi/permit-to-work-page';
 import type {
     PtwFilters,
@@ -18,7 +19,7 @@ type Props = {
     filters: PtwFilters;
     options: { units: IdName[]; years: number[] };
     rows: PtwRow[];
-    can_write: boolean;
+    own_rows: boolean;
 };
 
 export default function PdmPermitToWorkInput({
@@ -26,7 +27,7 @@ export default function PdmPermitToWorkInput({
     filters,
     options,
     rows,
-    can_write,
+    own_rows,
 }: Props) {
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
 
@@ -35,10 +36,9 @@ export default function PdmPermitToWorkInput({
             filters={filters}
             rows={rows}
             options={options}
-            can_write={can_write}
-            description={`Pencatatan izin kerja tim PdM dan status Open/Close — ${unit.name} · ${periodLabel}.`}
+            can_write={false}
+            description={`${ptwSource('PdM', own_rows)} ${unit.name} · ${periodLabel}.`}
             indexUrl={permitToWork.index().url}
-            storeUrl={permitToWork.store().url}
             pdfUrl={
                 permitToWork.pdf({
                     query: {
@@ -49,6 +49,8 @@ export default function PdmPermitToWorkInput({
                 }).url
             }
             division={{
+                name: 'PdM',
+                ownRows: own_rows,
                 backUrl: pdmInput.index().url,
                 exportExcel: (current) =>
                     downloadPermitToWorkWorkbook(
