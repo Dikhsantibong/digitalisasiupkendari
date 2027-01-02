@@ -11,6 +11,8 @@ use App\Models\HarJadwalPatrolCheck;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Har\HarDocumentBuilder;
+use App\Services\Har\HarReportBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -223,6 +225,56 @@ class JadwalPatrolCheckTest extends TestCase
         $this->actingAs($operator)
             ->post(route('har.jadwal.patrol-check.auto-fill'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
             ->assertForbidden();
+    }
+
+    /**
+     * User (2027-01-02, "ada tabel yang berantakan"): the Laporan Pemeliharaan
+     * printed the shift operators with their old plan instead of the people of
+     * the jadwal page, and the table ran past the paper.
+     */
+    public function test_the_laporan_pemeliharaan_prints_the_people_of_the_page_in_sheets_that_fit(): void
+    {
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'is_active' => true]);
+        $record = fn (Employee $employee, array $rencana, array $realisasi): HarJadwalPatrolCheck => HarJadwalPatrolCheck::create([
+            'unit_id' => $unit->id, 'employee_id' => $employee->id, 'month' => 12, 'year' => 2026,
+            'rencana' => $rencana, 'realisasi' => $realisasi, 'input_by' => $superAdmin->id,
+        ]);
+
+        $operator = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'Operator Shift', 'position' => 'Operator', 'regu' => 'A', 'is_active' => true]);
+        $record($operator, ['1' => '1', '7' => '1'], ['1' => '1']);
+        $this->assertFalse(
+            app(HarReportBuilder::class)->buildJadwalSections($unit, 12, 2026)['patrol_check']['saved'],
+            'The old plan of an operator is no input of this jadwal.',
+        );
+
+        $staff = collect(range(1, 14))->map(fn (int $n): Employee => Employee::factory()->create([
+            'unit_id' => $unit->id, 'name' => sprintf('Petugas %02d', $n), 'position' => $n === 14 ? 'ASME & Elec' : 'Harmes', 'is_active' => true,
+        ]));
+        $record($staff[0], ['2' => '1', '3' => '1'], ['2' => '1']);
+        $record($staff[13], ['4' => '1'], []);
+
+        $page = $this->actingAs($superAdmin)
+            ->get(route('har.jadwal.patrol-check.index', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()->viewData('page')['props']['rows'];
+        $patrol = app(HarReportBuilder::class)->buildJadwalSections($unit, 12, 2026)['patrol_check'];
+
+        $this->assertSame(array_column($page, 'name'), array_column($patrol['rows'], 'name'));
+        $this->assertCount(14, $patrol['rows']);
+        $this->assertSame([true, 3, 1], [$patrol['saved'], $patrol['total_rencana'], $patrol['total_realisasi']]);
+
+        $builder = app(HarDocumentBuilder::class);
+        $body = $builder->bodyHtml($builder->build($unit, 12, 2026));
+        $section = substr($body, $start = (int) strpos($body, 'id="sec-8"'), (int) strpos($body, 'id="sec-9"') - $start);
+
+        $this->assertStringNotContainsString('Operator Shift', $section);
+        $this->assertStringContainsString('<h3>PERIODE : DESEMBER 2026</h3>', $section);
+        $this->assertStringNotContainsString('DESEMBER 2026 2026', $body);
+        // 13 petugas per sheet, every column a share of the sheet.
+        $this->assertSame(2, substr_count($section, '<table class="data-table" style="table-layout: fixed;'));
+        $this->assertSame(4, substr_count($section, 'rowspan="26" class="recap-cell"'));
+        $this->assertSame(4, substr_count($section, 'rowspan="2" class="recap-cell"'));
+        $this->assertDoesNotMatchRegularExpression('/<th[^>]*width: [\d.]+px/', $section);
     }
 
     public function test_can_download_jadwal_patrol_check_pdf(): void

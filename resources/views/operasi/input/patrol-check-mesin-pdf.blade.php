@@ -111,6 +111,10 @@
             font-size: 6px;
             text-transform: uppercase;
         }
+        /* A heading never stays behind at the bottom of a page. */
+        .category-row, .monthly-findings-table thead tr {
+            page-break-after: avoid;
+        }
         .shift-category {
             background-color: #e2e8f0 !important;
             font-weight: bold;
@@ -122,7 +126,6 @@
         .equipment-name {
             text-align: left !important;
             padding-left: 3px !important;
-            font-weight: 500;
             white-space: nowrap;
         }
         .shift-label {
@@ -130,15 +133,20 @@
             padding-left: 3px !important;
             font-weight: bold;
         }
+        /* Green and red of the other check sheets (user, 2027-01-02). */
         .marked {
+            background-color: #bbf7d0;
+            color: #14532d;
             font-weight: bold;
-            color: #000;
             font-size: 6.5px;
+            line-height: 1;
         }
         .marked-trouble {
+            background-color: #fca5a5;
+            color: #7f1d1d;
             font-weight: bold;
-            color: #dc2626;
             font-size: 6.5px;
+            line-height: 1;
         }
         .footer-note {
             margin-top: 4px;
@@ -483,7 +491,7 @@
             @foreach($items as $item)
                 @if(($item['system'] ?? '') !== $currentSystem)
                     @php $currentSystem = $item['system']; @endphp
-                    <tr>
+                    <tr class="category-row">
                         <td colspan="{{ 2 + ($daysInMonth * 2) }}" class="category-header">{{ $currentSystem }}</td>
                     </tr>
                 @endif
@@ -496,18 +504,14 @@
                         @php
                             $val = $checks[(string)$d] ?? ($checks[$d] ?? '');
                         @endphp
-                        <td class="{{ $val === 'N' ? 'marked' : '' }}">
-                            {{ $val === 'N' ? '✓' : '' }}
-                        </td>
-                        <td class="{{ $val === 'T' ? 'marked-trouble' : '' }}">
-                            {{ $val === 'T' ? '✓' : '' }}
-                        </td>
+                        <td class="{{ $val === 'N' ? 'marked' : '' }}">{{ $val === 'N' ? '✓' : '' }}</td>
+                        <td class="{{ $val === 'T' ? 'marked-trouble' : '' }}">{{ $val === 'T' ? '✓' : '' }}</td>
                     @endfor
                 </tr>
             @endforeach
 
             <!-- PELAKSANA SHIFT -->
-            <tr>
+            <tr class="category-row">
                 <td colspan="{{ 2 + ($daysInMonth * 2) }}" class="shift-category">PELAKSANA SHIFT</td>
             </tr>
             <tr>

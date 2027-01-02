@@ -19,6 +19,8 @@ use App\Models\OperasiReportDocument;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Operasi\OperasiReportTables;
+use App\Services\Reports\OrientationPdfMerger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -196,6 +198,46 @@ class PatrolCheckMesinTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', $response->headers->get('content-type') ?? '');
+    }
+
+    /**
+     * User (2027-01-02): the ticks of the monthly sheet have the green background
+     * of the other check sheets, Tidak Normal a red one. The NOTE of a full month
+     * used to be alone on a second page.
+     */
+    public function test_report_colours_the_monthly_ticks_and_keeps_a_full_month_on_one_page(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia Containerized', 'is_active' => true]);
+        $checks = array_fill_keys(array_map(strval(...), range(1, 31)), 'N');
+
+        OperasiPatrolCheckMesin::create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'nama_mesin' => 'Cummins #8',
+            'items' => array_map(
+                fn (array $item): array => [...$item, 'checks' => $item['no'] === 3 ? array_replace($checks, [9 => 'T', 10 => '']) : $checks],
+                OperasiPatrolCheckMesin::DEFAULT_ITEMS,
+            ),
+        ]);
+
+        $lampiran = app(OperasiReportTables::class)->lampiran($unit, 12, 2026);
+
+        $this->assertSame(count(OperasiPatrolCheckMesin::DEFAULT_ITEMS) * 31 - 2, substr_count($lampiran['html'], '<td class="marked">✓</td>'));
+        $this->assertSame(1, substr_count($lampiran['html'], '<td class="marked-trouble">✓</td>'));
+        $this->assertMatchesRegularExpression('/\.marked\s*\{\s*background-color: #bbf7d0;/', $lampiran['css']);
+        $this->assertMatchesRegularExpression('/\.marked-trouble\s*\{\s*background-color: #fca5a5;/', $lampiran['css']);
+
+        // The second machine of a month: the sheet without the heading of the Lampiran.
+        $sheet = substr($lampiran['html'], (int) strpos($lampiran['html'], '<div class="op-v-'));
+        $pdf = app(OrientationPdfMerger::class)->renderSections(
+            view('operasi.laporan.styles')->render().$lampiran['css'],
+            '<div class="op-section op-landscape">'.$sheet,
+            'op-section',
+            'op-landscape',
+            'Footer',
+        );
+        $this->assertSame(1, preg_match_all('#/Type\s*/Page(?![s\w])#', $pdf));
     }
 
     public function test_pltd_poasia_uses_checklist_format_with_two_shift_entries_tn_note_rule_and_no_signatures(): void

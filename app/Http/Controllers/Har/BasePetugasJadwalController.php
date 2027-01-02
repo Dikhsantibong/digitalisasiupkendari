@@ -286,11 +286,12 @@ abstract class BasePetugasJadwalController extends Controller
 
     /**
      * The sheet rows: every Harmes / Harlist of the unit with the saved plan,
-     * the typed realisasi and the days taken from the input.
+     * the typed realisasi and the days taken from the input. Also read by the
+     * Laporan Pemeliharaan (HarReportBuilder), so both show the same people.
      *
      * @return list<array<string, mixed>>
      */
-    protected function rows(Unit $unit, int $year, int $month): array
+    public function rows(Unit $unit, int $year, int $month): array
     {
         $saved = $this->records($unit, $year, $month);
         $staff = $this->fieldStaff->forUnit($unit)->values();

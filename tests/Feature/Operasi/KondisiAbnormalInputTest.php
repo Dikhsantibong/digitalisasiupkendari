@@ -171,6 +171,12 @@ class KondisiAbnormalInputTest extends TestCase
             $this->assertStringContainsString($text, $html);
         }
 
+        // User (2027-01-02): a ticked follow-up is green like the other check sheets, an empty one is not.
+        $this->assertStringContainsString('.tl-check { background-color: #bbf7d0;', $html);
+        $this->assertSame(1, substr_count($html, '<td class="text-center font-bold tl-check">✓</td>'));
+        $this->assertSame(1, substr_count($html, '<td class="tl-check"><span class="font-bold">&#10003;</span> Baut pondasi dikencangkan</td>'));
+        $this->assertSame(2, substr_count($html, 'tl-check">'), 'The SR that is not ticked stays white.');
+
         [, $empty] = app(KondisiAbnormalController::class)->pdfView($this->unit, 9, 2026);
         $this->assertStringContainsString('Belum ada laporan kondisi abnormal', view($view, $empty)->render());
 

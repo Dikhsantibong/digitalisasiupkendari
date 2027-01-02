@@ -8,6 +8,7 @@ use App\Enums\ReportModule;
 use App\Enums\SchedulePlanType;
 use App\Enums\WoWaitingReason;
 use App\Http\Controllers\Har\JadwalHarianController;
+use App\Http\Controllers\Har\JadwalPatrolCheckController;
 use App\Models\Employee;
 use App\Models\HarAxialConrod;
 use App\Models\HarBatteryVoltage;
@@ -1068,58 +1069,16 @@ class HarReportBuilder
             $catIndex++;
         }
 
-        // 4. PATROL CHECK
-        $patrolRecords = HarJadwalPatrolCheck::query()
+        // 4. PATROL CHECK — the rows of the jadwal page: Harmes / Harlist only, realisasi also from the input.
+        $patrolRows = app(JadwalPatrolCheckController::class)->rows($unit, $year, $month);
+        $totalRencanaPatrol = array_sum(array_map(fn (array $row): int => count($row['rencana']), $patrolRows));
+        $totalRealisasiPatrol = array_sum(array_map(fn (array $row): int => count($row['realisasi']), $patrolRows));
+        $patrolSaved = $totalRealisasiPatrol > 0 || HarJadwalPatrolCheck::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->get()
-            ->keyBy('employee_id');
-
-        $operators = Employee::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->where(function ($q) {
-                $q->where('position', 'like', '%operator%')
-                    ->orWhere('position', 'like', '%pemeliharaan%')
-                    ->orWhere('position', 'like', '%har%')
-                    ->orWhere('position', 'like', '%teknisi%')
-                    ->orWhere('position', 'like', '%mekanik%')
-                    ->orWhere('position', 'like', '%listrik%');
-            })
-            ->orderByRaw('regu is null, regu')
-            ->orderBy('name')
-            ->get();
-
-        if ($operators->isEmpty()) {
-            $operators = Employee::query()
-                ->where('unit_id', $unit->id)
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->take(8)
-                ->get();
-        }
-
-        $totalRencanaPatrol = 0;
-        $totalRealisasiPatrol = 0;
-        $patrolRows = $operators->map(function (Employee $employee) use ($patrolRecords, &$totalRencanaPatrol, &$totalRealisasiPatrol): array {
-            $saved = $patrolRecords->get($employee->id);
-            $rencana = $saved?->rencana ?? [];
-            $realisasi = $saved?->realisasi ?? [];
-
-            $totalRencanaPatrol += count($rencana);
-            $totalRealisasiPatrol += count($realisasi);
-
-            return [
-                'employee_id' => $employee->id,
-                'name' => $employee->name,
-                'nip' => $employee->nip,
-                'position' => $employee->position,
-                'regu' => $employee->regu,
-                'rencana' => $rencana,
-                'realisasi' => $realisasi,
-            ];
-        })->all();
+            ->whereIn('employee_id', array_column($patrolRows, 'employee_id'))
+            ->exists();
 
         $performancePatrol = $targetWorkingDays > 0 ? round(($totalRealisasiPatrol / $targetWorkingDays) * 100) : 0;
 
@@ -1249,7 +1208,7 @@ class HarReportBuilder
                 'groups' => $piketGroups,
             ],
             'patrol_check' => [
-                'saved' => $patrolRecords->isNotEmpty(),
+                'saved' => $patrolSaved,
                 'rows' => $patrolRows,
                 'target_working_days' => $targetWorkingDays,
                 'total_rencana' => $totalRencanaPatrol,

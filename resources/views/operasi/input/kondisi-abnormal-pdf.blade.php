@@ -112,6 +112,9 @@
         .font-bold {
             font-weight: bold;
         }
+        /* A ticked follow-up is green (user, 2027-01-02). Not `cell-check`: the HAR report
+           styles that name for cells with only a tick, which enlarges the keterangan. */
+        .tl-check { background-color: #bbf7d0; color: #14532d; }
         .muted { color: #444; font-size: 6.5px; }
         .eviden img { max-width: 56px; max-height: 42px; }
         .note-box {
@@ -202,9 +205,9 @@
                     @foreach(array_keys($tindakPendek) as $key)
                         @if($loop->last)
                             {{-- Lainnya: the tick plus the keterangan of the short-term follow-up. --}}
-                            <td>@if($row[$key])<span class="font-bold">&#10003;</span> @endif{{ $row['tl_pendek_keterangan'] }}</td>
+                            <td class="{{ $row[$key] ? 'tl-check' : '' }}">@if($row[$key])<span class="font-bold">&#10003;</span> @endif{{ $row['tl_pendek_keterangan'] }}</td>
                         @else
-                            <td class="text-center font-bold">{{ $row[$key] ? '✓' : '' }}</td>
+                            <td class="text-center font-bold{{ $row[$key] ? ' tl-check' : '' }}">{{ $row[$key] ? '✓' : '' }}</td>
                         @endif
                     @endforeach
                     <td>{{ $row['tl_panjang'] }}</td>

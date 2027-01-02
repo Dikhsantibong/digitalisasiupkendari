@@ -153,24 +153,31 @@
         </tr>
     </table>
 
-    <table class="data-table">
+    @php
+        // Shares of the sheet (the px are the design ratios): px columns ran past the right margin.
+        $widthTotal = 138 + 76 + 18 * count($days) + 54 + 58 + 50 + 60;
+        $w = fn (int $px): string => round($px / $widthTotal * 100, 3).'%';
+    @endphp
+    {{-- At most 13 petugas per sheet: dompdf shifts the columns when a rowspan crosses a page. --}}
+    @foreach(array_chunk($rows, 13) ?: [[]] as $sheet)
+    <table class="data-table" style="table-layout: fixed;{{ $loop->last ? '' : ' page-break-after: always;' }}">
         <thead>
             <tr>
-                <th style="width: 140px;" rowspan="1">NAMA</th>
-                <th style="width: 90px;" rowspan="1">RENCANA / REALISASI</th>
+                <th style="width: {{ $w(138) }};">NAMA</th>
+                <th style="width: {{ $w(76) }};">RENCANA / REALISASI</th>
                 @foreach($days as $day)
-                    <th class="{{ $day['is_red'] ? 'th-red' : '' }}" style="width: 18px;">
+                    <th class="{{ $day['is_red'] ? 'th-red' : '' }}" style="width: {{ $w(18) }};">
                         {{ $day['day'] }}
                     </th>
                 @endforeach
-                <th style="width: 50px;">RENCANA</th>
-                <th style="width: 50px;">REALISASI</th>
-                <th style="width: 50px;">TARGET</th>
-                <th style="width: 60px;">ANALISA KINERJA</th>
+                <th style="width: {{ $w(54) }};">RENCANA</th>
+                <th style="width: {{ $w(58) }};">REALISASI</th>
+                <th style="width: {{ $w(50) }};">TARGET</th>
+                <th style="width: {{ $w(60) }};">ANALISA KINERJA</th>
             </tr>
         </thead>
         <tbody>
-            @forelse($rows as $index => $row)
+            @forelse($sheet as $row)
                 <!-- Rencana Row -->
                 <tr>
                     <td rowspan="2" class="operator-name">{{ $row['name'] }}</td>
@@ -191,10 +198,10 @@
                     @endforeach
 
                     @if($loop->first)
-                        <td rowspan="{{ count($rows) * 2 }}" class="recap-cell">{{ $totalRencana }}</td>
-                        <td rowspan="{{ count($rows) * 2 }}" class="recap-cell">{{ $totalRealisasi }}</td>
-                        <td rowspan="{{ count($rows) * 2 }}" class="recap-cell">{{ $targetWorkingDays }}</td>
-                        <td rowspan="{{ count($rows) * 2 }}" class="recap-cell">{{ $performance }}%</td>
+                        <td rowspan="{{ count($sheet) * 2 }}" class="recap-cell">{{ $totalRencana }}</td>
+                        <td rowspan="{{ count($sheet) * 2 }}" class="recap-cell">{{ $totalRealisasi }}</td>
+                        <td rowspan="{{ count($sheet) * 2 }}" class="recap-cell">{{ $targetWorkingDays }}</td>
+                        <td rowspan="{{ count($sheet) * 2 }}" class="recap-cell">{{ $performance }}%</td>
                     @endif
                 </tr>
 
@@ -219,12 +226,13 @@
             @empty
                 <tr>
                     <td colspan="{{ 2 + count($days) + 4 }}" style="padding: 12px; text-align: center; font-style: italic;">
-                        Tidak ada data operator untuk unit ini.
+                        Belum ada Harmes / Harlist di unit ini.
                     </td>
                 </tr>
             @endforelse
         </tbody>
     </table>
+    @endforeach
 
     <table class="footer-table">
         <tr>

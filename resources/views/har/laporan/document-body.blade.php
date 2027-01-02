@@ -29,6 +29,7 @@
         5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
         9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
     ];
+    $monthOnly = strtoupper($indonesianMonths[$periodMonth] ?? '');
     $pengesahanDate = 'Kendari, ' . date('d') . ' ' . ($indonesianMonths[$periodMonth] ?? 'Januari') . ' ' . $periodYear;
 
     // Resume Statistik
@@ -412,7 +413,7 @@
                 <th rowspan="2" style="width: 44px;">RENCANA</th>
                 <th rowspan="2" style="width: 46px;">REALISASI</th>
                 <th rowspan="2" style="width: 50px;">ANALISA KINERJA</th>
-                <th rowspan="2" style="width: 120px;">Keterangan</th>
+                <th rowspan="2" style="width: 86px;">Keterangan</th>
             </tr>
             <tr>
                 @foreach($days as $day)
@@ -502,7 +503,7 @@
 
     <div class="info-bar">
         <div><strong>MKP &nbsp;&nbsp;: {{ $unitHeaderName }}</strong></div>
-        <div><strong>BULAN : {{ $monthName }} {{ $periodYear }}</strong></div>
+        <div><strong>BULAN : {{ $monthName }}</strong></div>
     </div>
 
     <table class="data-table">
@@ -510,7 +511,7 @@
             <tr>
                 <th rowspan="2" style="width: 22px;">NO</th>
                 <th rowspan="2" style="width: 125px;">MESIN / TIPE / S.N</th>
-                <th style="width: 38px;">{{ $monthName }}</th>
+                <th style="width: 38px;">{{ $monthOnly }}</th>
                 <th colspan="{{ count($days) }}">JENIS HAR</th>
                 <th rowspan="2" style="width: 85px;">JAM OPERASI PEMELIHARAAN</th>
                 <th rowspan="2" style="width: 85px;">KETERANGAN</th>
@@ -630,7 +631,7 @@
             </td>
             <td class="title-box">
                 <h1>JASA PENDUKUNG TEKNIS 6 SITE UP KENDARI</h1>
-                <h2>JADWAL PIKET ONCALL PEMELIHARAAN PEMBANGKIT BULAN {{ $monthName }} {{ $periodYear }}</h2>
+                <h2>JADWAL PIKET ONCALL PEMELIHARAAN PEMBANGKIT BULAN {{ $monthName }}</h2>
                 <h3>{{ $unitHeaderName }}</h3>
             </td>
             <td class="logo-box">
@@ -645,7 +646,7 @@
                 <th rowspan="2" style="width: 26px;">No.</th>
                 <th rowspan="2" style="width: 140px;">Nama</th>
                 <th rowspan="2" style="width: 95px;">No. Hp</th>
-                <th colspan="{{ count($days) }}">{{ $monthName }} {{ $periodYear }}</th>
+                <th colspan="{{ count($days) }}">{{ $monthName }}</th>
                 <th rowspan="2" style="width: 45px;">TARGET</th>
                 <th rowspan="2" style="width: 55px;">REALISASI</th>
                 <th rowspan="2" style="width: 65px;">A. KINERJA</th>
@@ -717,7 +718,7 @@
                 <h1>PLN NP UP KENDARI - {{ $unitHeaderName }}</h1>
                 <h2>LAPORAN PROJECT</h2>
                 <h2>JADWAL PIKET PATROL CHECK HARIAN</h2>
-                <h3>PERIODE : {{ $monthName }} {{ $periodYear }}</h3>
+                <h3>PERIODE : {{ $monthName }}</h3>
             </td>
             <td class="logo-box">
                 <img src="/logo/mkp.jpg" alt="MKP Logo">
@@ -725,24 +726,31 @@
         </tr>
     </table>
 
-    <table class="data-table">
+    @php
+        // Shares of the sheet (the px are the design ratios): px columns ran past the right margin.
+        $patrolWidthTotal = 138 + 76 + 18 * count($days) + 54 + 58 + 50 + 60;
+        $pw = fn (int $px): string => round($px / $patrolWidthTotal * 100, 3).'%';
+    @endphp
+    {{-- 13 petugas and the keterangan fill one sheet; dompdf shifts the columns when a rowspan crosses a page. --}}
+    @foreach(array_chunk($patrolRows, 13) ?: [[]] as $patrolSheet)
+    <table class="data-table" style="table-layout: fixed;{{ $loop->last ? '' : ' page-break-after: always;' }}">
         <thead>
             <tr>
-                <th style="width: 140px;" rowspan="1">NAMA</th>
-                <th style="width: 90px;" rowspan="1">RENCANA / REALISASI</th>
+                <th style="width: {{ $pw(138) }};">NAMA</th>
+                <th style="width: {{ $pw(76) }};">RENCANA / REALISASI</th>
                 @foreach($days as $day)
-                    <th class="{{ $day['is_red'] ? 'th-red' : '' }}" style="width: 18px;">
+                    <th class="{{ $day['is_red'] ? 'th-red' : '' }}" style="width: {{ $pw(18) }};">
                         {{ $day['day'] }}
                     </th>
                 @endforeach
-                <th style="width: 50px;">RENCANA</th>
-                <th style="width: 50px;">REALISASI</th>
-                <th style="width: 50px;">TARGET</th>
-                <th style="width: 60px;">ANALISA KINERJA</th>
+                <th style="width: {{ $pw(54) }};">RENCANA</th>
+                <th style="width: {{ $pw(58) }};">REALISASI</th>
+                <th style="width: {{ $pw(50) }};">TARGET</th>
+                <th style="width: {{ $pw(60) }};">ANALISA KINERJA</th>
             </tr>
         </thead>
         <tbody>
-            @forelse($patrolRows as $index => $row)
+            @forelse($patrolSheet as $row)
                 <tr>
                     <td rowspan="2" class="operator-name">{{ $row['name'] }}</td>
                     <td>RENCANA</td>
@@ -762,10 +770,10 @@
                     @endforeach
 
                     @if($loop->first)
-                        <td rowspan="{{ count($patrolRows) * 2 }}" class="recap-cell">{{ $patrolTotalRencana }}</td>
-                        <td rowspan="{{ count($patrolRows) * 2 }}" class="recap-cell">{{ $patrolTotalRealisasi }}</td>
-                        <td rowspan="{{ count($patrolRows) * 2 }}" class="recap-cell">{{ $targetWorkingDays }}</td>
-                        <td rowspan="{{ count($patrolRows) * 2 }}" class="recap-cell">{{ $patrolPerformance }}%</td>
+                        <td rowspan="{{ count($patrolSheet) * 2 }}" class="recap-cell">{{ $patrolTotalRencana }}</td>
+                        <td rowspan="{{ count($patrolSheet) * 2 }}" class="recap-cell">{{ $patrolTotalRealisasi }}</td>
+                        <td rowspan="{{ count($patrolSheet) * 2 }}" class="recap-cell">{{ $targetWorkingDays }}</td>
+                        <td rowspan="{{ count($patrolSheet) * 2 }}" class="recap-cell">{{ $patrolPerformance }}%</td>
                     @endif
                 </tr>
 
@@ -789,12 +797,13 @@
             @empty
                 <tr>
                     <td colspan="{{ 2 + count($days) + 4 }}" style="padding: 12px; text-align: center; font-style: italic;">
-                        Tidak ada data operator untuk unit ini.
+                        Belum ada Harmes / Harlist di unit ini.
                     </td>
                 </tr>
             @endforelse
         </tbody>
     </table>
+    @endforeach
 
     <table class="footer-table">
         <tr>
@@ -838,7 +847,7 @@
         <thead>
             <tr>
                 <th rowspan="2" style="width: 130px;">URAIAN</th>
-                <th style="width: 70px;">{{ $monthName }}</th>
+                <th style="width: 70px;">{{ $monthOnly }}</th>
                 @foreach($days as $day)
                     <th class="{{ $day['is_red'] ? 'text-red' : '' }}" style="width: 16px;">
                         {{ $day['dow'] }}
